@@ -1,0 +1,218 @@
+import type { CellRendererParams, GridApi } from '@ya-grid/core';
+import { act, type ReactNode, StrictMode, useState } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { YaGrid, type YaGridProps } from '../src/index.js';
+
+interface Row {
+  id: number;
+  v: number;
+}
+
+const g = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean };
+beforeAll(() => {
+  g.IS_REACT_ACT_ENVIRONMENT = true;
+});
+
+let root: Root | null = null;
+let container: HTMLDivElement | null = null;
+const errors: string[] = [];
+
+function mount(ui: ReactNode): HTMLDivElement {
+  container = document.createElement('div');
+  document.body.appendChild(container);
+  root = createRoot(container, {
+    onUncaughtError: (e) => errors.push(`uncaught: ${(e as Error).message}`),
+    onCaughtError: (e) => errors.push(`caught: ${(e as Error).message}`),
+  });
+  act(() => root?.render(ui));
+  return container;
+}
+
+afterEach(() => {
+  act(() => root?.unmount());
+  container?.remove();
+  root = null;
+  container = null;
+  errors.length = 0;
+});
+
+/** Lets tests reach into module-level test components. */
+const probe: {
+  api?: GridApi<Row>;
+  setRows?: (rows: Row[]) => void;
+  setTheme?: (t: 'light' | 'dark') => void;
+  bump?: () => void;
+  seen: number[];
+} = { seen: [] };
+
+const onGridReady = (e: { api: GridApi<Row> }) => {
+  probe.api = e.api;
+};
+
+function ValueCell({ value }: CellRendererParams<Row, number>) {
+  return <b className="rc">{String(value)}</b>;
+}
+
+function domRenderer({ value }: CellRendererParams<Row, number>) {
+  const el = document.createElement('i');
+  el.className = 'dom-cell';
+  el.textContent = `#${value}`;
+  return el as unknown as ReactNode;
+}
+
+function Boom(): ReactNode {
+  throw new Error('boom');
+}
+
+const cols: YaGridProps<Row>['columnDefs'] = [
+  { field: 'id' },
+  { field: 'v', cellRenderer: ValueCell, editable: true },
+];
+const getRowId = ({ data }: { data: Row }) => String(data.id);
+const stableRows: Row[] = [{ id: 1, v: 1 }];
+const idColumn: YaGridProps<Row>['columnDefs'] = [{ field: 'id' }];
+
+function LiveApp() {
+  const [rows, setRows] = useState<Row[]>([
+    { id: 1, v: 10 },
+    { id: 2, v: 20 },
+  ]);
+  probe.setRows = setRows;
+  return (
+    <YaGrid<Row>
+      rowData={rows}
+      columnDefs={cols}
+      getRowId={getRowId}
+      virtualization={false}
+      onGridReady={onGridReady}
+    />
+  );
+}
+
+function CounterApp() {
+  const [n, setN] = useState(0);
+  probe.bump = () => setN((x) => x + 1);
+  // Stable data props: only the callback changes between renders
+  return (
+    <YaGrid<Row>
+      rowData={stableRows}
+      columnDefs={idColumn}
+      onCellClicked={() => probe.seen.push(n)}
+    />
+  );
+}
+
+function ThemeApp() {
+  const [theme, setTheme] = useState<'light' | 'dark'>('light');
+  probe.setTheme = setTheme;
+  return (
+    <YaGrid<Row>
+      rowData={stableRows}
+      columnDefs={idColumn}
+      getRowId={({ data }) => String(data.id)}
+      quickFilterText=""
+      theme={theme}
+      onGridReady={onGridReady}
+    />
+  );
+}
+
+const texts = (el: HTMLElement) => [...el.querySelectorAll('.rc')].map((n) => n.textContent);
+
+describe('React cell renderers', () => {
+  it('survive value updates and editing without crashing the React root', async () => {
+    const el = mount(<LiveApp />);
+    await act(async () => {});
+    expect(texts(el)).toEqual(['10', '20']);
+
+    await act(async () =>
+      probe.setRows?.([
+        { id: 1, v: 11 },
+        { id: 2, v: 20 },
+      ]),
+    );
+    expect(texts(el)).toEqual(['11', '20']);
+
+    await act(async () => probe.api?.startEditingCell({ rowId: '1', colId: 'v' }));
+    expect(el.querySelector('.ya-cell-editor-input')).not.toBeNull();
+    await act(async () => probe.api?.stopEditing(true));
+
+    expect(errors).toEqual([]);
+    expect(el.querySelector('.ya-grid')).not.toBeNull();
+    expect(texts(el)).toEqual(['11', '20']);
+  });
+
+  it('mounts an unbranded function that returns a DOM element as DOM', async () => {
+    const el = mount(
+      <YaGrid<Row>
+        rowData={[{ id: 1, v: 5 }]}
+        columnDefs={[{ field: 'v', cellRenderer: domRenderer }]}
+      />,
+    );
+    await act(async () => {});
+    expect(errors).toEqual([]);
+    expect(el.querySelector('.dom-cell')?.textContent).toBe('#5');
+  });
+
+  it('isolates a throwing cell renderer from the rest of the app', async () => {
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const el = mount(
+      <div>
+        <p className="outside">still here</p>
+        <YaGrid<Row>
+          rowData={[{ id: 1, v: 5 }]}
+          columnDefs={[{ field: 'v', cellRenderer: Boom }]}
+        />
+      </div>,
+    );
+    await act(async () => {});
+    expect(el.querySelector('.outside')).not.toBeNull();
+    expect(el.querySelector('.ya-grid')).not.toBeNull();
+    spy.mockRestore();
+  });
+});
+
+describe('prop updates', () => {
+  it('event callbacks see the latest props', async () => {
+    probe.seen = [];
+    const el = mount(<CounterApp />);
+    await act(async () => probe.bump?.());
+    await act(async () => probe.bump?.());
+    (el.querySelector('.ya-body-viewport .ya-cell') as HTMLElement).click();
+    expect(probe.seen).toEqual([2]);
+  });
+
+  it('does not undo applyTransaction or the user search when an unrelated prop changes', async () => {
+    mount(<ThemeApp />);
+    const api = probe.api as GridApi<Row>;
+    await act(async () => {
+      api.applyTransaction({ add: [{ id: 2, v: 2 }] });
+      api.setQuickFilter('2');
+    });
+    await act(async () => probe.setTheme?.('dark'));
+    expect(api.getTotalRowCount()).toBe(2);
+    expect(api.getQuickFilter()).toBe('2');
+    expect(api.getFilteredRowCount()).toBe(1);
+  });
+
+  it('keeps default row ids when getRowId is not passed', async () => {
+    mount(
+      <YaGrid<Row> rowData={[{ id: 7, v: 1 }]} columnDefs={idColumn} onGridReady={onGridReady} />,
+    );
+    await act(async () => {});
+    expect(probe.api?.getRowNode('0')?.data.id).toBe(7);
+  });
+
+  it('works under StrictMode double mounting', async () => {
+    const el = mount(
+      <StrictMode>
+        <YaGrid<Row> rowData={[{ id: 1, v: 3 }]} columnDefs={cols} getRowId={getRowId} />
+      </StrictMode>,
+    );
+    await act(async () => {});
+    expect(el.querySelectorAll('.ya-grid')).toHaveLength(1);
+    expect(el.querySelector('.rc')?.textContent).toBe('3');
+    expect(errors).toEqual([]);
+  });
+});

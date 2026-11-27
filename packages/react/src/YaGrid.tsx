@@ -7,11 +7,25 @@ import {
   type GridOptions,
   type VanillaCellRendererFn,
 } from '@ya-grid/core';
-import { type ComponentType, type CSSProperties, useEffect, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
+import {
+  Component,
+  type ComponentType,
+  type CSSProperties,
+  type ErrorInfo,
+  type ReactNode,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
+import { createPortal, flushSync } from 'react-dom';
 
 const VANILLA_RENDERER_BRAND = Symbol('ya-grid.vanilla-renderer');
 
+/**
+ * Marks a function as a plain DOM cell renderer (returns an HTMLElement or string), so the
+ * grid core renders it directly instead of mounting it as a React component.
+ */
 export function vanillaRenderer<TData = Record<string, unknown>, TValue = unknown>(
   fn: VanillaCellRendererFn<TData, TValue>,
 ): VanillaCellRendererFn<TData, TValue> {
@@ -19,25 +33,96 @@ export function vanillaRenderer<TData = Record<string, unknown>, TValue = unknow
   return fn;
 }
 
-function isReactCellRenderer(
-  renderer: unknown,
-): renderer is ComponentType<CellRendererParams<any, any>> {
+type AnyParams = CellRendererParams<any, any> | DetailCellRendererParams<any>;
+
+function isReactCellRenderer(renderer: unknown): boolean {
   if (!renderer) return false;
   if (typeof renderer === 'function') {
     return !(VANILLA_RENDERER_BRAND in renderer);
   }
-  // React.memo / React.forwardRef are objects with $$typeof
-  if (typeof renderer === 'object' && '$$typeof' in (renderer as object)) {
-    return true;
+  // React.memo / React.forwardRef / React.lazy are objects with $$typeof
+  return typeof renderer === 'object' && '$$typeof' in (renderer as object);
+}
+
+function isClassComponent(renderer: unknown): boolean {
+  return (
+    typeof renderer === 'function' &&
+    Boolean(
+      (renderer as { prototype?: { isReactComponent?: unknown } }).prototype?.isReactComponent,
+    )
+  );
+}
+
+/** Appends a DOM node produced by a plain (unbranded) renderer function. */
+function DomNodeHost({ node }: { node: Node }) {
+  const ref = useRef<HTMLSpanElement | null>(null);
+  useLayoutEffect(() => {
+    const host = ref.current;
+    if (!host) return;
+    host.appendChild(node);
+    return () => {
+      if (node.parentNode === host) host.removeChild(node);
+    };
+  }, [node]);
+  return <span ref={ref} style={{ display: 'contents' }} />;
+}
+
+/**
+ * Renders a plain function renderer. It is called like a function component (its hooks
+ * belong to this host, which is created once per renderer), so React components work as
+ * before, and a function that returns a DOM node — a vanilla renderer that was not wrapped
+ * in vanillaRenderer() — is mounted as DOM instead of crashing React.
+ */
+function FunctionRendererHost({
+  renderer,
+  params,
+}: {
+  renderer: (p: AnyParams) => unknown;
+  params: AnyParams;
+}) {
+  const result = renderer(params);
+  if (typeof Node !== 'undefined' && result instanceof Node) {
+    return <DomNodeHost node={result} />;
   }
-  return false;
+  return result as ReactNode;
+}
+
+interface CellBoundaryProps {
+  children: ReactNode;
+}
+
+/** Keeps an error in one cell renderer from unmounting the whole React tree. */
+class CellErrorBoundary extends Component<CellBoundaryProps, { failed: boolean }> {
+  override state = { failed: false };
+
+  static getDerivedStateFromError(): { failed: boolean } {
+    return { failed: true };
+  }
+
+  override componentDidCatch(error: Error, info: ErrorInfo): void {
+    console.error('[ya-grid] A cell renderer threw an error', error, info.componentStack);
+  }
+
+  override render(): ReactNode {
+    return this.state.failed ? null : this.props.children;
+  }
+}
+
+function renderCellContent(renderer: unknown, params: AnyParams): ReactNode {
+  if (typeof renderer === 'function' && !isClassComponent(renderer)) {
+    return (
+      <FunctionRendererHost renderer={renderer as (p: AnyParams) => unknown} params={params} />
+    );
+  }
+  const Comp = renderer as ComponentType<any>;
+  return <Comp {...params} />;
 }
 
 interface PortalEntry {
   id: string;
   container: HTMLElement;
-  Component: ComponentType<any>;
-  params: CellRendererParams<any, any> | DetailCellRendererParams<any>;
+  renderer: unknown;
+  params: AnyParams;
 }
 
 export interface YaGridProps<TData = Record<string, unknown>>
@@ -46,77 +131,145 @@ export interface YaGridProps<TData = Record<string, unknown>>
   style?: CSSProperties;
 }
 
+/** Event props. The grid receives stable wrappers that always call the latest prop. */
+const EVENT_KEYS = [
+  'onGridReady',
+  'onRowClicked',
+  'onCellClicked',
+  'onCellValueChanged',
+  'onSelectionChanged',
+  'onSortChanged',
+  'onFilterChanged',
+  'onColumnResized',
+  'onColumnMoved',
+  'onColumnPinned',
+  'onColumnVisibilityChanged',
+  'onPaginationChanged',
+  'onStateChanged',
+  'onRowDetailToggled',
+] as const satisfies readonly (keyof GridOptions)[];
+
+/**
+ * Function props whose presence changes grid behaviour. They are wrapped too (so inline
+ * arrow functions do not re-key rows or re-render on every parent render), but the wrapper
+ * is only passed while the prop is set.
+ */
+const OPTIONAL_FN_KEYS = [
+  'getRowId',
+  'isRowMaster',
+] as const satisfies readonly (keyof GridOptions)[];
+
+const WRAPPED_KEYS = new Set<string>([...EVENT_KEYS, ...OPTIONAL_FN_KEYS]);
+
+type Options<TData> = Omit<YaGridProps<TData>, 'className' | 'style'>;
+
 export function YaGrid<TData = Record<string, unknown>>(props: YaGridProps<TData>) {
   const { className, style, ...gridOptions } = props;
   const hostRef = useRef<HTMLDivElement | null>(null);
   const apiRef = useRef<GridApi<TData> | null>(null);
-  const optionsRef = useRef(gridOptions);
-  optionsRef.current = gridOptions;
+  const latestRef = useRef<Options<TData>>(gridOptions);
+  latestRef.current = gridOptions;
+  /** Options as last sent to the grid; only differences are sent on re-render. */
+  const sentRef = useRef<Partial<GridOptions<TData>>>({});
 
   const portalMapRef = useRef(new Map<string, PortalEntry>());
   const portalCounterRef = useRef(0);
   const flushScheduledRef = useRef(false);
+  const mountedRef = useRef(false);
   const [portals, setPortals] = useState<PortalEntry[]>([]);
+
+  const wrappersRef = useRef<Record<string, (...args: never[]) => unknown> | null>(null);
+  if (!wrappersRef.current) {
+    const wrappers: Record<string, (...args: never[]) => unknown> = {};
+    for (const key of WRAPPED_KEYS) {
+      wrappers[key] = (...args: never[]) => {
+        const fn = (latestRef.current as Record<string, unknown>)[key];
+        if (typeof fn === 'function') return fn(...args);
+        // isRowMaster wrapper is only installed while the prop exists; default to "master"
+        return key === 'isRowMaster' ? true : undefined;
+      };
+    }
+    wrappersRef.current = wrappers;
+  }
+
+  /** Grid options for the current props: plain values plus wrappers for function props. */
+  const toGridOptions = (options: Options<TData>): Partial<GridOptions<TData>> => {
+    const out: Record<string, unknown> = {};
+    for (const [key, value] of Object.entries(options)) {
+      if (!WRAPPED_KEYS.has(key)) out[key] = value;
+    }
+    for (const key of EVENT_KEYS) out[key] = wrappersRef.current![key];
+    for (const key of OPTIONAL_FN_KEYS) {
+      out[key] = typeof options[key] === 'function' ? wrappersRef.current![key] : undefined;
+    }
+    return out as Partial<GridOptions<TData>>;
+  };
 
   const schedulePortalSync = () => {
     if (flushScheduledRef.current) return;
     flushScheduledRef.current = true;
     queueMicrotask(() => {
       flushScheduledRef.current = false;
-      setPortals([...portalMapRef.current.values()]);
+      if (!mountedRef.current) return;
+      // Commit portal changes before the browser paints, so recycled cells never show
+      // a blank frame (a plain state update could be rendered in a later task)
+      flushSync(() => setPortals([...portalMapRef.current.values()]));
     });
+  };
+
+  const mountPortal = (
+    prefix: string,
+    container: HTMLElement,
+    renderer: unknown,
+    params: AnyParams,
+  ) => {
+    const id = `${prefix}-${++portalCounterRef.current}`;
+    // Render into an element this adapter owns. The core may clear or replace the cell's
+    // children at any time (live patches, editing); React must only ever remove nodes from
+    // a parent it controls, otherwise its deferred unmount throws "removeChild" errors.
+    const portalHost = document.createElement('div');
+    portalHost.className = 'ya-react-cell';
+    portalHost.style.display = 'contents';
+    container.appendChild(portalHost);
+    portalMapRef.current.set(id, { id, container: portalHost, renderer, params });
+    schedulePortalSync();
+    return {
+      destroy: () => {
+        // Detach right away so stale content never shows next to its replacement; React
+        // unmounts the portal from the detached host on the next sync.
+        portalHost.remove();
+        if (portalMapRef.current.delete(id)) {
+          schedulePortalSync();
+        }
+      },
+    };
   };
 
   const mountAdapterRef = useRef<ComponentMountAdapter>({
     canMount: (renderer) => isReactCellRenderer(renderer),
-    mount: (container, renderer, params) => {
-      const id = `ya-react-portal-${++portalCounterRef.current}`;
-      portalMapRef.current.set(id, {
-        id,
-        container,
-        Component: renderer as ComponentType<any>,
-        params,
-      });
-      schedulePortalSync();
-      return {
-        destroy: () => {
-          if (portalMapRef.current.delete(id)) {
-            schedulePortalSync();
-          }
-        },
-      };
-    },
+    mount: (container, renderer, params) =>
+      mountPortal('ya-react-portal', container, renderer, params),
     canMountDetail: (renderer) => isReactCellRenderer(renderer),
-    mountDetail: (container, renderer, params) => {
-      const id = `ya-react-detail-portal-${++portalCounterRef.current}`;
-      portalMapRef.current.set(id, {
-        id,
-        container,
-        Component: renderer as ComponentType<any>,
-        params,
-      });
-      schedulePortalSync();
-      return {
-        destroy: () => {
-          if (portalMapRef.current.delete(id)) {
-            schedulePortalSync();
-          }
-        },
-      };
-    },
+    mountDetail: (container, renderer, params) =>
+      mountPortal('ya-react-detail-portal', container, renderer, params),
   });
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the grid is created once per mount; later prop changes go through updateOptions below.
   useEffect(() => {
     const el = hostRef.current;
     if (!el) return;
+    mountedRef.current = true;
 
+    const initial = toGridOptions(latestRef.current);
+    sentRef.current = initial;
     const api = createGrid<TData>(el, {
-      ...optionsRef.current,
+      ...(initial as GridOptions<TData>),
       componentMountAdapter: mountAdapterRef.current,
     });
     apiRef.current = api;
 
     return () => {
+      mountedRef.current = false;
       api.destroy();
       apiRef.current = null;
       portalMapRef.current.clear();
@@ -124,45 +277,26 @@ export function YaGrid<TData = Record<string, unknown>>(props: YaGridProps<TData
     };
   }, []);
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: gridOptions is a fresh rest-object each render; sync only when option values change.
+  // After every render, send only the options whose values changed since the last update.
+  // Re-sending unchanged props would overwrite state the grid changed itself (rows from
+  // applyTransaction, the user's search text, theme set through the API, ...).
   useEffect(() => {
-    apiRef.current?.updateOptions({
-      ...gridOptions,
-      componentMountAdapter: mountAdapterRef.current,
-    });
-  }, [
-    gridOptions.rowData,
-    gridOptions.columnDefs,
-    gridOptions.defaultColDef,
-    gridOptions.rowModelType,
-    gridOptions.serverSideDatasource,
-    gridOptions.masterDetail,
-    gridOptions.detailRowHeight,
-    gridOptions.detailCellRenderer,
-    gridOptions.pinnedTopRowData,
-    gridOptions.pinnedBottomRowData,
-    gridOptions.pinnedBottomSummary,
-    gridOptions.globalSearch,
-    gridOptions.quickFilterText,
-    gridOptions.columnChooser,
-    gridOptions.csvExport,
-    gridOptions.rowSelection,
-    gridOptions.pagination,
-    gridOptions.paginationPageSize,
-    gridOptions.paginationPageSizeSelector,
-    gridOptions.virtualization,
-    gridOptions.undoRedoCellEditing,
-    gridOptions.undoRedoCellEditingLimit,
-    gridOptions.rowHeight,
-    gridOptions.headerHeight,
-    gridOptions.theme,
-    gridOptions.density,
-    gridOptions.enableCellChangeFlash,
-    gridOptions.ariaLabel,
-    gridOptions.noRowsMessage,
-    gridOptions.noMatchingRowsMessage,
-    gridOptions.loading,
-  ]);
+    const api = apiRef.current;
+    if (!api) return;
+    const next = toGridOptions(latestRef.current);
+    const prev = sentRef.current;
+    const changed: Record<string, unknown> = {};
+    let hasChanges = false;
+    for (const key of new Set([...Object.keys(prev), ...Object.keys(next)])) {
+      const value = (next as Record<string, unknown>)[key];
+      if (!Object.is((prev as Record<string, unknown>)[key], value)) {
+        changed[key] = value;
+        hasChanges = true;
+      }
+    }
+    sentRef.current = next;
+    if (hasChanges) api.updateOptions(changed as Partial<GridOptions<TData>>);
+  });
 
   return (
     <>
@@ -172,7 +306,11 @@ export function YaGrid<TData = Record<string, unknown>>(props: YaGridProps<TData
         style={{ width: '100%', height: '100%', ...style }}
       />
       {portals.map((entry) =>
-        createPortal(<entry.Component {...entry.params} />, entry.container, entry.id),
+        createPortal(
+          <CellErrorBoundary>{renderCellContent(entry.renderer, entry.params)}</CellErrorBoundary>,
+          entry.container,
+          entry.id,
+        ),
       )}
     </>
   );
