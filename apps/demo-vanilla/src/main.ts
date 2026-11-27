@@ -27,7 +27,7 @@ document.body.style.cssText =
 
 const app = document.getElementById('app')!;
 app.innerHTML = `
-  <main style="max-width: 1280px; margin: 24px auto; padding: 0 20px;">
+  <main style="max-width: 1460px; margin: 24px auto; padding: 0 20px;">
     <header style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:12px; margin-bottom:16px;">
       <div>
         <h1 style="margin:0; font-size:22px;">YA-Grid — Vanilla TypeScript Playground</h1>

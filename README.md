@@ -1,9 +1,20 @@
 # YA-Grid (Yet Another Grid)
 
 [![CI](https://github.com/eriky/ya-grid/actions/workflows/ci.yml/badge.svg)](https://github.com/eriky/ya-grid/actions/workflows/ci.yml)
+[![Live Demo](https://img.shields.io/badge/Live%20Demo-GitHub%20Pages-2563eb.svg)](https://eriky.github.io/ya-grid/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
 
 A modern, framework-agnostic TypeScript data grid built with a **zero-dependency core engine** and built-in virtualized DOM renderer, with first-class **Angular (v18+, Signals, zoneless)** and **React (18/19)** adapters.
+
+### Live Playgrounds
+
+Try all three identical interactive playgrounds directly on GitHub Pages:
+
+- **[Angular 19 Playground (Signals + Zoneless)](https://eriky.github.io/ya-grid/angular/)**
+- **[React 19 Playground (Portals)](https://eriky.github.io/ya-grid/react/)**
+- **[Vanilla TypeScript Playground](https://eriky.github.io/ya-grid/vanilla/)**
+
+[![YA-Grid interactive playground screenshot showing multi-level column headers, Master-Detail row expansion, wrapped text, custom cell renderers, and live pinned bottom summary](./docs/demo-screenshot.png)](https://eriky.github.io/ya-grid/)
 
 ## Packages
 

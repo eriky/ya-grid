@@ -344,7 +344,7 @@ export function App() {
   });
 
   return (
-    <main style={{ maxWidth: 1280, margin: '24px auto', padding: '0 20px' }}>
+    <main style={{ maxWidth: 1460, margin: '24px auto', padding: '0 20px' }}>
       <header
         style={{
           display: 'flex',

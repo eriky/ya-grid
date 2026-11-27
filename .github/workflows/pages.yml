@@ -1,0 +1,99 @@
+name: Deploy GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build libraries
+        run: pnpm build
+
+      - name: Build Angular demo for GitHub Pages
+        run: pnpm --filter demo-angular exec ng build --base-href /ya-grid/angular/
+
+      - name: Build React demo for GitHub Pages
+        run: pnpm --filter demo-react exec vite build --base=/ya-grid/react/
+
+      - name: Build Vanilla demo for GitHub Pages
+        run: pnpm --filter demo-vanilla exec vite build --base=/ya-grid/vanilla/
+
+      - name: Assemble GitHub Pages site
+        run: |
+          mkdir -p _site/angular _site/react _site/vanilla
+          cp -r apps/demo-angular/dist/demo-angular/browser/* _site/angular/
+          cp -r apps/demo-react/dist/* _site/react/
+          cp -r apps/demo-vanilla/dist/* _site/vanilla/
+          touch _site/.nojekyll
+          cat <<'EOF' > _site/index.html
+          <!doctype html>
+          <html lang="en">
+            <head>
+              <meta charset="utf-8" />
+              <meta name="viewport" content="width=device-width, initial-scale=1" />
+              <title>YA-Grid — Live Playgrounds</title>
+              <meta http-equiv="refresh" content="0; url=./angular/" />
+              <style>
+                body { font-family: system-ui, -apple-system, sans-serif; padding: 40px 24px; max-width: 640px; margin: 0 auto; color: #0f172a; }
+                a { color: #2563eb; font-weight: 600; text-decoration: none; }
+                a:hover { text-decoration: underline; }
+                ul { line-height: 2; }
+              </style>
+            </head>
+            <body>
+              <h1>YA-Grid — Live Playgrounds</h1>
+              <p>Redirecting to the live playground… or pick your framework directly:</p>
+              <ul>
+                <li><a href="./angular/">Angular 19 Playground (Signals + Zoneless)</a></li>
+                <li><a href="./react/">React 19 Playground (Portals)</a></li>
+                <li><a href="./vanilla/">Vanilla TypeScript Playground</a></li>
+              </ul>
+            </body>
+          </html>
+          EOF
+
+      - name: Configure Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    needs: build
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

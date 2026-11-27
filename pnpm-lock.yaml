@@ -43,7 +43,7 @@ importers:
         version: 19.2.25(@angular/common@19.2.25(@angular/core@19.2.25(rxjs@7.8.2)(zone.js@0.15.1))(rxjs@7.8.2))(@angular/core@19.2.25(rxjs@7.8.2)(zone.js@0.15.1))
       '@ya-grid/angular':
         specifier: workspace:*
-        version: link:../../packages/angular
+        version: link:../../packages/angular/dist
       '@ya-grid/core':
         specifier: workspace:*
         version: link:../../packages/core
@@ -122,6 +122,7 @@ importers:
       tslib:
         specifier: ^2.8.1
         version: 2.9.1
+    publishDirectory: dist
 
   packages/core: {}
 

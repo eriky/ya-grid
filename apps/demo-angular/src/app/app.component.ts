@@ -157,7 +157,7 @@ const STATE_KEY = 'ya-grid-demo-state-v2';
   `,
   styles: `
     .page {
-      max-width: 1280px;
+      max-width: 1460px;
       margin: 24px auto;
       padding: 0 20px;
     }
