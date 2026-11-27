@@ -30,6 +30,8 @@ export class RowModel<TData = Record<string, unknown>> {
    * re-orderings. The first load still yields "0".."n-1", matching the row positions.
    */
   private autoIds = new WeakMap<object, string>();
+  /** Distinct values per column (set filters, select editors); reset whenever data changes. */
+  private distinctCache = new Map<string, string[]>();
   private nextAutoId = 0;
 
   setMode(mode: RowModelType): void {
@@ -63,6 +65,7 @@ export class RowModel<TData = Record<string, unknown>> {
 
     this.allNodes = nextNodes;
     this.nodeById = nextMap;
+    this.distinctCache.clear();
   }
 
   private autoRowId(data: TData, used: Map<string, unknown>): string {
@@ -108,6 +111,7 @@ export class RowModel<TData = Record<string, unknown>> {
 
     this.allNodes = nextNodes;
     this.nodeById = nextMap;
+    this.distinctCache.clear();
     this.filteredNodes = nextNodes;
     this.sortedNodes = nextNodes;
     this.displayedNodes = nextNodes;
@@ -152,6 +156,8 @@ export class RowModel<TData = Record<string, unknown>> {
     sortModel: SortModelItem[],
     api: GridApi<TData>,
   ): void {
+    // Recompute runs after every data change, including in-place cell edits
+    this.distinctCache.clear();
     if (this.mode === 'serverSide') {
       this.displayedNodes.forEach((node, idx) => {
         node.rowIndex = idx;
@@ -247,6 +253,8 @@ export class RowModel<TData = Record<string, unknown>> {
     if (this.mode === 'serverSide' && this.serverDistinctValues[colDef.colId]) {
       return [...this.serverDistinctValues[colDef.colId]!];
     }
+    const cached = this.distinctCache.get(colDef.colId);
+    if (cached) return [...cached];
     const values = new Set<string>();
     for (const node of this.allNodes) {
       const raw = getRawCellValue(node, colDef, api);
@@ -254,6 +262,8 @@ export class RowModel<TData = Record<string, unknown>> {
       values.add(formatted || (raw == null ? '(Blank)' : String(raw)));
     }
     const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
-    return [...values].sort((a, b) => collator.compare(a, b));
+    const sorted = [...values].sort((a, b) => collator.compare(a, b));
+    this.distinctCache.set(colDef.colId, sorted);
+    return [...sorted];
   }
 }

@@ -1350,7 +1350,7 @@ export class YaGridCore<TData = Record<string, unknown>> {
       setColumnWidth: (colId: string, width: number, finished = true) => {
         const clamped = this.columnController.setColumnWidth(colId, width);
         if (clamped === null) return;
-        this.renderer.updateColumnWidthsOnly();
+        this.renderer.updateColumnWidthsOnly(finished);
         const payload = { api: this.api, colId, width: clamped, finished };
         this.options.onColumnResized?.(payload);
         this.eventBus.emit('columnResized', payload);

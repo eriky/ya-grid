@@ -8,8 +8,8 @@ export interface KeyboardNavCallbacks {
   getColCount: () => number;
   focusCell: (pos: GridFocusPosition) => void;
   onActivateRowSelection: (rowIndex: number, shiftKey: boolean) => void;
-  onPageNext: () => void;
-  onPagePrev: () => void;
+  onPageNext: (rowIndex: number, colIndex: number) => void;
+  onPagePrev: (rowIndex: number, colIndex: number) => void;
   onStartEditing?: (rowIndex: number, colIndex: number) => void;
   onCopy?: (rowIndex: number, colIndex: number) => void;
   onUndo?: () => boolean;
@@ -116,11 +116,11 @@ export class KeyboardNavigationController {
         handled = true;
         break;
       case 'PageDown':
-        callbacks.onPageNext();
+        callbacks.onPageNext(rowIndex, colIndex);
         event.preventDefault();
         return;
       case 'PageUp':
-        callbacks.onPagePrev();
+        callbacks.onPagePrev(rowIndex, colIndex);
         event.preventDefault();
         return;
       case 'Enter':

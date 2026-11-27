@@ -134,6 +134,29 @@ function supportsAnchorPositioning(): boolean {
   );
 }
 
+/**
+ * Rows to render for a virtualized body. The scroll offset is clamped to the scrollable
+ * range of the *current* row count, so a stale offset (e.g. after a filter shrank the list,
+ * or after the browser clamped scrollTop) never yields a window below the last row.
+ */
+export function computeVirtualRange(input: {
+  scrollTop: number;
+  viewportHeight: number;
+  rowHeight: number;
+  totalRows: number;
+  overscan: number;
+}): { start: number; end: number } {
+  const { viewportHeight, rowHeight, totalRows, overscan } = input;
+  if (totalRows <= 0 || rowHeight <= 0) return { start: 0, end: 0 };
+  const maxScrollTop = Math.max(0, totalRows * rowHeight - viewportHeight);
+  const scrollTop = Math.min(Math.max(0, input.scrollTop), maxScrollTop);
+  const visibleCount = Math.max(1, Math.ceil(viewportHeight / rowHeight));
+  const firstVisible = Math.min(totalRows - 1, Math.floor(scrollTop / rowHeight));
+  const start = Math.max(0, firstVisible - overscan);
+  const end = Math.min(totalRows, firstVisible + visibleCount + 1 + overscan);
+  return { start, end };
+}
+
 /** String shown in an inline text/number/date editor for a raw cell value. */
 function toEditorInputValue(rawVal: unknown, editorType: string): string {
   if (rawVal == null) return '';
@@ -151,6 +174,16 @@ function escapeAttr(value: string): string {
   }
   return value.replace(/["\\]/g, '\\$&');
 }
+
+interface SuspendedEdit {
+  rowId: string;
+  colId: string;
+  value: string | boolean;
+  focused: boolean;
+}
+
+/** Value shown for empty cells in set filters; never a real editor option. */
+const BLANK_SET_VALUE = '(Blank)';
 
 export class DomRenderer<TData = Record<string, unknown>> {
   private readonly host: HTMLElement;
@@ -194,6 +227,11 @@ export class DomRenderer<TData = Record<string, unknown>> {
   private bodyRightEl!: HTMLDivElement;
 
   private overlayEl!: HTMLDivElement;
+  private hScrollEl!: HTMLDivElement;
+  private hScrollLeftSpacerEl!: HTMLDivElement;
+  private hScrollViewportEl!: HTMLDivElement;
+  private hScrollInnerEl!: HTMLDivElement;
+  private hScrollRightSpacerEl!: HTMLDivElement;
   private paginationEl!: HTMLDivElement;
   private popoverEl!: HTMLDivElement;
 
@@ -211,11 +249,19 @@ export class DomRenderer<TData = Record<string, unknown>> {
     virtualized: false,
   };
   private scrollRafId: number | null = null;
+  private rowHeightPx = 40;
+  private pendingScrollTop: number | null = null;
+  private lastViewportHeight = 0;
   private editingCell: {
     rowId: string;
     colId: string;
     cancel: () => void;
     commit: () => boolean;
+    /**
+     * Ends the edit without committing or restoring the cell (its DOM is about to be
+     * replaced) and returns the in-progress value, or null when nothing should be restored.
+     */
+    suspend: () => SuspendedEdit | null;
   } | null = null;
   private searchDebounceTimer: ReturnType<typeof setTimeout> | null = null;
   private floatingDebounceTimers = new Map<string, ReturnType<typeof setTimeout>>();
@@ -233,6 +279,15 @@ export class DomRenderer<TData = Record<string, unknown>> {
     last: HTMLButtonElement;
   } | null = null;
   private draggedColId: string | null = null;
+  private destroyed = false;
+  /** Row counts used for aria-rowindex / aria-rowcount (header group rows, pinned rows). */
+  private headerGroupRowCount = 0;
+  private pinnedTopRowCount = 0;
+  private pinnedBottomRowCount = 0;
+  private ariaCellIdCounter = 0;
+  private readonly appliedCellClasses = new WeakMap<HTMLElement, string[]>();
+  private anchoredTrigger: HTMLElement | null = null;
+  private readonly anchorName: string;
   private activePopoverTrigger: HTMLElement | null = null;
   private outsideClickHandler: ((e: MouseEvent) => void) | null = null;
   private keydownEscapeHandler: ((e: KeyboardEvent) => void) | null = null;
@@ -240,6 +295,8 @@ export class DomRenderer<TData = Record<string, unknown>> {
   constructor(host: HTMLElement, callbacks: RendererCallbacks<TData>) {
     this.host = host;
     this.callbacks = callbacks;
+    // Unique per grid instance, so popovers of two grids never anchor to each other
+    this.anchorName = `--ya-anchor-${++popoverIdCounter}`;
     this.buildShell();
   }
 
@@ -359,6 +416,36 @@ export class DomRenderer<TData = Record<string, unknown>> {
     this.pinnedBottomRootEl.hidden = true;
     this.surfaceEl.appendChild(this.pinnedBottomRootEl);
 
+    // Horizontal scrollbar for the center columns, always at the bottom of the grid. The
+    // body's own horizontal scrollbar would sit below the last row (inside the vertically
+    // scrolling viewport), so it is hidden and this one is kept in sync with it.
+    this.hScrollEl = document.createElement('div');
+    this.hScrollEl.className = 'ya-hscroll';
+    this.hScrollEl.setAttribute('aria-hidden', 'true');
+    this.hScrollEl.hidden = true;
+    this.hScrollLeftSpacerEl = document.createElement('div');
+    this.hScrollLeftSpacerEl.className = 'ya-hscroll-spacer';
+    this.hScrollViewportEl = document.createElement('div');
+    this.hScrollViewportEl.className = 'ya-hscroll-viewport';
+    this.hScrollViewportEl.tabIndex = -1;
+    this.hScrollInnerEl = document.createElement('div');
+    this.hScrollInnerEl.className = 'ya-hscroll-inner';
+    this.hScrollViewportEl.appendChild(this.hScrollInnerEl);
+    this.hScrollRightSpacerEl = document.createElement('div');
+    this.hScrollRightSpacerEl.className = 'ya-hscroll-spacer';
+    this.hScrollEl.append(
+      this.hScrollLeftSpacerEl,
+      this.hScrollViewportEl,
+      this.hScrollRightSpacerEl,
+    );
+    this.hScrollViewportEl.addEventListener('scroll', () => {
+      const left = this.hScrollViewportEl.scrollLeft;
+      if (Math.abs(this.bodyCenterEl.scrollLeft - left) >= 1) {
+        this.bodyCenterEl.scrollLeft = left;
+      }
+    });
+    this.surfaceEl.appendChild(this.hScrollEl);
+
     // Pagination Footer
     this.paginationEl = document.createElement('div');
     this.paginationEl.className = 'ya-pagination';
@@ -368,7 +455,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
     // Shared Popover for Column Menu / Filters
     this.popoverEl = document.createElement('div');
     this.popoverEl.className = 'ya-popover';
-    this.popoverEl.id = `ya-popover-${++popoverIdCounter}`;
+    this.popoverEl.id = `ya-popover-${popoverIdCounter}`;
     if (supportsNativePopover()) {
       this.popoverEl.setAttribute('popover', 'auto');
     } else {
@@ -402,13 +489,24 @@ export class DomRenderer<TData = Record<string, unknown>> {
     if (typeof ResizeObserver !== 'undefined') {
       this.resizeObserver = new ResizeObserver((entries) => {
         for (const entry of entries) {
+          if (entry.target === this.bodyViewportEl) {
+            // A taller (or shorter) viewport needs a different set of virtual rows
+            const height = Math.floor(entry.contentRect.height);
+            if (height !== this.lastViewportHeight) {
+              this.lastViewportHeight = height;
+              this.rewindowIfNeeded();
+            }
+            continue;
+          }
           const width = Math.floor(entry.contentRect.width);
           if (width > 0) {
             this.callbacks.onViewportResize(width);
+            this.updateHorizontalScrollbar();
           }
         }
       });
       this.resizeObserver.observe(this.surfaceEl);
+      this.resizeObserver.observe(this.bodyViewportEl);
     }
   }
 
@@ -464,6 +562,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
     this.renderPinnedRows();
     this.renderBody();
     this.renderPagination();
+    this.updateHorizontalScrollbar();
     this.syncHorizontalScroll();
   }
 
@@ -492,6 +591,8 @@ export class DomRenderer<TData = Record<string, unknown>> {
 
   renderHeaderGroups(): void {
     const groupRows = this.callbacks.getHeaderGroupRows();
+    this.headerGroupRowCount = groupRows.length;
+    this.headerRootEl.setAttribute('aria-rowindex', String(groupRows.length + 1));
     if (groupRows.length === 0) {
       this.headerGroupsRootEl.hidden = true;
       this.headerGroupsRootEl.innerHTML = '';
@@ -503,10 +604,11 @@ export class DomRenderer<TData = Record<string, unknown>> {
     const zones = this.callbacks.getColumnsByZone();
     const centerWidth = zones.center.reduce((sum, c) => sum + c.width, 0);
 
-    for (const rowZones of groupRows) {
+    groupRows.forEach((rowZones, level) => {
       const rowEl = document.createElement('div');
       rowEl.className = 'ya-header-group-row';
       rowEl.setAttribute('role', 'row');
+      rowEl.setAttribute('aria-rowindex', String(level + 1));
 
       const leftEl = document.createElement('div');
       leftEl.className = 'ya-zone-left';
@@ -549,17 +651,42 @@ export class DomRenderer<TData = Record<string, unknown>> {
 
       rowEl.append(leftEl, centerEl, rightEl);
       this.headerGroupsRootEl.appendChild(rowEl);
-    }
+    });
   }
 
   renderPinnedRows(): void {
     const topRows = this.callbacks.getPinnedTopRows();
     const bottomRows = this.callbacks.getPinnedBottomRows();
-    this.renderPinnedContainer(this.pinnedTopRootEl, topRows);
-    this.renderPinnedContainer(this.pinnedBottomRootEl, bottomRows);
+    this.pinnedTopRowCount = topRows.length;
+    this.pinnedBottomRowCount = bottomRows.length;
+    const headerRows = this.headerGroupRowCount + 1;
+    this.renderPinnedContainer(this.pinnedTopRootEl, topRows, headerRows + 1);
+    this.renderPinnedContainer(
+      this.pinnedBottomRootEl,
+      bottomRows,
+      headerRows + topRows.length + this.callbacks.getFilteredRowCount() + 1,
+    );
+    this.updateAriaRowCount();
   }
 
-  private renderPinnedContainer(container: HTMLDivElement, rows: PinnedRenderRow<TData>[]): void {
+  private updateAriaRowCount(): void {
+    this.surfaceEl.setAttribute(
+      'aria-rowcount',
+      String(
+        this.headerGroupRowCount +
+          1 +
+          this.pinnedTopRowCount +
+          this.callbacks.getFilteredRowCount() +
+          this.pinnedBottomRowCount,
+      ),
+    );
+  }
+
+  private renderPinnedContainer(
+    container: HTMLDivElement,
+    rows: PinnedRenderRow<TData>[],
+    firstAriaRowIndex: number,
+  ): void {
     if (rows.length === 0) {
       container.hidden = true;
       container.innerHTML = '';
@@ -573,10 +700,11 @@ export class DomRenderer<TData = Record<string, unknown>> {
     const centerWidth = zones.center.reduce((sum, c) => sum + c.width, 0);
     const api = this.callbacks.getApi();
 
-    for (const pinnedRow of rows) {
+    rows.forEach((pinnedRow, pinnedIdx) => {
       const wrap = document.createElement('div');
       wrap.className = 'ya-pinned-row-wrap';
       wrap.setAttribute('role', 'row');
+      wrap.setAttribute('aria-rowindex', String(firstAriaRowIndex + pinnedIdx));
 
       const leftZone = document.createElement('div');
       leftZone.className = 'ya-zone-left';
@@ -597,15 +725,20 @@ export class DomRenderer<TData = Record<string, unknown>> {
         selected: false,
       };
 
-      const renderZone = (cols: ResolvedColDef<TData, unknown>[], target: HTMLElement) => {
+      const renderZone = (
+        cols: ResolvedColDef<TData, unknown>[],
+        target: HTMLElement,
+        colStart: number,
+      ) => {
         if (cols.length === 0) return;
         const rowEl = document.createElement('div');
         rowEl.className = 'ya-row ya-row-pinned-summary';
 
-        for (const col of cols) {
+        cols.forEach((col, localIdx) => {
           const cell = document.createElement('div');
           cell.className = 'ya-cell';
           cell.setAttribute('role', 'gridcell');
+          cell.setAttribute('aria-colindex', String(colStart + localIdx + 1));
           cell.dataset.yaColId = col.colId;
           cell.style.width = `${col.width}px`;
           if (col.align === 'right') cell.classList.add('ya-cell-align-right');
@@ -626,18 +759,18 @@ export class DomRenderer<TData = Record<string, unknown>> {
           }
 
           rowEl.appendChild(cell);
-        }
+        });
 
         target.appendChild(rowEl);
       };
 
-      renderZone(zones.left, leftZone);
-      renderZone(zones.center, centerInner);
-      renderZone(zones.right, rightZone);
+      renderZone(zones.left, leftZone, 0);
+      renderZone(zones.center, centerInner, zones.left.length);
+      renderZone(zones.right, rightZone, zones.left.length + zones.center.length);
 
       wrap.append(leftZone, centerZone, rightZone);
       container.appendChild(wrap);
-    }
+    });
   }
 
   private getZoneColumnSignature(): string {
@@ -646,14 +779,32 @@ export class DomRenderer<TData = Record<string, unknown>> {
     return `${ids(zones.left)}|${ids(zones.center)}|${ids(zones.right)}`;
   }
 
-  private computeVirtualWindow(totalRows: number): {
+  /**
+   * Row height used for virtualization. Reads the effective `--ya-row-height` so a theme
+   * that overrides the token in CSS keeps the scroll math in step with the rendered rows;
+   * falls back to the option/density value when the token cannot be read.
+   */
+  private resolveRowHeightPx(): number {
+    if (typeof getComputedStyle === 'function') {
+      const cssValue = Number.parseFloat(
+        getComputedStyle(this.rootEl).getPropertyValue('--ya-row-height'),
+      );
+      if (Number.isFinite(cssValue) && cssValue > 0) return cssValue;
+    }
+    return Math.max(1, this.callbacks.getRowHeightPx());
+  }
+
+  private computeVirtualWindow(
+    totalRows: number,
+    scrollTop = this.bodyViewportEl.scrollTop,
+  ): {
     start: number;
     end: number;
     virtualized: boolean;
     rowHeight: number;
   } {
     const cfg = this.callbacks.getVirtualizationConfig();
-    const rowHeight = Math.max(20, this.callbacks.getRowHeightPx());
+    const rowHeight = this.rowHeightPx;
     if (
       !cfg.enabled ||
       totalRows <= cfg.threshold ||
@@ -662,15 +813,22 @@ export class DomRenderer<TData = Record<string, unknown>> {
     ) {
       return { start: 0, end: totalRows, virtualized: false, rowHeight };
     }
-    const scrollTop = this.bodyViewportEl.scrollTop;
-    const viewportHeight = this.bodyViewportEl.clientHeight || 480;
-    const visibleCount = Math.ceil(viewportHeight / rowHeight);
-    const start = Math.max(0, Math.floor(scrollTop / rowHeight) - cfg.overscan);
-    const end = Math.min(totalRows, start + visibleCount + cfg.overscan * 2);
+    const { start, end } = computeVirtualRange({
+      scrollTop,
+      viewportHeight: this.bodyViewportEl.clientHeight || 480,
+      rowHeight,
+      totalRows,
+      overscan: cfg.overscan,
+    });
     return { start, end, virtualized: true, rowHeight };
   }
 
   private handleVerticalScroll(): void {
+    this.rewindowIfNeeded();
+  }
+
+  /** Re-renders the body when the visible row range changed (scroll or viewport resize). */
+  private rewindowIfNeeded(): void {
     if (!this.renderedVirtualRange.virtualized) return;
     if (this.scrollRafId !== null) return;
     this.scrollRafId = requestAnimationFrame(() => {
@@ -716,7 +874,9 @@ export class DomRenderer<TData = Record<string, unknown>> {
       );
       for (const rowEl of rowEls) {
         rowEl.classList.toggle('ya-row-selected', node.selected);
-        rowEl.setAttribute('aria-selected', node.selected ? 'true' : 'false');
+        if (rowEl.getAttribute('role') === 'row') {
+          rowEl.setAttribute('aria-selected', node.selected ? 'true' : 'false');
+        }
         const cb = rowEl.querySelector<HTMLInputElement>('.ya-checkbox');
         if (cb && cb.checked !== node.selected) {
           cb.checked = node.selected;
@@ -807,7 +967,9 @@ export class DomRenderer<TData = Record<string, unknown>> {
       const id = rowEl.dataset.yaRowId!;
       const selected = byId.get(id) ?? false;
       rowEl.classList.toggle('ya-row-selected', selected);
-      rowEl.setAttribute('aria-selected', selected ? 'true' : 'false');
+      if (rowEl.getAttribute('role') === 'row') {
+        rowEl.setAttribute('aria-selected', selected ? 'true' : 'false');
+      }
       const cb = rowEl.querySelector<HTMLInputElement>('.ya-checkbox');
       if (cb && cb.checked !== selected) {
         cb.checked = selected;
@@ -1193,22 +1355,43 @@ export class DomRenderer<TData = Record<string, unknown>> {
         e.stopPropagation();
         const startX = e.clientX;
         const startWidth = col.width;
+        let lastX = startX;
+        let frame: number | null = null;
         handle.classList.add('ya-resizing');
+        // Capture keeps move/up events coming even if the pointer leaves the window
+        try {
+          handle.setPointerCapture?.(e.pointerId);
+        } catch {
+          // Not supported for this pointer (e.g. synthetic events)
+        }
 
         const onMove = (moveEvent: PointerEvent) => {
-          const delta = moveEvent.clientX - startX;
-          this.callbacks.onResizeColumn(col.colId, startWidth + delta, false);
+          lastX = moveEvent.clientX;
+          // At most one layout update per frame, however fast the pointer moves
+          if (frame !== null) return;
+          frame = requestAnimationFrame(() => {
+            frame = null;
+            this.callbacks.onResizeColumn(col.colId, startWidth + (lastX - startX), false);
+          });
         };
-        const onUp = (upEvent: PointerEvent) => {
+        const finish = (endEvent: PointerEvent) => {
           handle.classList.remove('ya-resizing');
           window.removeEventListener('pointermove', onMove);
-          window.removeEventListener('pointerup', onUp);
-          const delta = upEvent.clientX - startX;
-          this.callbacks.onResizeColumn(col.colId, startWidth + delta, true);
+          window.removeEventListener('pointerup', finish);
+          window.removeEventListener('pointercancel', finish);
+          handle.removeEventListener('lostpointercapture', finish);
+          if (frame !== null) {
+            cancelAnimationFrame(frame);
+            frame = null;
+          }
+          if (endEvent.type === 'pointerup') lastX = endEvent.clientX;
+          this.callbacks.onResizeColumn(col.colId, startWidth + (lastX - startX), true);
         };
 
         window.addEventListener('pointermove', onMove);
-        window.addEventListener('pointerup', onUp);
+        window.addEventListener('pointerup', finish);
+        window.addEventListener('pointercancel', finish);
+        handle.addEventListener('lostpointercapture', finish);
       });
       cell.appendChild(handle);
     }
@@ -1351,6 +1534,17 @@ export class DomRenderer<TData = Record<string, unknown>> {
               if (existingTimer) clearTimeout(existingTimer);
               const timer = setTimeout(() => {
                 const raw = input.value.trim();
+                // Keep an operator chosen in the filter popover (e.g. "greater than");
+                // only blank/notBlank, which take no value, fall back to the default.
+                const existing = this.callbacks.getFilterModel()[col.colId];
+                const reuse =
+                  existing &&
+                  existing.filterType === filterType &&
+                  'operator' in existing &&
+                  existing.operator !== 'blank' &&
+                  existing.operator !== 'notBlank'
+                    ? existing
+                    : null;
                 if (!raw) {
                   this.callbacks.onColumnFilterChange(col.colId, null);
                 } else if (filterType === 'number') {
@@ -1359,20 +1553,24 @@ export class DomRenderer<TData = Record<string, unknown>> {
                     col.colId,
                     Number.isNaN(num)
                       ? null
-                      : { filterType: 'number', operator: 'equals', value: num },
+                      : reuse?.filterType === 'number'
+                        ? { ...reuse, value: num }
+                        : { filterType: 'number', operator: 'equals', value: num },
                   );
                 } else if (filterType === 'date') {
-                  this.callbacks.onColumnFilterChange(col.colId, {
-                    filterType: 'date',
-                    operator: 'equals',
-                    value: raw,
-                  });
+                  this.callbacks.onColumnFilterChange(
+                    col.colId,
+                    reuse?.filterType === 'date'
+                      ? { ...reuse, value: raw }
+                      : { filterType: 'date', operator: 'equals', value: raw },
+                  );
                 } else {
-                  this.callbacks.onColumnFilterChange(col.colId, {
-                    filterType: 'text',
-                    operator: 'contains',
-                    value: raw,
-                  });
+                  this.callbacks.onColumnFilterChange(
+                    col.colId,
+                    reuse?.filterType === 'text'
+                      ? { ...reuse, value: raw }
+                      : { filterType: 'text', operator: 'contains', value: raw },
+                  );
                 }
               }, 150);
               this.floatingDebounceTimers.set(col.colId, timer);
@@ -1394,12 +1592,38 @@ export class DomRenderer<TData = Record<string, unknown>> {
   }
 
   renderBody(cellChanges?: Map<string, CellChangePatch>): void {
-    if (this.editingCell) {
-      this.editingCell.cancel();
-    }
+    // Keep an in-progress edit alive across re-renders (virtual scroll steps, live data
+    // ticks): remember its value now and re-open the editor once the cell is rendered again.
+    const suspended = this.editingCell?.suspend() ?? null;
+    this.renderBodyContent(cellChanges);
+    if (suspended) this.resumeSuspendedEdit(suspended);
+  }
 
+  private resumeSuspendedEdit(edit: SuspendedEdit): void {
+    if (
+      this.findBodyCell(edit.rowId, edit.colId) &&
+      this.startEditingCell(edit.rowId, edit.colId, edit)
+    ) {
+      return;
+    }
+    // The row left the rendered window (or the data set): commit as a blur would. Deferred
+    // so the commit's own re-render does not run inside this one.
+    queueMicrotask(() => {
+      if (this.destroyed) return;
+      const res = this.callbacks.onCommitCellEdit(edit.rowId, edit.colId, edit.value);
+      if (!res.ok) this.announce(`Edit not saved: ${res.error}`);
+    });
+  }
+
+  private findBodyCell(rowId: string, colId: string): HTMLDivElement | null {
+    return this.bodyViewportEl.querySelector<HTMLDivElement>(
+      `.ya-row[data-ya-row-id="${escapeAttr(rowId)}"] .ya-cell[data-ya-col-id="${escapeAttr(colId)}"]`,
+    );
+  }
+
+  private renderBodyContent(cellChanges?: Map<string, CellChangePatch>): void {
     // Capture scroll & focused body element before re-rendering so live updates stay seamless
-    const prevScrollTop = this.bodyViewportEl.scrollTop;
+    const prevScrollTop = this.pendingScrollTop ?? this.bodyViewportEl.scrollTop;
     const prevScrollLeft = this.bodyCenterEl.scrollLeft;
     let focusedCellKey: { rowId: string; colId: string; isCheckbox: boolean } | null = null;
     const activeEl = document.activeElement;
@@ -1420,12 +1644,15 @@ export class DomRenderer<TData = Record<string, unknown>> {
     const zones = this.callbacks.getColumnsByZone();
     const rows = this.callbacks.getDisplayedRows();
     const totalRows = this.callbacks.getTotalRowCount();
-    const filteredRows = this.callbacks.getFilteredRowCount();
     const loading = this.callbacks.getLoading();
     const errorMessage = this.callbacks.getErrorMessage();
 
-    // Header is row 1; data rows start at row 2
-    this.surfaceEl.setAttribute('aria-rowcount', String(filteredRows + 1));
+    this.updateAriaRowCount();
+    // aria-rowindex of the first data row on this page: after the header rows, the pinned
+    // top rows and the rows of earlier pages
+    const pagination = this.callbacks.getPaginationState();
+    const pageOffset = pagination.enabled ? pagination.currentPage * pagination.pageSize : 0;
+    const firstBodyAriaRow = this.headerGroupRowCount + 1 + this.pinnedTopRowCount + pageOffset + 1;
 
     // Show non-disruptive top progress bar when reloading while rows are already displayed
     this.loadingBarEl.hidden = !(loading && rows.length > 0);
@@ -1498,12 +1725,15 @@ export class DomRenderer<TData = Record<string, unknown>> {
       return;
     }
 
+    // Compute the window from the scroll offset captured before the rows are removed:
+    // clearing them shrinks the scroll height and lets the browser clamp scrollTop.
+    this.rowHeightPx = this.resolveRowHeightPx();
+    const win = this.computeVirtualWindow(rows.length, prevScrollTop);
+
     this.bodyLeftEl.innerHTML = '';
     this.bodyCenterInnerEl.innerHTML = '';
     this.bodyRightEl.innerHTML = '';
     this.overlayEl.hidden = true;
-
-    const win = this.computeVirtualWindow(rows.length);
     const visibleRows = win.virtualized ? rows.slice(win.start, win.end) : rows;
     const padTop = win.virtualized ? win.start * win.rowHeight : 0;
     const padBottom = win.virtualized ? Math.max(0, rows.length - win.end) * win.rowHeight : 0;
@@ -1557,7 +1787,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
         if (rowIdx % 2 === 1) rowEl.classList.add('ya-row-even');
         if (node.selected) rowEl.classList.add('ya-row-selected');
         rowEl.setAttribute('role', 'row');
-        rowEl.setAttribute('aria-rowindex', String(rowIdx + 2));
+        rowEl.setAttribute('aria-rowindex', String(firstBodyAriaRow + rowIdx));
         rowEl.setAttribute('aria-selected', node.selected ? 'true' : 'false');
         rowEl.dataset.yaRowId = node.id;
 
@@ -1590,6 +1820,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
       createZoneRow(zones.left, leftOffset, leftFrag);
       createZoneRow(zones.center, centerOffset, centerFrag);
       createZoneRow(zones.right, rightOffset, rightFrag);
+      this.linkZoneRowsForAria(linkedRows);
 
       // Master-Detail expanded panel + 3-zone spacers
       if (this.callbacks.isRowExpanded(node.id) && this.callbacks.isRowMaster(node)) {
@@ -1650,6 +1881,29 @@ export class DomRenderer<TData = Record<string, unknown>> {
         firstCell.tabIndex = 0;
       }
     }
+  }
+
+  /**
+   * A data row is drawn as up to three elements, one per column zone (left / center /
+   * right), because the zones scroll independently. Expose them as a single row: the
+   * first element keeps role="row" and owns the other zones' cells via aria-owns (owned
+   * elements follow the row's own children, preserving visual column order); the other
+   * elements become role="none".
+   */
+  private linkZoneRowsForAria(zoneRows: HTMLElement[]): void {
+    if (zoneRows.length < 2) return;
+    const [primary, ...others] = zoneRows as [HTMLElement, ...HTMLElement[]];
+    const ownedIds: string[] = [];
+    for (const rowEl of others) {
+      rowEl.setAttribute('role', 'none');
+      rowEl.removeAttribute('aria-rowindex');
+      rowEl.removeAttribute('aria-selected');
+      for (const cell of rowEl.children) {
+        if (!cell.id) cell.id = `${this.anchorName.slice(2)}-c${++this.ariaCellIdCounter}`;
+        ownedIds.push(cell.id);
+      }
+    }
+    primary.setAttribute('aria-owns', ownedIds.join(' '));
   }
 
   private resetZoneVirtualPadding(): void {
@@ -1728,7 +1982,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
 
   private syncAutoRowHeightsAndDetails(): void {
     const hasAutoHeight = this.callbacks.hasAutoHeightColumns();
-    const minHeight = this.callbacks.getRowHeightPx();
+    const minHeight = this.rowHeightPx;
 
     if (hasAutoHeight && this.linkedBodyRows.length > 0) {
       for (const linked of this.linkedBodyRows) {
@@ -1769,8 +2023,9 @@ export class DomRenderer<TData = Record<string, unknown>> {
       const rowId = detailEl.dataset.yaDetailFor;
       if (!rowId) continue;
       const measured =
-        configuredHeight ??
-        Math.max(64, Math.ceil(detailEl.offsetHeight || detailEl.scrollHeight || 110));
+        configuredHeight && configuredHeight > 0
+          ? configuredHeight
+          : Math.max(64, Math.ceil(detailEl.offsetHeight || detailEl.scrollHeight || 110));
       const spacers = this.bodyViewportEl.querySelectorAll<HTMLElement>(
         `.ya-detail-spacer[data-ya-detail-for="${escapeAttr(rowId)}"]`,
       );
@@ -1880,7 +2135,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
     return cell;
   }
 
-  startEditingCell(rowId: string, colId: string): boolean {
+  startEditingCell(rowId: string, colId: string, resume?: SuspendedEdit): boolean {
     if (this.editingCell) {
       if (this.editingCell.rowId === rowId && this.editingCell.colId === colId) return true;
       if (!this.editingCell.commit()) return false;
@@ -1891,9 +2146,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
     const col = this.callbacks.getDisplayedColumnsFlat().find((c) => c.colId === colId);
     if (!node || !col || !this.callbacks.isCellEditable(node, col)) return false;
 
-    const cellEl = this.bodyViewportEl.querySelector<HTMLDivElement>(
-      `.ya-row[data-ya-row-id="${escapeAttr(rowId)}"] .ya-cell[data-ya-col-id="${escapeAttr(colId)}"]`,
-    );
+    const cellEl = this.findBodyCell(rowId, colId);
     if (!cellEl) return false;
 
     const handleKey = `${rowId}\u0001${colId}`;
@@ -1928,9 +2181,13 @@ export class DomRenderer<TData = Record<string, unknown>> {
       const select = document.createElement('select');
       select.className = 'ya-cell-editor-select';
       select.setAttribute('aria-label', `Edit ${col.headerName}`);
-      const options = col.cellEditorParams?.values ?? this.callbacks.getDistinctValues(col.colId);
+      // Copy: never mutate the user's cellEditorParams.values
+      const options = col.cellEditorParams?.values
+        ? [...col.cellEditorParams.values]
+        : this.callbacks.getDistinctValues(col.colId).filter((v) => v !== BLANK_SET_VALUE);
       const currentStr = rawVal == null ? '' : String(rawVal);
-      if (currentStr && !options.includes(currentStr)) {
+      if (!options.includes(currentStr)) {
+        // Includes '' for empty cells, so opening and leaving the editor writes nothing
         options.unshift(currentStr);
       }
       for (const optVal of options) {
@@ -1961,6 +2218,19 @@ export class DomRenderer<TData = Record<string, unknown>> {
       control = input;
     }
 
+    const readValue = (): string | boolean =>
+      control instanceof HTMLInputElement && control.type === 'checkbox'
+        ? control.checked
+        : control.value;
+    const initialValue = readValue();
+    if (resume) {
+      if (typeof resume.value === 'boolean' && control instanceof HTMLInputElement) {
+        control.checked = resume.value;
+      } else if (typeof resume.value === 'string') {
+        control.value = resume.value;
+      }
+    }
+
     let errorEl: HTMLDivElement | null = null;
     const showError = (msg: string) => {
       control.classList.add('ya-cell-editor-invalid');
@@ -1986,23 +2256,48 @@ export class DomRenderer<TData = Record<string, unknown>> {
     };
 
     let finished = false;
+    let committing = false;
     const cancel = () => {
       if (finished) return;
       finished = true;
       restoreCell(true);
     };
 
-    const commit = (moveNext?: 1 | -1): boolean => {
+    const suspend = (): SuspendedEdit | null => {
+      if (finished) return null;
+      finished = true;
+      this.editingCell = null;
+      // A commit in flight re-renders the body itself; nothing to restore afterwards
+      if (committing) return null;
+      return { rowId, colId, value: readValue(), focused: document.activeElement === control };
+    };
+
+    const focusAfterEdit = () => {
+      const target = cellEl.isConnected ? cellEl : this.findBodyCell(rowId, colId);
+      if (target) {
+        target.tabIndex = 0;
+        target.focus({ preventScroll: true });
+      }
+    };
+
+    const commit = (moveNext?: 1 | -1, fromBlur = false): boolean => {
       if (finished) return true;
-      const val: string | boolean =
-        control instanceof HTMLInputElement && control.type === 'checkbox'
-          ? control.checked
-          : control.value;
-      const res = this.callbacks.onCommitCellEdit(rowId, colId, val);
-      if (!res.ok) {
-        showError(res.error);
-        control.focus();
-        return false;
+      const val = readValue();
+      // Unchanged input: nothing to write (avoids e.g. '' replacing null)
+      if (val !== initialValue) {
+        committing = true;
+        let res: ReturnType<RendererCallbacks<TData>['onCommitCellEdit']>;
+        try {
+          res = this.callbacks.onCommitCellEdit(rowId, colId, val);
+        } finally {
+          committing = false;
+        }
+        if (!res.ok) {
+          if (finished) return false;
+          showError(res.error);
+          control.focus();
+          return false;
+        }
       }
       finished = true;
       this.editingCell = null;
@@ -2014,10 +2309,11 @@ export class DomRenderer<TData = Record<string, unknown>> {
         this.populateBodyCellContent(cellEl, latestNode, col, handleKey);
       }
       if (moveNext) {
-        this.moveEditToAdjacentCell(rowId, colId, moveNext);
-      } else if (cellEl.isConnected) {
-        cellEl.tabIndex = 0;
-        cellEl.focus({ preventScroll: true });
+        // No further editable cell (or it could not be shown): keep focus in the grid
+        if (!this.moveEditToAdjacentCell(rowId, colId, moveNext)) focusAfterEdit();
+      } else if (!fromBlur) {
+        // On blur, focus already moved somewhere the user chose; do not pull it back
+        focusAfterEdit();
       }
       return true;
     };
@@ -2041,7 +2337,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
 
     control.addEventListener('blur', () => {
       if (!finished) {
-        commit();
+        commit(undefined, true);
       }
     });
 
@@ -2050,9 +2346,11 @@ export class DomRenderer<TData = Record<string, unknown>> {
     }
 
     cellEl.appendChild(control);
-    this.editingCell = { rowId, colId, cancel, commit: () => commit() };
-    control.focus();
+    this.editingCell = { rowId, colId, cancel, commit: () => commit(), suspend };
+    if (resume && !resume.focused) return true;
+    control.focus({ preventScroll: Boolean(resume) });
     if (
+      !resume &&
       control instanceof HTMLInputElement &&
       (control.type === 'text' || control.type === 'number')
     ) {
@@ -2067,12 +2365,13 @@ export class DomRenderer<TData = Record<string, unknown>> {
     else this.editingCell.commit();
   }
 
-  private moveEditToAdjacentCell(rowId: string, colId: string, dir: 1 | -1): void {
+  /** Starts editing the next/previous editable cell. Returns false if there is none. */
+  private moveEditToAdjacentCell(rowId: string, colId: string, dir: 1 | -1): boolean {
     const rows = this.callbacks.getDisplayedRows();
     const cols = this.callbacks.getDisplayedColumnsFlat();
     const rowIdx = rows.findIndex((r) => r.id === rowId);
     const colIdx = cols.findIndex((c) => c.colId === colId);
-    if (rowIdx === -1 || colIdx === -1) return;
+    if (rowIdx === -1 || colIdx === -1) return false;
 
     let r = rowIdx;
     let c = colIdx + dir;
@@ -2081,13 +2380,41 @@ export class DomRenderer<TData = Record<string, unknown>> {
         const candidateRow = rows[r]!;
         const candidateCol = cols[c]!;
         if (this.callbacks.isCellEditable(candidateRow, candidateCol)) {
-          this.startEditingCell(candidateRow.id, candidateCol.colId);
-          return;
+          // The next row may be outside the virtual window; render it first
+          this.ensureRowRendered(r);
+          return this.startEditingCell(candidateRow.id, candidateCol.colId);
         }
         c += dir;
       }
       r += dir;
       c = dir > 0 ? 0 : cols.length - 1;
+    }
+    return false;
+  }
+
+  /**
+   * Scrolls a virtualized body so the displayed row at `rowIndex` is rendered, and renders
+   * it synchronously. No-op when the row is already rendered.
+   */
+  private ensureRowRendered(rowIndex: number): void {
+    const range = this.renderedVirtualRange;
+    if (!range.virtualized || (rowIndex >= range.start && rowIndex < range.end)) return;
+    const rowHeight = this.rowHeightPx;
+    const viewportHeight = this.bodyViewportEl.clientHeight || 480;
+    const rowTop = rowIndex * rowHeight;
+    const current = this.bodyViewportEl.scrollTop;
+    const nextTop = rowTop < current ? rowTop : Math.max(0, rowTop + rowHeight - viewportHeight);
+    this.bodyViewportEl.scrollTop = nextTop;
+    this.renderBodyAt(nextTop);
+  }
+
+  /** Renders the body for an explicit scroll offset (the DOM may not report it yet). */
+  private renderBodyAt(scrollTop: number): void {
+    this.pendingScrollTop = scrollTop;
+    try {
+      this.renderBody();
+    } finally {
+      this.pendingScrollTop = null;
     }
   }
 
@@ -2101,6 +2428,9 @@ export class DomRenderer<TData = Record<string, unknown>> {
     const rawValue = getRawCellValue(node, col, api);
     const formattedValue = getFormattedCellValue(node, col, rawValue, api);
 
+    // Re-populated cells (live patches, finished edits) must drop classes from the old value
+    const previousClasses = this.appliedCellClasses.get(cell);
+    if (previousClasses) cell.classList.remove(...previousClasses);
     if (col.cellClass) {
       const resolvedClasses =
         typeof col.cellClass === 'function'
@@ -2113,10 +2443,15 @@ export class DomRenderer<TData = Record<string, unknown>> {
               api,
             })
           : col.cellClass;
-      const list = Array.isArray(resolvedClasses) ? resolvedClasses : resolvedClasses.split(' ');
-      for (const cls of list) {
-        if (cls.trim()) cell.classList.add(cls.trim());
-      }
+      const list = (
+        Array.isArray(resolvedClasses) ? resolvedClasses : (resolvedClasses ?? '').split(' ')
+      )
+        .map((cls) => cls.trim())
+        .filter(Boolean);
+      cell.classList.add(...list);
+      this.appliedCellClasses.set(cell, list);
+    } else if (previousClasses) {
+      this.appliedCellClasses.delete(cell);
     }
 
     const params: CellRendererParams<TData, unknown> = {
@@ -2278,7 +2613,12 @@ export class DomRenderer<TData = Record<string, unknown>> {
     }
   }
 
-  updateColumnWidthsOnly(): void {
+  /**
+   * Applies column widths to existing DOM. `syncRowHeights` re-measures auto-height rows;
+   * skipped while a resize drag is in progress (it forces a reflow per row) and run once
+   * when the drag ends.
+   */
+  updateColumnWidthsOnly(syncRowHeights = true): void {
     const zones = this.callbacks.getColumnsByZone();
     const widthByColId = new Map<string, number>();
     for (const col of [...zones.left, ...zones.center, ...zones.right]) {
@@ -2322,7 +2662,8 @@ export class DomRenderer<TData = Record<string, unknown>> {
     syncFloatingZone(zones.left, this.floatingLeftEl);
     syncFloatingZone(zones.center, this.floatingCenterInnerEl);
     syncFloatingZone(zones.right, this.floatingRightEl);
-    this.syncAutoRowHeightsAndDetails();
+    if (syncRowHeights) this.syncAutoRowHeightsAndDetails();
+    this.updateHorizontalScrollbar();
     this.syncHorizontalScroll();
   }
 
@@ -2339,8 +2680,24 @@ export class DomRenderer<TData = Record<string, unknown>> {
     return max;
   }
 
+  /** Sizes the bottom scrollbar to the center zone and shows it only when it overflows. */
+  private updateHorizontalScrollbar(): void {
+    const overflow = this.bodyCenterEl.scrollWidth - this.bodyCenterEl.clientWidth > 1;
+    this.hScrollEl.hidden = !overflow;
+    if (!overflow) return;
+    this.hScrollLeftSpacerEl.style.width = `${this.bodyLeftEl.offsetWidth}px`;
+    this.hScrollRightSpacerEl.style.width = `${this.bodyRightEl.offsetWidth}px`;
+    this.hScrollInnerEl.style.width = `${this.bodyCenterInnerEl.scrollWidth}px`;
+    if (Math.abs(this.hScrollViewportEl.scrollLeft - this.bodyCenterEl.scrollLeft) >= 1) {
+      this.hScrollViewportEl.scrollLeft = this.bodyCenterEl.scrollLeft;
+    }
+  }
+
   private syncHorizontalScroll(): void {
     const scrollLeft = this.bodyCenterEl.scrollLeft;
+    if (!this.hScrollEl.hidden && Math.abs(this.hScrollViewportEl.scrollLeft - scrollLeft) >= 1) {
+      this.hScrollViewportEl.scrollLeft = scrollLeft;
+    }
     this.headerCenterEl.scrollLeft = scrollLeft;
     this.floatingCenterEl.scrollLeft = scrollLeft;
 
@@ -2359,6 +2716,11 @@ export class DomRenderer<TData = Record<string, unknown>> {
     this.rootEl.classList.toggle('ya-scrolled-right', maxScroll - scrollLeft > 1);
   }
 
+  private rowsPerViewport(): number {
+    const height = this.bodyViewportEl.clientHeight || 480;
+    return Math.max(1, Math.floor(height / this.rowHeightPx));
+  }
+
   private handleGridKeyDown(event: KeyboardEvent): void {
     const pagination = this.callbacks.getPaginationState();
     this.keyboardNav.handleKeyDown(event, {
@@ -2371,15 +2733,28 @@ export class DomRenderer<TData = Record<string, unknown>> {
           this.callbacks.onToggleRowSelection(node, shiftKey);
         }
       },
-      onPageNext: () => {
-        if (pagination.enabled && pagination.currentPage < pagination.totalPages - 1) {
-          this.callbacks.onGoToPage(pagination.currentPage + 1);
+      onPageNext: (rowIndex, colIndex) => {
+        if (pagination.enabled) {
+          if (pagination.currentPage < pagination.totalPages - 1) {
+            this.callbacks.onGoToPage(pagination.currentPage + 1);
+          }
+          return;
         }
+        // Without pagination, PageDown moves focus one viewport down
+        const last = this.callbacks.getDisplayedRows().length - 1;
+        const next = Math.min(last, Math.max(0, rowIndex) + this.rowsPerViewport());
+        if (next >= 0) this.focusGridCell({ rowIndex: next, colIndex });
       },
-      onPagePrev: () => {
-        if (pagination.enabled && pagination.currentPage > 0) {
-          this.callbacks.onGoToPage(pagination.currentPage - 1);
+      onPagePrev: (rowIndex, colIndex) => {
+        if (pagination.enabled) {
+          if (pagination.currentPage > 0) {
+            this.callbacks.onGoToPage(pagination.currentPage - 1);
+          }
+          return;
         }
+        if (rowIndex < 0) return;
+        const next = Math.max(0, rowIndex - this.rowsPerViewport());
+        this.focusGridCell({ rowIndex: next, colIndex });
       },
       onStartEditing: (rowIndex, colIndex) => {
         const node = this.callbacks.getDisplayedRows()[rowIndex];
@@ -2395,13 +2770,21 @@ export class DomRenderer<TData = Record<string, unknown>> {
   }
 
   private focusGridCell(pos: GridFocusPosition): void {
+    const query = () =>
+      this.surfaceEl.querySelector<HTMLElement>(
+        `[data-ya-row-index="${pos.rowIndex}"][data-ya-col-index="${pos.colIndex}"]`,
+      );
+    let target = query();
+    if (!target && pos.rowIndex >= 0) {
+      // Target row is outside the virtual window (e.g. Ctrl+End): render it first
+      this.ensureRowRendered(pos.rowIndex);
+      target = query();
+    }
+    // Only move the tab stop once there is a target, so the grid always keeps one
+    if (!target) return;
     for (const prev of this.surfaceEl.querySelectorAll<HTMLElement>('[tabindex="0"]')) {
       prev.tabIndex = -1;
     }
-    const target = this.surfaceEl.querySelector<HTMLElement>(
-      `[data-ya-row-index="${pos.rowIndex}"][data-ya-col-index="${pos.colIndex}"]`,
-    );
-    if (!target) return;
     target.tabIndex = 0;
     const focusableChild = target.querySelector<HTMLElement>('button, input');
     if (pos.rowIndex === -1 && focusableChild) {
@@ -2421,9 +2804,14 @@ export class DomRenderer<TData = Record<string, unknown>> {
     if (supportsNativePopover()) {
       this.popoverEl.classList.remove('ya-anchored');
       if (supportsAnchorPositioning()) {
-        const anchorName = `--ya-anchor-${popoverIdCounter}`;
-        trigger.style.setProperty('anchor-name', anchorName);
-        this.popoverEl.style.setProperty('position-anchor', anchorName);
+        // Only the current trigger may carry the anchor name; with duplicates the browser
+        // anchors to the last one in tree order, i.e. possibly a previous trigger.
+        if (this.anchoredTrigger && this.anchoredTrigger !== trigger) {
+          this.anchoredTrigger.style.removeProperty('anchor-name');
+        }
+        trigger.style.setProperty('anchor-name', this.anchorName);
+        this.anchoredTrigger = trigger;
+        this.popoverEl.style.setProperty('position-anchor', this.anchorName);
         this.popoverEl.classList.add('ya-anchored');
         this.popoverEl.style.removeProperty('top');
         this.popoverEl.style.removeProperty('left');
@@ -2795,9 +3183,12 @@ export class DomRenderer<TData = Record<string, unknown>> {
       };
     } else if (filterType === 'set') {
       const distinct = this.callbacks.getDistinctValues(col.colId);
+      const distinctSet = new Set(distinct);
+      // Values that no longer occur in the data cannot be shown or toggled; ignore them
       const selectedSet = new Set<string>(
-        current?.filterType === 'set' ? current.values : distinct,
+        current?.filterType === 'set' ? current.values.filter((v) => distinctSet.has(v)) : distinct,
       );
+      const allSelected = () => distinct.every((v) => selectedSet.has(v));
 
       const searchInput = document.createElement('input');
       searchInput.type = 'search';
@@ -2808,7 +3199,8 @@ export class DomRenderer<TData = Record<string, unknown>> {
       selectAllLabel.className = 'ya-set-option';
       const selectAllCb = document.createElement('input');
       selectAllCb.type = 'checkbox';
-      selectAllCb.checked = selectedSet.size === distinct.length;
+      selectAllCb.checked = allSelected();
+      selectAllCb.indeterminate = !selectAllCb.checked && selectedSet.size > 0;
       const selectAllText = document.createElement('span');
       selectAllText.textContent = '(Select All)';
       selectAllLabel.append(selectAllCb, selectAllText);
@@ -2829,8 +3221,8 @@ export class DomRenderer<TData = Record<string, unknown>> {
           cb.addEventListener('change', () => {
             if (cb.checked) selectedSet.add(val);
             else selectedSet.delete(val);
-            selectAllCb.checked = selectedSet.size === distinct.length;
-            selectAllCb.indeterminate = selectedSet.size > 0 && selectedSet.size < distinct.length;
+            selectAllCb.checked = allSelected();
+            selectAllCb.indeterminate = !selectAllCb.checked && selectedSet.size > 0;
           });
           const txt = document.createElement('span');
           txt.textContent = val;
@@ -2853,8 +3245,8 @@ export class DomRenderer<TData = Record<string, unknown>> {
 
       form.append(searchInput, selectAllLabel, listEl);
       buildModel = () => {
-        if (selectedSet.size === distinct.length) return null;
-        return { filterType: 'set', values: [...selectedSet] };
+        if (allSelected()) return null;
+        return { filterType: 'set', values: distinct.filter((v) => selectedSet.has(v)) };
       };
     }
 
@@ -2915,6 +3307,9 @@ export class DomRenderer<TData = Record<string, unknown>> {
   }
 
   destroy(): void {
+    this.destroyed = true;
+    // Drop an open editor without committing: removing it would fire blur → commit
+    this.editingCell?.suspend();
     if (this.scrollRafId !== null) cancelAnimationFrame(this.scrollRafId);
     if (this.searchDebounceTimer) clearTimeout(this.searchDebounceTimer);
     for (const timer of this.floatingDebounceTimers.values()) clearTimeout(timer);
