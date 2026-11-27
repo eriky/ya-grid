@@ -92,7 +92,7 @@ interface Employee {
       [masterDetail]="true"
       [globalSearch]="true"
       [pagination]="true"
-      [pinnedBottomSummary]="{ labelColumn: 'name', label: 'Summary' }"
+      [pinnedBottomSummary]="{ labelColId: 'name', label: 'Summary' }"
       rowSelection="multiple"
     >
       <ng-template yaCell="status" let-status>
@@ -147,7 +147,7 @@ export function EmployeesTable({ rows }: { rows: Employee[] }) {
         columnDefs={columnDefs}
         masterDetail
         detailCellRenderer={({ data }) => <div>{data.notes}</div>}
-        pinnedBottomSummary={{ labelColumn: 'name', label: 'Summary' }}
+        pinnedBottomSummary={{ labelColId: 'name', label: 'Summary' }}
         globalSearch
         pagination
         rowSelection="multiple"
@@ -171,13 +171,21 @@ const grid = createGrid(document.getElementById('grid')!, {
   ],
   globalSearch: true,
   pagination: true,
-  pinnedBottomSummary: { labelColumn: 'name', label: 'Summary' },
+  pinnedBottomSummary: { labelColId: 'name', label: 'Summary' },
 });
 ```
 
+## Documentation
+
+| Guide | Contents |
+| --- | --- |
+| [API Reference](./docs/api.md) | `GridOptions`, `ColDef` / `ColGroupDef`, `GridApi` methods, and events |
+| [Feature Guides](./docs/guides.md) | Inline editing, live `applyTransaction`, server-side datasource, Master–Detail, pinned summary, text wrap, and state persistence |
+| [Theming & Accessibility](./docs/theming.md) | `--ya-*` CSS custom properties, `@layer` overrides, dark/compact modes, and keyboard shortcuts |
+
 ## Theming
 
-Import `@ya-grid/core/styles.css` (wrapped in `@layer ya-grid.base, ya-grid.theme`) and customize any `--ya-grid-*` CSS custom property or toggle `theme="auto" | "light" | "dark"` and `density="default" | "compact"`.
+Import `@ya-grid/core/styles.css` (wrapped in `@layer ya-grid.base, ya-grid.theme`) and customize any `--ya-*` CSS custom property or toggle `theme="auto" | "light" | "dark"` and `density="default" | "compact"`. See [docs/theming.md](./docs/theming.md) for the full token reference.
 
 ## Contributing
 

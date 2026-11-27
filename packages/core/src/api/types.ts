@@ -168,10 +168,14 @@ export type AggFunc<TData = Record<string, unknown>> =
   | BuiltInAggFunc
   | ((params: AggFuncParams<TData>) => unknown);
 
+/** Configuration for the auto-aggregated pinned bottom summary row. */
 export interface PinnedSummaryConfig {
   enabled?: boolean;
+  /** Text label placed in `labelColId` (defaults to `'Summary'`). */
   label?: string;
+  /** Column ID where `label` is rendered. */
   labelColId?: string;
+  /** Which rows to aggregate: `'filtered'` (default), `'all'`, or `'displayed'` (current page). */
   scope?: 'filtered' | 'all' | 'displayed';
 }
 
@@ -181,10 +185,12 @@ export interface HeaderGroupMeta {
   headerClass?: string | string[];
 }
 
+/** Nested column group definition for multi-level column headers. */
 export interface ColGroupDef<TData = Record<string, unknown>> {
   groupId?: string;
   headerName: string;
   headerClass?: string | string[];
+  /** Leaf columns or nested child column groups. */
   children: Array<ColDef<TData, any> | ColGroupDef<TData>>;
 }
 
@@ -332,9 +338,13 @@ export interface ServerSideDatasource<TData = Record<string, unknown>> {
   getRows: (request: ServerSideGetRowsRequest) => Promise<ServerSideGetRowsResult<TData>>;
 }
 
+/** Leaf column definition configuring rendering, editing, sizing, sorting, filtering, and aggregation. */
 export interface ColDef<TData = Record<string, unknown>, TValue = unknown> {
+  /** Unique column ID (defaults to `field`). */
   colId?: string;
+  /** Data property name (supports dot-paths such as `'address.city'`). */
   field?: Extract<keyof TData, string> | string;
+  /** Header title (auto-formatted from `field` if omitted). */
   headerName?: string;
 
   // Data access & formatting
@@ -343,17 +353,20 @@ export interface ColDef<TData = Record<string, unknown>, TValue = unknown> {
   cellRenderer?: CellRenderer<TData, TValue>;
 
   // Inline Editing
+  /** Enables inline cell editing via double-click, `Enter`, or `F2`. */
   editable?: boolean | ((params: EditableParams<TData>) => boolean);
   cellEditor?: CellEditorType;
   cellEditorParams?: CellEditorParams;
   valueParser?: (params: ValueParserParams<TData>) => TValue;
   valueSetter?: (params: ValueSetterParams<TData, TValue>) => boolean;
+  /** Return an error message string to reject an invalid edit and display a validation banner. */
   validator?: (params: CellValidatorParams<TData, TValue>) => string | null | undefined;
 
   // Sizing & layout
   width?: number;
   minWidth?: number;
   maxWidth?: number;
+  /** Distributes remaining horizontal viewport width proportionally. Set `minWidth` when combined with `wrapText`. */
   flex?: number;
   resizable?: boolean;
   movable?: boolean;
@@ -376,11 +389,15 @@ export interface ColDef<TData = Record<string, unknown>, TValue = unknown> {
   cellClass?: string | string[] | ((params: CellClassParams<TData, TValue>) => string | string[]);
   headerClass?: string | string[];
   enableCellChangeFlash?: boolean;
+  /** Wraps cell text onto multiple lines instead of truncating with an ellipsis. */
   wrapText?: boolean;
+  /** Automatically measures row height across pinned and center zones to fit wrapped content. */
   autoHeight?: boolean;
 
   // Aggregation (for pinned summary rows)
+  /** Built-in (`'sum' | 'avg' | 'min' | 'max' | 'count'`) or custom aggregator for `pinnedBottomSummary`. */
   aggFunc?: AggFunc<TData>;
+  /** Formats the aggregated value rendered in the pinned bottom summary row. */
   summaryFormatter?: (params: {
     value: unknown;
     colDef: ResolvedColDef<TData, TValue>;
@@ -518,10 +535,12 @@ export interface GridEventMap<TData = Record<string, unknown>> {
   rowDetailToggled: RowDetailToggledEvent<TData>;
 }
 
+/** Top-level configuration options for `createGrid()`, `<ya-grid>`, and `<YaGrid>`. */
 export interface GridOptions<TData = Record<string, unknown>> {
   rowData: TData[];
   columnDefs: ColumnDefItem<TData>[];
   defaultColDef?: Partial<ColDef<TData, any>>;
+  /** Stable unique row ID extractor. Required for `applyTransaction` and preserving selection/expansion across updates. */
   getRowId?: (params: { data: TData; index: number }) => string;
 
   // Row model & Server-side data source
@@ -617,9 +636,11 @@ export interface RowDataTransactionResult<TData = Record<string, unknown>> {
   remove: RowNode<TData>[];
 }
 
+/** Imperative API returned by `createGrid()` and emitted via the `gridReady` event. */
 export interface GridApi<TData = Record<string, unknown>> {
   // Data
   setRowData: (rowData: TData[]) => void;
+  /** Incrementally adds, updates, or removes rows by `getRowId` with surgical in-place DOM patching. */
   applyTransaction: (transaction: RowDataTransaction<TData>) => RowDataTransactionResult<TData>;
   setColumnDefs: (columnDefs: ColumnDefItem<TData>[]) => void;
   updateOptions: (partial: Partial<GridOptions<TData>>) => void;

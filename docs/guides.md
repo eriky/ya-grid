@@ -1,0 +1,243 @@
+# Feature Guides
+
+Practical recipes for wiring up YA-Grid's core features. Every pattern below works identically across Vanilla TypeScript, Angular, and React.
+
+---
+
+## 1. Inline Cell Editing, Validation & Undo/Redo
+
+Enable editing per column with `editable: true` (or a predicate `(params) => boolean`). Editors infer sensible defaults from `dataType`, or can be configured explicitly via `cellEditor` and `cellEditorParams`.
+
+```ts
+const columnDefs: ColumnDefItem<Employee>[] = [
+  {
+    field: 'name',
+    editable: true,
+    validator: ({ value }) => (!String(value ?? '').trim() ? 'Name is required' : null),
+  },
+  {
+    field: 'department',
+    editable: true,
+    cellEditor: 'select',
+    cellEditorParams: { values: ['Engineering', 'Design', 'Product', 'Sales'] },
+  },
+  {
+    field: 'salary',
+    dataType: 'number',
+    editable: true,
+    cellEditor: 'number',
+    cellEditorParams: { min: 40000, max: 300000, step: 1000 },
+    validator: ({ value }) => {
+      const n = Number(value);
+      return Number.isNaN(n) || n < 40000 || n > 300000
+        ? 'Salary must be between $40,000 and $300,000'
+        : null;
+    },
+  },
+  { field: 'hiredAt', dataType: 'date', editable: true, cellEditor: 'date' },
+];
+```
+
+- Double-click a cell (or press `Enter` / `F2`) to edit.
+- Press `Tab` / `Shift+Tab` to commit and jump to the next/previous editable cell.
+- Return a non-empty string from `validator` to block invalid commits and display an inline error banner.
+- Undo/Redo is enabled by default (`Cmd/Ctrl+Z` and `Cmd/Ctrl+Shift+Z` / `Ctrl+Y`). Listen to `cellValueChanged` (or `onCellValueChanged`) to persist edits to your backend; `event.source` distinguishes `'edit'`, `'undo'`, and `'redo'`.
+
+---
+
+## 2. Live Streaming Data (`applyTransaction`)
+
+For high-frequency or live WebSocket/polling updates, always provide a stable `getRowId` and mutate rows through `api.applyTransaction(...)` instead of replacing the entire `rowData` array:
+
+```ts
+// Grid config
+{
+  getRowId: ({ data }) => String(data.id),
+  enableCellChangeFlash: true,
+}
+
+// On each incoming update tick:
+api.applyTransaction({
+  update: [{ ...existingRow, salary: existingRow.salary + 1500 }],
+  add: [newEmployee],
+  remove: [departedEmployee],
+});
+```
+
+YA-Grid patches only the changed cells in place without stealing focus from active inputs, filters, or editors, flashes updated values directionally (green up / red down for numbers), and automatically recomputes `pinnedBottomSummary`.
+
+---
+
+## 3. Server-Side / Async Data Source
+
+Switch to `rowModelType: 'serverSide'` and supply a `serverSideDatasource` to delegate sorting, filtering, global search, and pagination to your API:
+
+```ts
+const serverDatasource: ServerSideDatasource<Employee> = {
+  async getRows({ startRow, endRow, sortModel, filterModel, quickFilterText, signal }) {
+    const res = await fetch('/api/employees/query', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ startRow, endRow, sortModel, filterModel, quickFilterText }),
+      signal, // automatically aborted if a newer sort/filter/page request starts
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = await res.json();
+    return {
+      rows: data.items,
+      totalRows: data.total,
+      distinctValues: data.facets, // optional: populates 'set' floating filters
+    };
+  },
+};
+```
+
+- Stale in-flight requests are automatically aborted via `AbortSignal`.
+- While loading, a non-disruptive top progress bar is shown without hiding headers or filters.
+- On error, a retryable error overlay is rendered inside the grid body; call `api.refreshServerSide()` to trigger a manual refresh.
+
+---
+
+## 4. Master–Detail Rows
+
+Enable `masterDetail: true` to add a pinned-left expand chevron column and full-width collapsible detail panels.
+
+### Angular (`<ng-template yaDetail>`)
+
+Pass your rows signal/array to `[yaDetail]` for strict Angular template type inference (`let-emp` is automatically typed as `Employee`):
+
+```html
+<ya-grid [rowData]="employees()" [columnDefs]="columnDefs" [masterDetail]="true">
+  <ng-template [yaDetail]="employees()" let-emp>
+    <div class="detail-card">
+      <strong>{{ emp.name }}</strong> — {{ emp.role }}
+      <p>{{ emp.notes }}</p>
+    </div>
+  </ng-template>
+</ya-grid>
+```
+
+### React (Portal renderer — preserves React Context)
+
+```tsx
+<YaGrid
+  rowData={employees}
+  columnDefs={columnDefs}
+  masterDetail
+  detailCellRenderer={({ data }) => (
+    <div className="detail-card">
+      <strong>{data.name}</strong> — {data.role}
+      <p>{data.notes}</p>
+    </div>
+  )}
+/>
+```
+
+### Vanilla TypeScript
+
+```ts
+createGrid(container, {
+  rowData: employees,
+  columnDefs,
+  masterDetail: true,
+  detailCellRenderer: ({ data }) => {
+    const el = document.createElement('div');
+    el.textContent = `${data.name} — ${data.notes}`;
+    return el;
+  },
+});
+```
+
+Control expansion programmatically with `api.setRowExpanded(id, true)`, `api.toggleRowExpanded(id)`, `api.expandAllRows()`, and `api.collapseAllRows()`.
+
+---
+
+## 5. Pinned Summary Rows & Live Aggregations
+
+Use `pinnedBottomSummary` to render a sticky footer row that recalculates automatically on filter, edit, or live transaction updates:
+
+```ts
+const columnDefs: ColumnDefItem<Employee>[] = [
+  {
+    field: 'id',
+    pinned: 'left',
+    aggFunc: 'count',
+    summaryFormatter: ({ value }) => `${value} rows`,
+  },
+  { field: 'name', pinned: 'left' },
+  {
+    field: 'salary',
+    dataType: 'number',
+    aggFunc: 'avg', // 'sum' | 'avg' | 'min' | 'max' | 'count' | custom fn
+    summaryFormatter: ({ value }) => `Avg $${Math.round(Number(value)).toLocaleString()}`,
+  },
+];
+
+// Grid option:
+pinnedBottomSummary: {
+  labelColId: 'name',
+  label: 'Summary',
+  scope: 'filtered', // 'filtered' (default) | 'all' | 'displayed'
+}
+```
+
+You can also pin arbitrary static or custom rows with `pinnedTopRowData` / `pinnedBottomRowData` (or `api.setPinnedTopRowData(...)` / `api.setPinnedBottomRowData(...)`).
+
+---
+
+## 6. Multi-Level Column Headers & Text Wrap
+
+Nest `ColGroupDef` objects arbitrarily inside `columnDefs`, and enable `wrapText: true` + `autoHeight: true` on long-text columns:
+
+```ts
+const columnDefs: ColumnDefItem<Employee>[] = [
+  {
+    groupId: 'identity',
+    headerName: 'Identity',
+    children: [
+      { field: 'id', width: 82, pinned: 'left' },
+      { field: 'name', width: 170, pinned: 'left' },
+    ],
+  },
+  {
+    groupId: 'notesGroup',
+    headerName: 'Compensation & Notes',
+    children: [
+      { field: 'salary', width: 155, dataType: 'number' },
+      {
+        field: 'notes',
+        width: 260,
+        minWidth: 240, // prevents flex columns from squishing wrapped text
+        flex: 1,
+        wrapText: true,
+        autoHeight: true,
+      },
+    ],
+  },
+];
+```
+
+> **Tip:** Always set a sensible `minWidth` (e.g. `200`–`240`) on `flex` columns with `wrapText: true` so they don't collapse on narrower viewports. When rendering 10k+ virtualized rows, disable `autoHeight` for fixed-height 60fps virtual scrolling.
+
+---
+
+## 7. State Persistence, Column Chooser & CSV Export
+
+Persist column order, widths, pins, visibility, sort, filters, search, and pagination automatically:
+
+```ts
+const STORAGE_KEY = 'my-grid-state-v1';
+const initialState = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? 'null') ?? undefined;
+
+// Grid options:
+{
+  initialState,
+  columnChooser: true,
+  csvExport: { fileName: 'employees.csv' },
+  onStateChanged: ({ state }) => {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+  },
+}
+```
+
+Reset back to defaults at any time with `api.resetState()`, or trigger programmatic CSV exports with `api.exportDataAsCsv({ onlySelected: true })`.

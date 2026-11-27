@@ -1,0 +1,202 @@
+# API Reference
+
+Complete reference for `@ya-grid/core`, `@ya-grid/angular`, and `@ya-grid/react`.
+
+> All types listed below are exported from `@ya-grid/core` and re-exported from `@ya-grid/angular` and `@ya-grid/react`.
+
+---
+
+## `GridOptions<TData>`
+
+Passed as the second argument to `createGrid(container, options)`, as Signal inputs on `<ya-grid>` (Angular), or as props on `<YaGrid>` (React).
+
+### Data & Columns
+
+| Option | Type | Default | Description |
+| --- | --- | --- | --- |
+| `rowData` | `TData[]` | `[]` | Row items rendered by the grid (client-side row model). |
+| `columnDefs` | `ColumnDefItem<TData>[]` | `[]` | Leaf `ColDef` items and/or nested `ColGroupDef` column groups. |
+| `defaultColDef` | `Partial<ColDef<TData>>` | `undefined` | Defaults merged into every leaf `ColDef`. |
+| `getRowId` | `({ data, index }) => string` | `String(index)` | Stable unique ID per row. **Required** for `applyTransaction`, reliable selection, editing, and Master–Detail across live updates. |
+
+### Row Model & Server-Side Data
+
+| Option | Type | Default | Description |
+| --- | --- | --- | --- |
+| `rowModelType` | `'clientSide' \| 'serverSide'` | `'clientSide'` | Switches between in-memory pipelines and async server-side fetching. |
+| `serverSideDatasource` | `ServerSideDatasource<TData> \| null` | `null` | `{ getRows(request): Promise<{ rows, totalRows, distinctValues? }> }`. Receives an `AbortSignal` for automatic cancellation. |
+
+### Master–Detail
+
+| Option | Type | Default | Description |
+| --- | --- | --- | --- |
+| `masterDetail` | `boolean` | `false` | Enables the pinned-left expand chevron column and collapsible detail panels. |
+| `isRowMaster` | `(data, node) => boolean` | `() => true` | Controls which rows can be expanded. |
+| `detailRowHeight` | `number` | auto-measured | Optional minimum height (px) for expanded detail panels. |
+| `detailCellRenderer` | `DetailCellRenderer<TData>` | default JSON | Custom detail renderer (DOM/HTML function in Vanilla, React component in React, standalone component or `<ng-template yaDetail>` in Angular). |
+
+### Pinned Summary Rows
+
+| Option | Type | Default | Description |
+| --- | --- | --- | --- |
+| `pinnedTopRowData` | `TData[]` | `[]` | Static or dynamic rows pinned above the scrollable body. |
+| `pinnedBottomRowData` | `TData[]` | `[]` | Static or dynamic rows pinned below the scrollable body. |
+| `pinnedBottomSummary` | `boolean \| PinnedSummaryConfig` | `false` | Auto-computes a sticky summary footer from column `aggFunc` definitions. Config: `{ enabled?, label?, labelColId?, scope?: 'filtered' \| 'all' \| 'displayed' }`. |
+
+### Global Search & Toolbar
+
+| Option | Type | Default | Description |
+| --- | --- | --- | --- |
+| `globalSearch` | `boolean \| GlobalSearchConfig` | `false` | Renders the toolbar global search input. Config: `{ enabled?, placeholder?, debounceMs?, showResultCount?, ariaLabel? }`. |
+| `quickFilterText` | `string` | `''` | Controlled global search query. |
+| `columnChooser` | `boolean` | `false` | Adds a **Columns** button in the toolbar to show/hide columns. |
+| `csvExport` | `boolean \| CsvExportParams` | `false` | Adds an **Export CSV** button in the toolbar with optional default export settings. |
+
+### Selection, Pagination & Virtualization
+
+| Option | Type | Default | Description |
+| --- | --- | --- | --- |
+| `rowSelection` | `'single' \| 'multiple' \| RowSelectionConfig<TData>` | `undefined` | Enables row selection. Config: `{ mode, checkboxes?, headerCheckbox?, selectAll?: 'all' \| 'filtered' \| 'currentPage', enableClickSelection?, isRowSelectable? }`. |
+| `pagination` | `boolean` | `false` | Enables client-side or server-side pagination bar. |
+| `paginationPageSize` | `number` | `25` | Rows per page. |
+| `paginationPageSizeSelector` | `number[] \| false` | `[10, 25, 50, 100]` | Page size dropdown options, or `false` to hide. |
+| `virtualization` | `boolean \| VirtualizationConfig` | `true` (auto) | Windowed vertical row rendering. Config: `{ enabled?, overscan?, threshold? }`. |
+
+### Inline Editing & State Persistence
+
+| Option | Type | Default | Description |
+| --- | --- | --- | --- |
+| `undoRedoCellEditing` | `boolean` | `true` | Enables `Cmd/Ctrl+Z` undo and `Cmd/Ctrl+Shift+Z` / `Ctrl+Y` redo for cell edits. |
+| `undoRedoCellEditingLimit` | `number` | `50` | Maximum undo history depth. |
+| `initialState` | `Partial<GridState>` | `undefined` | Restores column order/widths/pins/visibility, sort, filters, search, and pagination on init. |
+| `initialSortModel` | `SortModelItem[]` | `[]` | Initial sort order (when `initialState` is not provided). |
+| `initialFilterModel` | `FilterModel` | `{}` | Initial column filters (when `initialState` is not provided). |
+
+### Appearance & Accessibility
+
+| Option | Type | Default | Description |
+| --- | --- | --- | --- |
+| `rowHeight` | `number` | `40` | Default row height in pixels. |
+| `headerHeight` | `number` | `42` | Leaf header row height in pixels. |
+| `theme` | `'auto' \| 'light' \| 'dark'` | `'auto'` | Color theme mode (`auto` follows `prefers-color-scheme`). |
+| `density` | `'default' \| 'compact'` | `'default'` | Row/padding density preset. |
+| `enableCellChangeFlash` | `boolean` | `false` | Flashes cells green/red when values change via `applyTransaction`. |
+| `ariaLabel` | `string` | `'Data grid'` | Accessible label applied to `role="grid"`. |
+| `noRowsMessage` | `string` | `'No rows to display'` | Body overlay text when dataset is empty. |
+| `noMatchingRowsMessage` | `string` | `'No rows match the current filters'` | Body overlay text when filters return zero rows (includes a **Clear filters** action). |
+| `loading` | `boolean` | `false` | Displays a non-disruptive top progress bar. |
+
+---
+
+## `ColDef<TData, TValue>` & `ColGroupDef<TData>`
+
+### Column Group (`ColGroupDef`)
+
+```ts
+interface ColGroupDef<TData> {
+  groupId?: string;
+  headerName: string;
+  headerClass?: string | string[];
+  children: Array<ColDef<TData> | ColGroupDef<TData>>;
+}
+```
+
+### Leaf Column (`ColDef`)
+
+| Property | Type | Description |
+| --- | --- | --- |
+| `colId` | `string` | Unique column identifier (defaults to `field`). |
+| `field` | `keyof TData \| string` | Property key (supports dot-paths like `'address.city'`). |
+| `headerName` | `string` | Display title (auto-formatted from `field` if omitted). |
+| `valueGetter` | `(params) => TValue` | Computes cell value dynamically from `params.data`. |
+| `valueFormatter` | `(params) => string` | Formats the raw value for display, CSV export, and search. |
+| `cellRenderer` | `CellRenderer` | Custom renderer (DOM function, React component, Angular component, or matched by `<ng-template yaCell="colId">`). |
+| `editable` | `boolean \| ((params) => boolean)` | Enables inline editing on double-click, `Enter`, or `F2`. |
+| `cellEditor` | `'text' \| 'number' \| 'select' \| 'date' \| 'checkbox'` | Built-in editor type (auto-inferred from `dataType` if omitted). |
+| `cellEditorParams` | `{ values?, min?, max?, step?, placeholder? }` | Configuration for `select`, `number`, or `text` editors. |
+| `valueParser` | `(params) => TValue` | Converts raw string editor input into the stored value. |
+| `valueSetter` | `(params) => boolean` | Custom mutation logic when committing an edit. |
+| `validator` | `(params) => string \| null \| undefined` | Return an error message string to reject invalid edits and show an inline validation banner. |
+| `width` / `minWidth` / `maxWidth` | `number` | Column width bounds in pixels (`minWidth` defaults to `64`). |
+| `flex` | `number` | Distributes remaining viewport width proportionally. |
+| `resizable` / `movable` | `boolean` | Enables header drag resize (`true`) and drag reorder (`true`). |
+| `pinned` | `'left' \| 'right' \| null` | Pins the column to the left or right sticky zone. |
+| `hide` | `boolean` | Hides the column (can be toggled back via Column Chooser or `setColumnVisible`). |
+| `align` | `'left' \| 'center' \| 'right'` | Horizontal cell alignment. |
+| `sortable` | `boolean` | Enables column sorting (`true` by default). |
+| `dataType` | `'text' \| 'number' \| 'date' \| 'boolean'` | Controls default sort comparator, editor, and filter behavior. |
+| `comparator` | `(a, b, nodeA, nodeB) => number` | Custom sort comparator. |
+| `filter` | `boolean \| 'text' \| 'number' \| 'date' \| 'set' \| CustomFilterDef` | Enables header filter popover. |
+| `floatingFilter` | `boolean` | Renders an inline filter input/dropdown beneath the column header. |
+| `searchable` | `boolean` | Includes/excludes the column from Global Search (`true` by default). |
+| `getQuickFilterText` | `(params) => string` | Custom search text extraction for Global Search. |
+| `wrapText` | `boolean` | Wraps cell text onto multiple lines instead of truncating with ellipsis. |
+| `autoHeight` | `boolean` | Auto-measures row height across pinned and center zones to fit wrapped content. |
+| `cellClass` / `headerClass` | `string \| string[] \| ((params) => ...)` | Extra CSS class(es) for cells or headers. |
+| `enableCellChangeFlash` | `boolean` | Per-column override for live cell change flashing. |
+| `aggFunc` | `'sum' \| 'avg' \| 'min' \| 'max' \| 'count' \| ((params) => unknown)` | Aggregation used by `pinnedBottomSummary`. |
+| `summaryFormatter` | `({ value, colDef, api }) => string` | Formats the aggregated value in the pinned summary row. |
+
+---
+
+## `GridApi<TData>`
+
+Returned by `createGrid(...)` and passed on `(gridReady)` (Angular) / `onGridReady` (React).
+
+### Data & Live Transactions
+- `setRowData(rows)` — Replaces all client-side rows.
+- `applyTransaction({ add?, addIndex?, update?, remove? })` — Incrementally mutates rows with surgical in-place cell patching and change flashing; returns `{ add, update, remove }` affected `RowNode`s.
+- `setColumnDefs(columnDefs)` / `updateOptions(partial)` — Dynamically updates columns or options.
+- `getRowNode(id)` / `getDisplayedRows()` / `getFilteredRowCount()` / `getTotalRowCount()`
+
+### Search, Filters & Sorting
+- `setQuickFilter(text)` / `getQuickFilter()`
+- `setFilterModel(model)` / `getFilterModel()` / `setColumnFilter(colId, model)` / `clearAllFilters()`
+- `setSortModel(model)` / `getSortModel()` / `toggleColumnSort(colId, multiSort?)`
+
+### Columns, Selection & Pagination
+- `getColumns()` / `setColumnWidth(colId, width, finished?)` / `setColumnPinned(colId, pinned)` / `moveColumn(colId, toIndex, targetPinned?)` / `setColumnVisible(colId, visible)`
+- `sizeColumnsToFit()` / `autoSizeColumn(colId)` / `autoSizeAllColumns()`
+- `selectRow(rowId, selected?)` / `selectAll(scope?)` / `deselectAll()` / `getSelectedNodes()` / `getSelectedRows()`
+- `goToPage(index)` / `goToNextPage()` / `goToPreviousPage()` / `goToFirstPage()` / `goToLastPage()` / `setPageSize(size)` / `getPaginationState()`
+
+### Inline Editing & Undo/Redo
+- `startEditingCell({ rowId, colId })` / `stopEditing(cancel?)`
+- `undoCellEditing()` / `redoCellEditing()` / `canUndo()` / `canRedo()`
+
+### State Persistence & CSV Export
+- `getState()` / `applyState(partialState)` / `resetState()`
+- `getDataAsCsv(params?)` / `exportDataAsCsv(params?)`
+
+### Master–Detail, Pinned Summary & Server-Side
+- `setRowExpanded(rowId, expanded)` / `toggleRowExpanded(rowId)` / `expandAllRows()` / `collapseAllRows()` / `getExpandedRowIds()`
+- `setPinnedTopRowData(rows)` / `setPinnedBottomRowData(rows)`
+- `setServerSideDatasource(datasource)` / `refreshServerSide()`
+
+### Theme, Events & Lifecycle
+- `setTheme(theme)` / `setDensity(density)` / `setLoading(loading)` / `refreshCells()`
+- `on(event, listener)` — Subscribes to any event in `GridEventMap` and returns an `unsubscribe` function.
+- `destroy()` — Cleans up DOM nodes, observers, and framework mounts.
+
+---
+
+## Events
+
+Available as `on<EventName>` callbacks in `GridOptions` / React props, camelCase outputs on Angular `<ya-grid>` (e.g. `(cellValueChanged)`), and via `api.on('<eventName>', fn)`:
+
+| Event | Payload Highlights |
+| --- | --- |
+| `gridReady` | `{ api }` |
+| `rowClicked` | `{ api, node, data, rowIndex, event }` |
+| `cellClicked` | `{ api, node, data, colDef, value, rowIndex, event }` |
+| `cellValueChanged` | `{ api, node, data, colDef, colId, oldValue, newValue, source: 'edit' \| 'undo' \| 'redo' }` |
+| `selectionChanged` | `{ api, selectedNodes, selectedRows }` |
+| `sortChanged` | `{ api, sortModel }` |
+| `filterChanged` | `{ api, filterModel, quickFilterText }` |
+| `columnResized` | `{ api, colId, width, finished }` |
+| `columnMoved` | `{ api, colId, toIndex, pinned }` |
+| `columnPinned` | `{ api, colId, pinned }` |
+| `columnVisibilityChanged` | `{ api, colId, visible }` |
+| `paginationChanged` | `{ api, currentPage, pageSize, totalRows, totalPages }` |
+| `stateChanged` | `{ api, state }` |
+| `rowDetailToggled` | `{ api, node, data, expanded }` |
