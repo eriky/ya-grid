@@ -1,0 +1,173 @@
+import {
+  type ApplicationRef,
+  createComponent,
+  type EnvironmentInjector,
+  type TemplateRef,
+  type Type,
+} from '@angular/core';
+import type {
+  CellRendererParams,
+  ComponentMountAdapter,
+  DetailCellRendererParams,
+  MountedComponentHandle,
+} from '@ya-grid/core';
+import type { YaCellTemplateContext } from './ya-cell.directive';
+import type { YaDetailTemplateContext } from './ya-detail.directive';
+
+export interface YaCellRendererComponent<TData = Record<string, unknown>, TValue = unknown> {
+  params?: CellRendererParams<TData, TValue>;
+}
+
+export interface YaDetailRendererComponent<TData = Record<string, unknown>> {
+  params?: DetailCellRendererParams<TData>;
+}
+
+function isAngularComponentClass(value: unknown): value is Type<unknown> {
+  return typeof value === 'function' && 'ɵcmp' in value;
+}
+
+export class AngularMountAdapter implements ComponentMountAdapter {
+  private templateMap = new Map<string, TemplateRef<YaCellTemplateContext<any, any>>>();
+  private detailTemplate: TemplateRef<YaDetailTemplateContext<any>> | null = null;
+
+  constructor(
+    private readonly appRef: ApplicationRef,
+    private readonly envInjector: EnvironmentInjector,
+  ) {}
+
+  setTemplates(map: Map<string, TemplateRef<YaCellTemplateContext<any, any>>>): void {
+    this.templateMap = map;
+  }
+
+  setDetailTemplate(tpl: TemplateRef<YaDetailTemplateContext<any>> | null): void {
+    this.detailTemplate = tpl;
+  }
+
+  canMount(renderer: unknown, colId: string): boolean {
+    if (this.templateMap.has(colId)) return true;
+    return isAngularComponentClass(renderer);
+  }
+
+  canMountDetail(renderer: unknown): boolean {
+    if (this.detailTemplate) return true;
+    return isAngularComponentClass(renderer);
+  }
+
+  mountDetail(
+    container: HTMLElement,
+    renderer: unknown,
+    params: DetailCellRendererParams<any>,
+  ): MountedComponentHandle {
+    if (this.detailTemplate) {
+      const context: YaDetailTemplateContext<any> = {
+        $implicit: params.data,
+        data: params.data,
+        node: params.node,
+        api: params.api,
+      };
+      const viewRef = this.detailTemplate.createEmbeddedView(context);
+      this.appRef.attachView(viewRef);
+      for (const node of viewRef.rootNodes) {
+        container.appendChild(node);
+      }
+      viewRef.detectChanges();
+
+      return {
+        destroy: () => {
+          this.appRef.detachView(viewRef);
+          viewRef.destroy();
+        },
+      };
+    }
+
+    if (isAngularComponentClass(renderer)) {
+      const host = document.createElement('div');
+      host.style.display = 'contents';
+      container.appendChild(host);
+
+      const compRef = createComponent(renderer, {
+        environmentInjector: this.envInjector,
+        hostElement: host,
+      });
+
+      try {
+        compRef.setInput('params', params);
+      } catch {
+        (compRef.instance as YaDetailRendererComponent).params = params;
+      }
+
+      this.appRef.attachView(compRef.hostView);
+      compRef.changeDetectorRef.detectChanges();
+
+      return {
+        destroy: () => {
+          this.appRef.detachView(compRef.hostView);
+          compRef.destroy();
+        },
+      };
+    }
+
+    return { destroy: () => {} };
+  }
+
+  mount(
+    container: HTMLElement,
+    renderer: unknown,
+    params: CellRendererParams<any, any>,
+  ): MountedComponentHandle {
+    const templateRef = this.templateMap.get(params.colDef.colId);
+    if (templateRef) {
+      const context: YaCellTemplateContext<any, any> = {
+        $implicit: params.value,
+        value: params.value,
+        formattedValue: params.formattedValue,
+        data: params.data,
+        node: params.node,
+        colDef: params.colDef,
+        api: params.api,
+      };
+      const viewRef = templateRef.createEmbeddedView(context);
+      this.appRef.attachView(viewRef);
+      for (const node of viewRef.rootNodes) {
+        container.appendChild(node);
+      }
+      viewRef.detectChanges();
+
+      return {
+        destroy: () => {
+          this.appRef.detachView(viewRef);
+          viewRef.destroy();
+        },
+      };
+    }
+
+    if (isAngularComponentClass(renderer)) {
+      const host = document.createElement('div');
+      host.style.display = 'contents';
+      container.appendChild(host);
+
+      const compRef = createComponent(renderer, {
+        environmentInjector: this.envInjector,
+        hostElement: host,
+      });
+
+      try {
+        compRef.setInput('params', params);
+      } catch {
+        (compRef.instance as YaCellRendererComponent).params = params;
+      }
+
+      this.appRef.attachView(compRef.hostView);
+      compRef.changeDetectorRef.detectChanges();
+
+      return {
+        destroy: () => {
+          this.appRef.detachView(compRef.hostView);
+          compRef.destroy();
+        },
+      };
+    }
+
+    return { destroy: () => {} };
+  }
+}

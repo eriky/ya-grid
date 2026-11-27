@@ -1,0 +1,59 @@
+{
+  "name": "@ya-grid/react",
+  "version": "0.1.0",
+  "description": "React 18/19 adapter for YA-Grid with Portal-based custom cell and Master-Detail renderers",
+  "license": "MIT",
+  "author": "Erik-Jan van Baaren <erikjan@gmail.com>",
+  "homepage": "https://github.com/eriky/ya-grid#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/eriky/ya-grid.git",
+    "directory": "packages/react"
+  },
+  "bugs": {
+    "url": "https://github.com/eriky/ya-grid/issues"
+  },
+  "keywords": [
+    "react",
+    "data-grid",
+    "datagrid",
+    "table",
+    "virtualization",
+    "ya-grid"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "type": "module",
+  "main": "./dist/index.js",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "LICENSE",
+    "README.md"
+  ],
+  "dependencies": {
+    "@ya-grid/core": "workspace:*"
+  },
+  "peerDependencies": {
+    "react": ">=18.0.0",
+    "react-dom": ">=18.0.0"
+  },
+  "devDependencies": {
+    "@types/react": "^19.1.0",
+    "@types/react-dom": "^19.1.0",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0"
+  },
+  "scripts": {
+    "build": "tsup src/index.ts --format esm --dts --clean --sourcemap --external react --external react-dom --external @ya-grid/core",
+    "typecheck": "tsc --noEmit"
+  }
+}

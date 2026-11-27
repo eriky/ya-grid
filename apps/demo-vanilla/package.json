@@ -1,0 +1,14 @@
+{
+  "name": "demo-vanilla",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@ya-grid/core": "workspace:*"
+  }
+}

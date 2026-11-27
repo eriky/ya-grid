@@ -1,0 +1,1602 @@
+import type {
+  CellValueChangedEvent,
+  ColDef,
+  ColumnDefItem,
+  ColumnFilterModel,
+  CsvExportParams,
+  FilterModel,
+  GlobalSearchConfig,
+  GridApi,
+  GridDensity,
+  GridEventMap,
+  GridOptions,
+  GridState,
+  GridThemeMode,
+  PaginationState,
+  PinnedDirection,
+  PinnedSummaryConfig,
+  ResolvedColDef,
+  RowDataTransaction,
+  RowDataTransactionResult,
+  RowNode,
+  ServerSideDatasource,
+  SortModelItem,
+  VirtualizationConfig,
+} from '../api/types.js';
+import { ColumnController } from '../columns/column-controller.js';
+import { UndoRedoStack } from '../editing/undo-redo-stack.js';
+import { buildCsvString, buildTsvString, downloadCsvFile } from '../export/csv-exporter.js';
+import { getFormattedCellValue, getRawCellValue } from '../pipeline/filter-engine.js';
+import { RowModel } from '../pipeline/row-model.js';
+import {
+  type CellChangePatch,
+  type CellFlashDirection,
+  DomRenderer,
+  type PinnedRenderRow,
+} from '../renderer/dom-renderer.js';
+
+function shallowEqual(a: unknown, b: unknown): boolean {
+  if (Object.is(a, b)) return true;
+  if (typeof a !== 'object' || a === null || typeof b !== 'object' || b === null) return false;
+  const keysA = Object.keys(a as Record<string, unknown>);
+  const keysB = Object.keys(b as Record<string, unknown>);
+  if (keysA.length !== keysB.length) return false;
+  for (const k of keysA) {
+    if (
+      !Object.hasOwn(b, k) ||
+      !Object.is((a as Record<string, unknown>)[k], (b as Record<string, unknown>)[k])
+    ) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function setFieldValue(target: Record<string, unknown>, field: string, value: unknown): void {
+  if (!field.includes('.')) {
+    target[field] = value;
+    return;
+  }
+  const parts = field.split('.');
+  let current: Record<string, unknown> = target;
+  for (let i = 0; i < parts.length - 1; i++) {
+    const key = parts[i]!;
+    if (typeof current[key] !== 'object' || current[key] === null) {
+      current[key] = {};
+    }
+    current = current[key] as Record<string, unknown>;
+  }
+  current[parts[parts.length - 1]!] = value;
+}
+
+function normalizeVirtualization(
+  input?: boolean | VirtualizationConfig,
+): Required<VirtualizationConfig> {
+  if (input === false) {
+    return { enabled: false, overscan: 8, threshold: 60 };
+  }
+  if (input === true || input === undefined) {
+    return { enabled: true, overscan: 8, threshold: 60 };
+  }
+  return {
+    enabled: input.enabled ?? true,
+    overscan: Math.max(1, input.overscan ?? 8),
+    threshold: Math.max(0, input.threshold ?? 60),
+  };
+}
+
+import {
+  normalizeSelectionConfig,
+  SelectionController,
+} from '../selection/selection-controller.js';
+import { EventBus } from '../state/event-bus.js';
+
+function normalizeGlobalSearch(
+  input?: boolean | GlobalSearchConfig,
+): Required<GlobalSearchConfig> | null {
+  if (!input) return null;
+  if (input === true) {
+    return {
+      enabled: true,
+      placeholder: 'Search all columns…',
+      debounceMs: 150,
+      showResultCount: true,
+      ariaLabel: 'Search all columns',
+    };
+  }
+  return {
+    enabled: input.enabled ?? true,
+    placeholder: input.placeholder ?? 'Search all columns…',
+    debounceMs: input.debounceMs ?? 150,
+    showResultCount: input.showResultCount ?? true,
+    ariaLabel: input.ariaLabel ?? 'Search all columns',
+  };
+}
+
+export class YaGridCore<TData = Record<string, unknown>> {
+  private options: GridOptions<TData>;
+  private readonly eventBus = new EventBus<GridEventMap<TData>>();
+  private readonly columnController = new ColumnController<TData>();
+  private readonly rowModel = new RowModel<TData>();
+  private readonly selectionController = new SelectionController<TData>();
+  private readonly undoRedoStack: UndoRedoStack;
+  private readonly renderer: DomRenderer<TData>;
+
+  private sortModel: SortModelItem[] = [];
+  private filterModel: FilterModel = {};
+  private quickFilterText = '';
+  private theme: GridThemeMode = 'auto';
+  private density: GridDensity = 'default';
+  private loading = false;
+  private errorMessage: string | null = null;
+  private serverDatasource: ServerSideDatasource<TData> | null = null;
+  private activeAbortController: AbortController | null = null;
+  private serverRequestSeq = 0;
+  private expandedRowIds = new Set<string>();
+  private pinnedTopRows: TData[] = [];
+  private pinnedBottomRows: TData[] = [];
+  private destroyed = false;
+
+  readonly api: GridApi<TData>;
+
+  constructor(container: HTMLElement, options: GridOptions<TData>) {
+    this.options = { ...options };
+    this.undoRedoStack = new UndoRedoStack(options.undoRedoCellEditingLimit ?? 50);
+    this.sortModel = options.initialState?.sortModel
+      ? [...options.initialState.sortModel]
+      : options.initialSortModel
+        ? [...options.initialSortModel]
+        : [];
+    this.filterModel = options.initialState?.filterModel
+      ? { ...options.initialState.filterModel }
+      : options.initialFilterModel
+        ? { ...options.initialFilterModel }
+        : {};
+    this.quickFilterText = options.initialState?.quickFilterText ?? options.quickFilterText ?? '';
+    this.theme = options.theme ?? 'auto';
+    this.density = options.density ?? 'default';
+    this.loading = options.loading ?? false;
+    this.serverDatasource = options.serverSideDatasource ?? null;
+    this.pinnedTopRows = options.pinnedTopRowData ? [...options.pinnedTopRowData] : [];
+    this.pinnedBottomRows = options.pinnedBottomRowData ? [...options.pinnedBottomRowData] : [];
+
+    this.api = this.createApi();
+
+    this.selectionController.setConfig(normalizeSelectionConfig(options.rowSelection));
+    this.columnController.setColumnDefs(
+      options.columnDefs,
+      options.defaultColDef,
+      this.selectionController.getConfig(),
+      Boolean(options.masterDetail),
+    );
+    if (options.initialState?.columns) {
+      this.columnController.applyColumnState(options.initialState.columns);
+    }
+
+    this.rowModel.setMode(options.rowModelType ?? 'clientSide');
+    this.rowModel.configurePagination(
+      Boolean(options.pagination),
+      options.initialState?.pagination?.pageSize ?? options.paginationPageSize ?? 25,
+    );
+    if (options.initialState?.pagination?.currentPage) {
+      this.rowModel.setCurrentPage(options.initialState.pagination.currentPage);
+    }
+    if (this.rowModel.getMode() === 'clientSide') {
+      this.rowModel.setRowData(
+        options.rowData,
+        options.getRowId,
+        this.selectionController.getSelectedIds(),
+      );
+    }
+
+    this.renderer = new DomRenderer<TData>(container, {
+      getApi: () => this.api,
+      getColumnsByZone: () => this.columnController.getDisplayedColumnsByZone(),
+      getHeaderGroupRows: () => this.columnController.getHeaderGroupRows(),
+      getDisplayedColumnsFlat: () => this.columnController.getDisplayedColumnsFlat(),
+      getAllColumns: () => this.columnController.getAllColumns(),
+      hasAutoHeightColumns: () => this.columnController.hasAutoHeightColumns(),
+      getDisplayedRows: () => this.rowModel.getDisplayedNodes(),
+      getPinnedTopRows: () => this.buildPinnedTopRenderRows(),
+      getPinnedBottomRows: () => this.buildPinnedBottomRenderRows(),
+      getFilteredRowCount: () => this.rowModel.getFilteredCount(),
+      getTotalRowCount: () => this.rowModel.getTotalCount(),
+      getSortModel: () => this.sortModel,
+      getFilterModel: () => this.filterModel,
+      getQuickFilterText: () => this.quickFilterText,
+      getGlobalSearchConfig: () => normalizeGlobalSearch(this.options.globalSearch),
+      getColumnChooserEnabled: () => Boolean(this.options.columnChooser),
+      getCsvExportEnabled: () => Boolean(this.options.csvExport),
+      getVirtualizationConfig: () => normalizeVirtualization(this.options.virtualization),
+      getRowHeightPx: () => this.options.rowHeight ?? (this.density === 'compact' ? 30 : 40),
+      getDetailRowHeight: () => this.options.detailRowHeight,
+      getDetailCellRenderer: () => this.options.detailCellRenderer,
+      isRowMaster: (node) =>
+        this.options.isRowMaster ? this.options.isRowMaster(node.data, node) : true,
+      isRowExpanded: (rowId) => this.expandedRowIds.has(rowId),
+      hasExpandedRows: () => this.expandedRowIds.size > 0,
+      onToggleRowExpanded: (rowId) => this.api.toggleRowExpanded(rowId),
+      getSelectionConfig: () => this.selectionController.getConfig(),
+      getHeaderCheckboxState: () =>
+        this.selectionController.getHeaderCheckboxState(this.getSelectionScopeNodes()),
+      getPaginationState: () => this.rowModel.getPaginationState(),
+      getPageSizeSelector: () =>
+        this.options.paginationPageSizeSelector !== undefined
+          ? this.options.paginationPageSizeSelector
+          : [10, 25, 50, 100],
+      getDistinctValues: (colId) => {
+        const col = this.columnController.getColumn(colId);
+        return col ? this.rowModel.getDistinctValues(col, this.api) : [];
+      },
+      getMountAdapter: () => this.options.componentMountAdapter,
+      getLoading: () => this.loading,
+      getErrorMessage: () => this.errorMessage,
+      getNoRowsMessage: () => this.options.noRowsMessage ?? 'No rows to display',
+      getNoMatchingRowsMessage: () =>
+        this.options.noMatchingRowsMessage ?? 'No matching rows found',
+      isCellEditable: (node, colDef) => this.isCellEditable(node, colDef),
+      onQuickFilterInput: (text) => this.api.setQuickFilter(text),
+      onToggleSort: (colId, multiSort) => this.api.toggleColumnSort(colId, multiSort),
+      onColumnFilterChange: (colId, model) => this.api.setColumnFilter(colId, model),
+      onClearAllFilters: () => this.api.clearAllFilters(),
+      onExportCsv: () => {
+        const cfg = typeof this.options.csvExport === 'object' ? this.options.csvExport : undefined;
+        this.api.exportDataAsCsv(cfg);
+      },
+      onResetState: () => this.api.resetState(),
+      onRetryServerSide: () => this.api.refreshServerSide(),
+      onCommitCellEdit: (rowId, colId, rawVal) => this.handleCommitCellEdit(rowId, colId, rawVal),
+      onCopy: (rowIndex, colIndex) => this.handleCopy(rowIndex, colIndex),
+      onUndo: () => this.api.undoCellEditing(),
+      onRedo: () => this.api.redoCellEditing(),
+      onRowClick: (node, event) => this.handleRowClick(node, event),
+      onCellClick: (node, colDef, value, event) => {
+        const payload = {
+          api: this.api,
+          node,
+          data: node.data,
+          colDef,
+          value,
+          rowIndex: node.rowIndex,
+          event,
+        };
+        this.options.onCellClicked?.(payload);
+        this.eventBus.emit('cellClicked', payload);
+      },
+      onToggleRowSelection: (node, shiftKey) => this.handleToggleRowSelection(node, shiftKey),
+      onToggleHeaderCheckbox: () => this.handleToggleHeaderCheckbox(),
+      onResizeColumn: (colId, width, finished) => this.api.setColumnWidth(colId, width, finished),
+      onAutoSizeColumn: (colId) => this.api.autoSizeColumn(colId),
+      onMoveColumn: (colId, toIndex, pinned) => this.api.moveColumn(colId, toIndex, pinned),
+      onPinColumn: (colId, pinned) => this.api.setColumnPinned(colId, pinned),
+      onSetColumnVisible: (colId, visible) => this.api.setColumnVisible(colId, visible),
+      onSizeColumnsToFit: () => this.api.sizeColumnsToFit(),
+      onGoToPage: (page) => this.api.goToPage(page),
+      onSetPageSize: (size) => this.api.setPageSize(size),
+      onViewportResize: (width) => {
+        if (this.columnController.setViewportWidth(width)) {
+          this.renderer.updateColumnWidthsOnly();
+        }
+      },
+    });
+
+    this.renderer.applyAppearance({
+      theme: this.theme,
+      density: this.density,
+      rowHeight: this.options.rowHeight,
+      headerHeight: this.options.headerHeight,
+      ariaLabel: this.options.ariaLabel,
+    });
+
+    const initialWidth = this.renderer.getViewportWidth();
+    if (initialWidth > 0) {
+      this.columnController.setViewportWidth(initialWidth);
+    }
+
+    this.recomputeAndRender();
+
+    if (this.rowModel.getMode() === 'serverSide' && this.serverDatasource) {
+      void this.fetchServerSideRows();
+    }
+
+    const readyPayload = { api: this.api };
+    this.options.onGridReady?.(readyPayload);
+    this.eventBus.emit('gridReady', readyPayload);
+  }
+
+  private isCellEditable(node: RowNode<TData>, colDef: ResolvedColDef<TData, unknown>): boolean {
+    if (colDef.isSelectionColumn || colDef.isDetailColumn || !colDef.editable) return false;
+    if (typeof colDef.editable === 'function') {
+      return colDef.editable({ data: node.data, node, colDef, api: this.api });
+    }
+    return true;
+  }
+
+  private buildPinnedTopRenderRows(): PinnedRenderRow<TData>[] {
+    return this.pinnedTopRows.map((data, idx) => ({
+      id: `__ya_pinned_top_${idx}`,
+      data,
+    }));
+  }
+
+  private buildPinnedBottomRenderRows(): PinnedRenderRow<TData>[] {
+    const out: PinnedRenderRow<TData>[] = this.pinnedBottomRows.map((data, idx) => ({
+      id: `__ya_pinned_bottom_${idx}`,
+      data,
+    }));
+
+    const summaryCfg = this.normalizePinnedSummary(this.options.pinnedBottomSummary);
+    if (summaryCfg) {
+      out.push(this.computeAutoSummaryRow(summaryCfg));
+    }
+    return out;
+  }
+
+  private normalizePinnedSummary(
+    input?: boolean | PinnedSummaryConfig,
+  ): Required<PinnedSummaryConfig> | null {
+    if (!input) return null;
+    if (input === true) {
+      return { enabled: true, label: 'Summary', labelColId: '', scope: 'filtered' };
+    }
+    if (input.enabled === false) return null;
+    return {
+      enabled: true,
+      label: input.label ?? 'Summary',
+      labelColId: input.labelColId ?? '',
+      scope: input.scope ?? 'filtered',
+    };
+  }
+
+  private computeAutoSummaryRow(cfg: Required<PinnedSummaryConfig>): PinnedRenderRow<TData> {
+    const nodes =
+      cfg.scope === 'all'
+        ? this.rowModel.getAllNodes()
+        : cfg.scope === 'displayed'
+          ? this.rowModel.getDisplayedNodes()
+          : this.rowModel.getFilteredNodes();
+
+    const cols = this.columnController.getDataColumns();
+    const visibleCols = this.columnController
+      .getDisplayedColumnsFlat()
+      .filter((c) => !c.isSelectionColumn && !c.isDetailColumn);
+    const labelColId = cfg.labelColId || visibleCols[0]?.colId || '';
+    const formattedCells: Record<string, string> = {};
+
+    if (labelColId) {
+      formattedCells[labelColId] = cfg.label;
+    }
+
+    const dummyNode: RowNode<TData> = {
+      id: '__ya_auto_summary__',
+      data: {} as TData,
+      sourceIndex: -1,
+      rowIndex: -1,
+      selected: false,
+    };
+
+    for (const col of cols) {
+      if (!col.aggFunc) continue;
+      const values = nodes.map((n) => getRawCellValue(n, col, this.api));
+      let aggValue: unknown;
+
+      if (typeof col.aggFunc === 'function') {
+        aggValue = col.aggFunc({ values, nodes, colDef: col, api: this.api });
+      } else {
+        const nums = values
+          .map((v) => (typeof v === 'number' ? v : Number(v)))
+          .filter((n) => !Number.isNaN(n));
+        switch (col.aggFunc) {
+          case 'count':
+            aggValue = values.filter((v) => v !== null && v !== undefined && v !== '').length;
+            break;
+          case 'sum':
+            aggValue = nums.reduce((acc, n) => acc + n, 0);
+            break;
+          case 'avg':
+            aggValue =
+              nums.length > 0 ? Math.round(nums.reduce((a, b) => a + b, 0) / nums.length) : 0;
+            break;
+          case 'min':
+            aggValue = nums.length > 0 ? Math.min(...nums) : null;
+            break;
+          case 'max':
+            aggValue = nums.length > 0 ? Math.max(...nums) : null;
+            break;
+        }
+      }
+
+      if (col.summaryFormatter) {
+        formattedCells[col.colId] = col.summaryFormatter({
+          value: aggValue,
+          colDef: col,
+          api: this.api,
+        });
+      } else if (col.aggFunc === 'count') {
+        formattedCells[col.colId] = String(aggValue ?? 0);
+      } else {
+        formattedCells[col.colId] = getFormattedCellValue(dummyNode, col, aggValue, this.api);
+      }
+    }
+
+    return {
+      id: '__ya_auto_summary__',
+      formattedCells,
+    };
+  }
+
+  private parseCellValue(
+    node: RowNode<TData>,
+    colDef: ResolvedColDef<TData, unknown>,
+    oldValue: unknown,
+    rawInputValue: string | boolean,
+  ): unknown {
+    if (typeof rawInputValue === 'boolean') return rawInputValue;
+    if (colDef.valueParser) {
+      return colDef.valueParser({
+        oldValue,
+        newValue: rawInputValue,
+        data: node.data,
+        node,
+        colDef,
+        api: this.api,
+      });
+    }
+    if (colDef.dataType === 'number' || colDef.cellEditor === 'number') {
+      if (rawInputValue.trim() === '') return null;
+      const num = Number(rawInputValue);
+      return Number.isNaN(num) ? rawInputValue : num;
+    }
+    return rawInputValue;
+  }
+
+  private handleCommitCellEdit(
+    rowId: string,
+    colId: string,
+    rawInputValue: string | boolean,
+  ): { ok: true } | { ok: false; error: string } {
+    const node = this.rowModel.getNodeById(rowId);
+    const colDef = this.columnController.getColumn(colId);
+    if (!node || !colDef) return { ok: true };
+
+    const oldValue = getRawCellValue(node, colDef, this.api);
+    const newValue = this.parseCellValue(node, colDef, oldValue, rawInputValue);
+
+    if (colDef.validator) {
+      const error = colDef.validator({
+        value: newValue,
+        oldValue,
+        data: node.data,
+        node,
+        colDef,
+        api: this.api,
+      });
+      if (error) {
+        return { ok: false, error };
+      }
+    }
+
+    if (Object.is(oldValue, newValue)) {
+      return { ok: true };
+    }
+
+    const applied = this.applyCellValueChange(node, colDef, oldValue, newValue, 'edit');
+    if (applied && (this.options.undoRedoCellEditing ?? true)) {
+      this.undoRedoStack.push({ rowId, colId, oldValue, newValue });
+    }
+    return { ok: true };
+  }
+
+  private applyCellValueChange(
+    node: RowNode<TData>,
+    colDef: ResolvedColDef<TData, unknown>,
+    oldValue: unknown,
+    newValue: unknown,
+    source: 'edit' | 'undo' | 'redo',
+  ): boolean {
+    if (colDef.valueSetter) {
+      const ok = colDef.valueSetter({
+        oldValue,
+        newValue,
+        data: node.data,
+        node,
+        colDef,
+        api: this.api,
+      });
+      if (!ok) return false;
+    } else if (colDef.field) {
+      setFieldValue(node.data as Record<string, unknown>, colDef.field, newValue);
+    } else {
+      return false;
+    }
+
+    const flashEnabled =
+      colDef.enableCellChangeFlash ?? this.options.enableCellChangeFlash ?? false;
+    let flash: CellFlashDirection | undefined;
+    if (flashEnabled) {
+      flash = 'change';
+      if (typeof oldValue === 'number' && typeof newValue === 'number') {
+        flash = newValue > oldValue ? 'up' : 'down';
+      }
+    }
+    const changes = new Map<string, CellChangePatch>([
+      [`${node.id}\u0001${colDef.colId}`, { flash }],
+    ]);
+
+    this.recomputeDataOnly(changes);
+
+    const payload: CellValueChangedEvent<TData, unknown> = {
+      api: this.api,
+      node,
+      data: node.data,
+      colDef,
+      colId: colDef.colId,
+      oldValue,
+      newValue,
+      source,
+    };
+    this.options.onCellValueChanged?.(payload);
+    this.eventBus.emit('cellValueChanged', payload);
+    return true;
+  }
+
+  private handleCopy(rowIndex: number, colIndex: number): void {
+    const selectedNodes = this.selectionController.getSelectedNodes(this.rowModel.getAllNodes());
+    let text = '';
+    if (selectedNodes.length > 0) {
+      text = buildTsvString(
+        selectedNodes,
+        this.columnController.getDisplayedColumnsFlat(),
+        this.api,
+      );
+    } else {
+      const node = this.rowModel.getDisplayedNodes()[rowIndex];
+      const col = this.columnController.getDisplayedColumnsFlat()[colIndex];
+      if (!node || !col || col.isSelectionColumn) return;
+      const raw = getRawCellValue(node, col, this.api);
+      text = getFormattedCellValue(node, col, raw, this.api);
+    }
+    if (!text) return;
+
+    if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+      void navigator.clipboard.writeText(text).then(() => {
+        this.renderer.announce('Copied to clipboard');
+      });
+    }
+  }
+
+  private emitStateChanged(): void {
+    const payload = { api: this.api, state: this.api.getState() };
+    this.options.onStateChanged?.(payload);
+    this.eventBus.emit('stateChanged', payload);
+  }
+
+  private async fetchServerSideRows(): Promise<void> {
+    if (this.destroyed || this.rowModel.getMode() !== 'serverSide' || !this.serverDatasource) {
+      return;
+    }
+
+    this.activeAbortController?.abort();
+    const controller = new AbortController();
+    this.activeAbortController = controller;
+    const seq = ++this.serverRequestSeq;
+
+    const pagination = this.rowModel.getPaginationState();
+    const pageSize = pagination.enabled ? pagination.pageSize : Math.max(50, pagination.pageSize);
+    const startRow = pagination.enabled ? pagination.currentPage * pageSize : 0;
+    const endRow = startRow + pageSize;
+
+    this.loading = true;
+    this.errorMessage = null;
+    this.renderer.setLoadingState(true);
+
+    try {
+      const res = await this.serverDatasource.getRows({
+        startRow,
+        endRow,
+        page: pagination.currentPage,
+        pageSize,
+        sortModel: [...this.sortModel],
+        filterModel: { ...this.filterModel },
+        quickFilterText: this.quickFilterText,
+        signal: controller.signal,
+      });
+
+      if (this.destroyed || seq !== this.serverRequestSeq || controller.signal.aborted) {
+        return;
+      }
+
+      this.loading = false;
+      this.errorMessage = null;
+      this.rowModel.setServerPageData(
+        res.rows,
+        res.totalRows,
+        this.options.getRowId,
+        this.selectionController.getSelectedIds(),
+        res.distinctValues,
+      );
+      this.selectionController.syncNodes(this.rowModel.getAllNodes());
+      this.renderer.renderDataUpdate();
+    } catch (err) {
+      if (this.destroyed || seq !== this.serverRequestSeq || controller.signal.aborted) {
+        return;
+      }
+      this.loading = false;
+      this.errorMessage = err instanceof Error ? err.message : 'Failed to load rows from server';
+      this.renderer.renderBody();
+    }
+  }
+
+  private getSelectionScopeNodes(): RowNode<TData>[] {
+    const scope = this.selectionController.getConfig()?.selectAll ?? 'filtered';
+    if (scope === 'all') return this.rowModel.getAllNodes();
+    if (scope === 'currentPage') return this.rowModel.getDisplayedNodes();
+    return this.rowModel.getFilteredNodes();
+  }
+
+  private recomputeAndRender(): void {
+    if (this.destroyed) return;
+    this.rowModel.recompute(
+      this.columnController.getAllColumns(),
+      this.filterModel,
+      this.quickFilterText,
+      this.sortModel,
+      this.api,
+    );
+    this.selectionController.syncNodes(this.rowModel.getAllNodes());
+    this.renderer.renderAll();
+  }
+
+  private snapshotCellValues(): Map<string, Map<string, unknown>> {
+    const snapshot = new Map<string, Map<string, unknown>>();
+    const dataCols = this.columnController.getAllColumns().filter((c) => !c.isSelectionColumn);
+
+    for (const node of this.rowModel.getAllNodes()) {
+      const rowMap = new Map<string, unknown>();
+      for (const col of dataCols) {
+        rowMap.set(col.colId, getRawCellValue(node, col, this.api));
+      }
+      snapshot.set(node.id, rowMap);
+    }
+    return snapshot;
+  }
+
+  private computeCellChanges(
+    prevSnapshot: Map<string, Map<string, unknown>>,
+  ): Map<string, CellChangePatch> {
+    const changes = new Map<string, CellChangePatch>();
+    if (prevSnapshot.size === 0) return changes;
+
+    const dataCols = this.columnController.getAllColumns().filter((c) => !c.isSelectionColumn);
+
+    for (const node of this.rowModel.getAllNodes()) {
+      const prevRow = prevSnapshot.get(node.id);
+      if (!prevRow) continue;
+      for (const col of dataCols) {
+        const prevVal = prevRow.get(col.colId);
+        const nextVal = getRawCellValue(node, col, this.api);
+        if (!Object.is(prevVal, nextVal)) {
+          const flashEnabled =
+            col.enableCellChangeFlash ?? this.options.enableCellChangeFlash ?? false;
+          let flash: CellFlashDirection | undefined;
+          if (flashEnabled) {
+            flash = 'change';
+            if (typeof prevVal === 'number' && typeof nextVal === 'number') {
+              flash = nextVal > prevVal ? 'up' : 'down';
+            }
+          }
+          changes.set(`${node.id}\u0001${col.colId}`, { flash });
+        }
+      }
+    }
+    return changes;
+  }
+
+  private recomputeDataOnly(cellChanges?: Map<string, CellChangePatch>): void {
+    if (this.destroyed) return;
+    this.rowModel.recompute(
+      this.columnController.getAllColumns(),
+      this.filterModel,
+      this.quickFilterText,
+      this.sortModel,
+      this.api,
+    );
+    this.selectionController.syncNodes(this.rowModel.getAllNodes());
+    this.renderer.renderDataUpdate(cellChanges);
+  }
+
+  private handleRowClick(node: RowNode<TData>, event: MouseEvent): void {
+    const payload = {
+      api: this.api,
+      node,
+      data: node.data,
+      rowIndex: node.rowIndex,
+      event,
+    };
+    this.options.onRowClicked?.(payload);
+    this.eventBus.emit('rowClicked', payload);
+
+    const selCfg = this.selectionController.getConfig();
+    if (selCfg?.enableClickSelection) {
+      const target = event.target as HTMLElement | null;
+      if (target?.closest('button, a, input, select, textarea, .ya-cell-editing')) return;
+      this.handleToggleRowSelection(node, event.shiftKey);
+    }
+  }
+
+  private handleToggleRowSelection(node: RowNode<TData>, shiftKey: boolean): void {
+    const changed = shiftKey
+      ? this.selectionController.selectRangeTo(
+          node,
+          this.rowModel.getDisplayedNodes(),
+          this.rowModel.getAllNodes(),
+        )
+      : this.selectionController.selectRow(node, this.rowModel.getAllNodes());
+
+    if (changed) {
+      this.renderer.updateSelectionVisuals();
+      this.emitSelectionChanged();
+    }
+  }
+
+  private handleToggleHeaderCheckbox(): void {
+    const scopeNodes = this.getSelectionScopeNodes();
+    const state = this.selectionController.getHeaderCheckboxState(scopeNodes);
+    const changed =
+      state === 'checked'
+        ? this.selectionController.deselectNodes(scopeNodes, this.rowModel.getAllNodes())
+        : this.selectionController.selectAll(scopeNodes, this.rowModel.getAllNodes());
+
+    if (changed) {
+      this.renderer.updateSelectionVisuals();
+      this.emitSelectionChanged();
+    }
+  }
+
+  private emitSelectionChanged(): void {
+    const selectedNodes = this.selectionController.getSelectedNodes(this.rowModel.getAllNodes());
+    const payload = {
+      api: this.api,
+      selectedNodes,
+      selectedRows: selectedNodes.map((n) => n.data),
+    };
+    this.options.onSelectionChanged?.(payload);
+    this.eventBus.emit('selectionChanged', payload);
+  }
+
+  private emitFilterChanged(): void {
+    const payload = {
+      api: this.api,
+      filterModel: { ...this.filterModel },
+      quickFilterText: this.quickFilterText,
+    };
+    this.options.onFilterChanged?.(payload);
+    this.eventBus.emit('filterChanged', payload);
+  }
+
+  private emitPaginationChanged(): void {
+    const state = this.rowModel.getPaginationState();
+    const payload = {
+      api: this.api,
+      currentPage: state.currentPage,
+      pageSize: state.pageSize,
+      totalRows: state.totalRows,
+      totalPages: state.totalPages,
+    };
+    this.options.onPaginationChanged?.(payload);
+    this.eventBus.emit('paginationChanged', payload);
+  }
+
+  private createApi(): GridApi<TData> {
+    return {
+      setRowData: (rowData: TData[]) => {
+        const prevSnapshot = this.snapshotCellValues();
+        this.options.rowData = rowData;
+        this.rowModel.setRowData(
+          rowData,
+          this.options.getRowId,
+          this.selectionController.getSelectedIds(),
+        );
+        const changes = this.computeCellChanges(prevSnapshot);
+        this.recomputeDataOnly(changes);
+      },
+
+      applyTransaction: (tx: RowDataTransaction<TData>): RowDataTransactionResult<TData> => {
+        const prevSnapshot = this.snapshotCellValues();
+        const getRowId = this.options.getRowId;
+        const resolveId = (data: TData, fallbackIdx: number): string | null =>
+          getRowId ? String(getRowId({ data, index: fallbackIdx })) : null;
+
+        const currentNodes = this.rowModel.getAllNodes();
+        const nextRows = currentNodes.map((n) => n.data);
+        const idToIndex = new Map<string, number>();
+        currentNodes.forEach((node, idx) => {
+          idToIndex.set(node.id, idx);
+        });
+
+        const removedNodes: RowNode<TData>[] = [];
+        const updatedIds = new Set<string>();
+        const addedData = tx.add ?? [];
+
+        // 1. Remove
+        if (tx.remove && tx.remove.length > 0) {
+          const removeIndices = new Set<number>();
+          tx.remove.forEach((item, i) => {
+            const id = resolveId(item, i);
+            const idx = id !== null ? idToIndex.get(id) : nextRows.indexOf(item);
+            if (idx !== undefined && idx >= 0) {
+              removeIndices.add(idx);
+              removedNodes.push(currentNodes[idx]!);
+            }
+          });
+          if (removeIndices.size > 0) {
+            const kept: TData[] = [];
+            nextRows.forEach((row, idx) => {
+              if (!removeIndices.has(idx)) kept.push(row);
+            });
+            nextRows.length = 0;
+            nextRows.push(...kept);
+          }
+        }
+
+        // Rebuild index lookup after removals
+        const lookupAfterRemove = new Map<string, number>();
+        if (getRowId) {
+          nextRows.forEach((row, idx) => {
+            lookupAfterRemove.set(String(getRowId({ data: row, index: idx })), idx);
+          });
+        }
+
+        // 2. Update
+        if (tx.update && tx.update.length > 0) {
+          tx.update.forEach((item, i) => {
+            const id = resolveId(item, i);
+            const idx = id !== null ? lookupAfterRemove.get(id) : nextRows.indexOf(item);
+            if (idx !== undefined && idx >= 0) {
+              nextRows[idx] = item;
+              if (id !== null) updatedIds.add(id);
+            }
+          });
+        }
+
+        // 3. Add
+        if (addedData.length > 0) {
+          const insertIdx =
+            tx.addIndex !== undefined
+              ? Math.max(0, Math.min(nextRows.length, tx.addIndex))
+              : nextRows.length;
+          nextRows.splice(insertIdx, 0, ...addedData);
+        }
+
+        this.options.rowData = nextRows;
+        this.rowModel.setRowData(
+          nextRows,
+          this.options.getRowId,
+          this.selectionController.getSelectedIds(),
+        );
+
+        const changes = this.computeCellChanges(prevSnapshot);
+        this.recomputeDataOnly(changes);
+
+        const addedSet = new Set(addedData);
+        const allAfter = this.rowModel.getAllNodes();
+        return {
+          add: allAfter.filter((n) => addedSet.has(n.data)),
+          update: allAfter.filter((n) => updatedIds.has(n.id)),
+          remove: removedNodes,
+        };
+      },
+
+      setColumnDefs: (columnDefs: ColumnDefItem<TData>[]) => {
+        this.options.columnDefs = columnDefs;
+        this.columnController.setColumnDefs(
+          columnDefs,
+          this.options.defaultColDef,
+          this.selectionController.getConfig(),
+          Boolean(this.options.masterDetail),
+        );
+        const w = this.renderer.getViewportWidth();
+        if (w > 0) this.columnController.setViewportWidth(w);
+        this.recomputeAndRender();
+      },
+
+      updateOptions: (partial: Partial<GridOptions<TData>>) => {
+        const prevRowData = this.options.rowData;
+        const prevColDefs = this.options.columnDefs;
+        const prevDefaultColDef = this.options.defaultColDef;
+        const prevSelection = this.options.rowSelection;
+        const prevMasterDetail = this.options.masterDetail;
+        const prevPagination = this.options.pagination;
+        const prevPageSize = this.options.paginationPageSize;
+        const prevQuickFilter = this.quickFilterText;
+        const prevTheme = this.theme;
+        const prevDensity = this.density;
+        const prevLoading = this.loading;
+        const prevRowModelType = this.rowModel.getMode();
+        const prevDatasource = this.serverDatasource;
+        const prevPinnedTop = this.options.pinnedTopRowData;
+        const prevPinnedBottom = this.options.pinnedBottomRowData;
+        const prevPinnedSummary = this.options.pinnedBottomSummary;
+
+        const prevSnapshot =
+          this.rowModel.getMode() === 'clientSide' &&
+          partial.rowData !== undefined &&
+          partial.rowData !== prevRowData
+            ? this.snapshotCellValues()
+            : null;
+
+        this.options = { ...this.options, ...partial };
+
+        let structuralChange = false;
+        let needsServerFetch = false;
+        let pinnedChanged = false;
+
+        if (partial.pinnedTopRowData !== undefined && partial.pinnedTopRowData !== prevPinnedTop) {
+          this.pinnedTopRows = [...partial.pinnedTopRowData];
+          pinnedChanged = true;
+        }
+        if (
+          partial.pinnedBottomRowData !== undefined &&
+          partial.pinnedBottomRowData !== prevPinnedBottom
+        ) {
+          this.pinnedBottomRows = [...partial.pinnedBottomRowData];
+          pinnedChanged = true;
+        }
+        if (
+          partial.pinnedBottomSummary !== undefined &&
+          !shallowEqual(partial.pinnedBottomSummary, prevPinnedSummary)
+        ) {
+          pinnedChanged = true;
+        }
+
+        if (partial.undoRedoCellEditingLimit !== undefined) {
+          this.undoRedoStack.setLimit(partial.undoRedoCellEditingLimit);
+        }
+
+        if (partial.rowModelType !== undefined && partial.rowModelType !== prevRowModelType) {
+          this.rowModel.setMode(partial.rowModelType);
+          this.rowModel.resetPage();
+          this.errorMessage = null;
+          structuralChange = true;
+          if (partial.rowModelType === 'serverSide') {
+            needsServerFetch = true;
+          }
+        }
+
+        if (
+          partial.serverSideDatasource !== undefined &&
+          partial.serverSideDatasource !== prevDatasource
+        ) {
+          this.serverDatasource = partial.serverSideDatasource;
+          this.rowModel.resetPage();
+          this.errorMessage = null;
+          if (this.rowModel.getMode() === 'serverSide' && this.serverDatasource) {
+            needsServerFetch = true;
+          }
+        }
+
+        if (
+          partial.rowSelection !== undefined &&
+          !shallowEqual(partial.rowSelection, prevSelection)
+        ) {
+          this.selectionController.setConfig(normalizeSelectionConfig(partial.rowSelection));
+          structuralChange = true;
+        }
+
+        if (
+          (partial.columnDefs !== undefined && partial.columnDefs !== prevColDefs) ||
+          (partial.defaultColDef !== undefined &&
+            !shallowEqual(partial.defaultColDef, prevDefaultColDef)) ||
+          (partial.rowSelection !== undefined &&
+            !shallowEqual(partial.rowSelection, prevSelection)) ||
+          (partial.masterDetail !== undefined && partial.masterDetail !== prevMasterDetail)
+        ) {
+          this.columnController.setColumnDefs(
+            this.options.columnDefs,
+            this.options.defaultColDef,
+            this.selectionController.getConfig(),
+            Boolean(this.options.masterDetail),
+          );
+          const w = this.renderer.getViewportWidth();
+          if (w > 0) this.columnController.setViewportWidth(w);
+          structuralChange = true;
+        }
+
+        if (
+          (partial.pagination !== undefined && partial.pagination !== prevPagination) ||
+          (partial.paginationPageSize !== undefined && partial.paginationPageSize !== prevPageSize)
+        ) {
+          this.rowModel.configurePagination(
+            Boolean(this.options.pagination),
+            this.options.paginationPageSize ?? 25,
+          );
+          structuralChange = true;
+          if (this.rowModel.getMode() === 'serverSide') {
+            needsServerFetch = true;
+          }
+        }
+
+        if (partial.quickFilterText !== undefined && partial.quickFilterText !== prevQuickFilter) {
+          this.quickFilterText = partial.quickFilterText;
+          this.rowModel.resetPage();
+          structuralChange = true;
+          if (this.rowModel.getMode() === 'serverSide') {
+            needsServerFetch = true;
+          }
+        }
+
+        if (partial.theme !== undefined) this.theme = partial.theme;
+        if (partial.density !== undefined) this.density = partial.density;
+        if (partial.loading !== undefined) this.loading = partial.loading;
+
+        const rowDataChanged =
+          this.rowModel.getMode() === 'clientSide' &&
+          partial.rowData !== undefined &&
+          (partial.rowData !== prevRowData || prevRowModelType !== 'clientSide');
+        if (rowDataChanged && partial.rowData) {
+          this.rowModel.setRowData(
+            partial.rowData,
+            this.options.getRowId,
+            this.selectionController.getSelectedIds(),
+          );
+        }
+
+        if (
+          this.theme !== prevTheme ||
+          this.density !== prevDensity ||
+          partial.rowHeight !== undefined ||
+          partial.headerHeight !== undefined ||
+          partial.ariaLabel !== undefined
+        ) {
+          this.renderer.applyAppearance({
+            theme: this.theme,
+            density: this.density,
+            rowHeight: this.options.rowHeight,
+            headerHeight: this.options.headerHeight,
+            ariaLabel: this.options.ariaLabel,
+          });
+        }
+
+        if (needsServerFetch) {
+          this.renderer.renderAll();
+          void this.fetchServerSideRows();
+        } else if (structuralChange) {
+          this.recomputeAndRender();
+        } else if (rowDataChanged) {
+          const changes = prevSnapshot ? this.computeCellChanges(prevSnapshot) : undefined;
+          this.recomputeDataOnly(changes);
+        } else if (pinnedChanged) {
+          this.renderer.renderPinnedRows();
+        } else if (this.loading !== prevLoading) {
+          this.renderer.setLoadingState(this.loading);
+        }
+      },
+
+      getRowNode: (id: string) => this.rowModel.getNodeById(id),
+      getDisplayedRows: () => [...this.rowModel.getDisplayedNodes()],
+      getFilteredRowCount: () => this.rowModel.getFilteredCount(),
+      getTotalRowCount: () => this.rowModel.getTotalCount(),
+
+      setQuickFilter: (text: string) => {
+        if (text === this.quickFilterText) return;
+        this.quickFilterText = text;
+        this.rowModel.resetPage();
+        if (this.rowModel.getMode() === 'serverSide') {
+          this.renderer.renderToolbar();
+          void this.fetchServerSideRows();
+        } else {
+          this.recomputeAndRender();
+          const count = this.rowModel.getFilteredCount();
+          this.renderer.announce(
+            text.trim()
+              ? `Search "${text.trim()}" matched ${count} rows`
+              : `Search cleared, showing ${count} rows`,
+          );
+        }
+        this.emitFilterChanged();
+        this.emitStateChanged();
+      },
+
+      getQuickFilter: () => this.quickFilterText,
+
+      setFilterModel: (model: FilterModel) => {
+        this.filterModel = { ...model };
+        this.rowModel.resetPage();
+        if (this.rowModel.getMode() === 'serverSide') {
+          this.renderer.renderHeader();
+          this.renderer.renderFloatingFilters();
+          void this.fetchServerSideRows();
+        } else {
+          this.recomputeAndRender();
+        }
+        this.emitFilterChanged();
+        this.emitStateChanged();
+      },
+
+      getFilterModel: () => ({ ...this.filterModel }),
+
+      setColumnFilter: (colId: string, model: ColumnFilterModel | null) => {
+        const next = { ...this.filterModel };
+        if (model === null) {
+          delete next[colId];
+        } else {
+          next[colId] = model;
+        }
+        this.filterModel = next;
+        this.rowModel.resetPage();
+        if (this.rowModel.getMode() === 'serverSide') {
+          this.renderer.renderHeader();
+          this.renderer.renderFloatingFilters();
+          void this.fetchServerSideRows();
+        } else {
+          this.recomputeAndRender();
+          this.renderer.announce(
+            `Filter updated, ${this.rowModel.getFilteredCount()} matching rows`,
+          );
+        }
+        this.emitFilterChanged();
+        this.emitStateChanged();
+      },
+
+      clearAllFilters: () => {
+        const hadFilters =
+          Object.keys(this.filterModel).length > 0 || this.quickFilterText.length > 0;
+        if (!hadFilters) return;
+        this.filterModel = {};
+        this.quickFilterText = '';
+        this.rowModel.resetPage();
+        if (this.rowModel.getMode() === 'serverSide') {
+          this.renderer.renderAll();
+          void this.fetchServerSideRows();
+        } else {
+          this.recomputeAndRender();
+          this.renderer.announce(
+            `All filters cleared, showing ${this.rowModel.getFilteredCount()} rows`,
+          );
+        }
+        this.emitFilterChanged();
+        this.emitStateChanged();
+      },
+
+      setSortModel: (model: SortModelItem[]) => {
+        this.sortModel = [...model];
+        if (this.rowModel.getMode() === 'serverSide') {
+          this.renderer.renderHeader();
+          void this.fetchServerSideRows();
+        } else {
+          this.recomputeAndRender();
+        }
+        const payload = { api: this.api, sortModel: [...this.sortModel] };
+        this.options.onSortChanged?.(payload);
+        this.eventBus.emit('sortChanged', payload);
+        this.emitStateChanged();
+      },
+
+      getSortModel: () => [...this.sortModel],
+
+      toggleColumnSort: (colId: string, multiSort = false) => {
+        const col = this.columnController.getColumn(colId);
+        if (!col || !col.sortable) return;
+
+        const existingIdx = this.sortModel.findIndex((s) => s.colId === colId);
+        const existing = existingIdx >= 0 ? this.sortModel[existingIdx] : undefined;
+
+        let nextSort: 'asc' | 'desc' | null;
+        if (!existing) nextSort = 'asc';
+        else if (existing.sort === 'asc') nextSort = 'desc';
+        else nextSort = null;
+
+        let nextModel: SortModelItem[];
+        if (multiSort) {
+          nextModel = [...this.sortModel];
+          if (existingIdx >= 0) {
+            if (nextSort === null) {
+              nextModel.splice(existingIdx, 1);
+            } else {
+              nextModel[existingIdx] = { colId, sort: nextSort };
+            }
+          } else if (nextSort !== null) {
+            nextModel.push({ colId, sort: nextSort });
+          }
+        } else {
+          nextModel = nextSort ? [{ colId, sort: nextSort }] : [];
+        }
+
+        this.sortModel = nextModel;
+        if (this.rowModel.getMode() === 'serverSide') {
+          this.renderer.renderHeader();
+          void this.fetchServerSideRows();
+        } else {
+          this.recomputeAndRender();
+          const rowCount = this.rowModel.getFilteredCount();
+          this.renderer.announce(
+            nextSort
+              ? `Sorted by ${col.headerName}, ${nextSort === 'asc' ? 'ascending' : 'descending'}, ${rowCount} rows`
+              : `Cleared sort on ${col.headerName}`,
+          );
+        }
+        const payload = { api: this.api, sortModel: [...this.sortModel] };
+        this.options.onSortChanged?.(payload);
+        this.eventBus.emit('sortChanged', payload);
+        this.emitStateChanged();
+      },
+
+      goToPage: (pageIndex: number) => {
+        if (!this.rowModel.setCurrentPage(pageIndex)) return;
+        if (this.rowModel.getMode() === 'serverSide') {
+          this.renderer.renderPagination();
+          void this.fetchServerSideRows();
+        } else {
+          this.renderer.updateHeaderCheckboxState();
+          this.renderer.renderBody();
+          this.renderer.renderPagination();
+        }
+        const state = this.rowModel.getPaginationState();
+        this.renderer.announce(`Page ${state.currentPage + 1} of ${state.totalPages}`);
+        this.emitPaginationChanged();
+        this.emitStateChanged();
+      },
+
+      goToNextPage: () => {
+        const state = this.rowModel.getPaginationState();
+        this.api.goToPage(state.currentPage + 1);
+      },
+
+      goToPreviousPage: () => {
+        const state = this.rowModel.getPaginationState();
+        this.api.goToPage(state.currentPage - 1);
+      },
+
+      goToFirstPage: () => this.api.goToPage(0),
+
+      goToLastPage: () => {
+        const state = this.rowModel.getPaginationState();
+        this.api.goToPage(Math.max(0, state.totalPages - 1));
+      },
+
+      setPageSize: (pageSize: number) => {
+        if (!this.rowModel.setPageSize(pageSize)) return;
+        if (this.rowModel.getMode() === 'serverSide') {
+          this.renderer.renderPagination();
+          void this.fetchServerSideRows();
+        } else {
+          this.renderer.updateHeaderCheckboxState();
+          this.renderer.renderBody();
+          this.renderer.renderPagination();
+        }
+        this.emitPaginationChanged();
+        this.emitStateChanged();
+      },
+
+      getPaginationState: () => this.rowModel.getPaginationState(),
+
+      getColumns: () => [...this.columnController.getAllColumns()],
+
+      setColumnWidth: (colId: string, width: number, finished = true) => {
+        const clamped = this.columnController.setColumnWidth(colId, width);
+        if (clamped === null) return;
+        this.renderer.updateColumnWidthsOnly();
+        const payload = { api: this.api, colId, width: clamped, finished };
+        this.options.onColumnResized?.(payload);
+        this.eventBus.emit('columnResized', payload);
+        if (finished) this.emitStateChanged();
+      },
+
+      setColumnPinned: (colId: string, pinned: PinnedDirection) => {
+        if (!this.columnController.setColumnPinned(colId, pinned)) return;
+        this.renderer.renderAll();
+        const payload = { api: this.api, colId, pinned };
+        this.options.onColumnPinned?.(payload);
+        this.eventBus.emit('columnPinned', payload);
+        this.emitStateChanged();
+      },
+
+      moveColumn: (colId: string, toIndex: number, targetPinned?: PinnedDirection) => {
+        if (!this.columnController.moveColumn(colId, toIndex, targetPinned)) return;
+        const col = this.columnController.getColumn(colId)!;
+        this.renderer.renderAll();
+        const payload = { api: this.api, colId, toIndex, pinned: col.pinned };
+        this.options.onColumnMoved?.(payload);
+        this.eventBus.emit('columnMoved', payload);
+        this.emitStateChanged();
+      },
+
+      setColumnVisible: (colId: string, visible: boolean) => {
+        if (!this.columnController.setColumnVisible(colId, visible)) return;
+        this.renderer.renderAll();
+        const payload = { api: this.api, colId, visible };
+        this.options.onColumnVisibilityChanged?.(payload);
+        this.eventBus.emit('columnVisibilityChanged', payload);
+        this.emitStateChanged();
+      },
+
+      sizeColumnsToFit: () => {
+        const width = this.renderer.getViewportWidth();
+        if (this.columnController.sizeColumnsToFit(width)) {
+          this.renderer.updateColumnWidthsOnly();
+        }
+      },
+
+      autoSizeColumn: (colId: string) => {
+        const col = this.columnController.getColumn(colId);
+        if (!col || !col.resizable) return;
+        const measured = this.renderer.measureColumnContentWidth(colId);
+        if (measured > 0) {
+          this.api.setColumnWidth(colId, measured, true);
+        }
+      },
+
+      autoSizeAllColumns: () => {
+        for (const col of this.columnController.getVisibleColumns()) {
+          if (col.resizable && !col.isSelectionColumn) {
+            this.api.autoSizeColumn(col.colId);
+          }
+        }
+      },
+
+      selectRow: (rowId: string, selected?: boolean) => {
+        const node = this.rowModel.getNodeById(rowId);
+        if (!node) return;
+        if (this.selectionController.selectRow(node, this.rowModel.getAllNodes(), selected)) {
+          this.renderer.updateSelectionVisuals();
+          this.emitSelectionChanged();
+        }
+      },
+
+      selectAll: (scope?: 'all' | 'filtered' | 'currentPage') => {
+        const resolvedScope =
+          scope ?? this.selectionController.getConfig()?.selectAll ?? 'filtered';
+        const targets =
+          resolvedScope === 'all'
+            ? this.rowModel.getAllNodes()
+            : resolvedScope === 'currentPage'
+              ? this.rowModel.getDisplayedNodes()
+              : this.rowModel.getFilteredNodes();
+
+        if (this.selectionController.selectAll(targets, this.rowModel.getAllNodes())) {
+          this.renderer.updateSelectionVisuals();
+          this.emitSelectionChanged();
+        }
+      },
+
+      deselectAll: () => {
+        if (this.selectionController.deselectAll(this.rowModel.getAllNodes())) {
+          this.renderer.updateSelectionVisuals();
+          this.emitSelectionChanged();
+        }
+      },
+
+      getSelectedNodes: () =>
+        this.selectionController.getSelectedNodes(this.rowModel.getAllNodes()),
+      getSelectedRows: () =>
+        this.selectionController.getSelectedNodes(this.rowModel.getAllNodes()).map((n) => n.data),
+
+      startEditingCell: ({ rowId, colId }) => {
+        this.renderer.startEditingCell(rowId, colId);
+      },
+
+      stopEditing: (cancel = false) => {
+        this.renderer.stopEditing(cancel);
+      },
+
+      undoCellEditing: () => {
+        const rec = this.undoRedoStack.popUndo();
+        if (!rec) return false;
+        const node = this.rowModel.getNodeById(rec.rowId);
+        const col = this.columnController.getColumn(rec.colId);
+        if (!node || !col) return false;
+        return this.applyCellValueChange(node, col, rec.newValue, rec.oldValue, 'undo');
+      },
+
+      redoCellEditing: () => {
+        const rec = this.undoRedoStack.popRedo();
+        if (!rec) return false;
+        const node = this.rowModel.getNodeById(rec.rowId);
+        const col = this.columnController.getColumn(rec.colId);
+        if (!node || !col) return false;
+        return this.applyCellValueChange(node, col, rec.oldValue, rec.newValue, 'redo');
+      },
+
+      canUndo: () => this.undoRedoStack.canUndo(),
+      canRedo: () => this.undoRedoStack.canRedo(),
+
+      getState: (): GridState => {
+        const pag = this.rowModel.getPaginationState();
+        return {
+          columns: this.columnController.getColumnState(),
+          sortModel: [...this.sortModel],
+          filterModel: { ...this.filterModel },
+          quickFilterText: this.quickFilterText,
+          pagination: pag.enabled
+            ? { currentPage: pag.currentPage, pageSize: pag.pageSize }
+            : undefined,
+        };
+      },
+
+      applyState: (state: Partial<GridState>) => {
+        if (state.columns) {
+          this.columnController.applyColumnState(state.columns);
+        }
+        if (state.sortModel !== undefined) {
+          this.sortModel = [...state.sortModel];
+        }
+        if (state.filterModel !== undefined) {
+          this.filterModel = { ...state.filterModel };
+        }
+        if (state.quickFilterText !== undefined) {
+          this.quickFilterText = state.quickFilterText;
+        }
+        if (state.pagination) {
+          if (state.pagination.pageSize) {
+            this.rowModel.setPageSize(state.pagination.pageSize);
+          }
+          if (state.pagination.currentPage !== undefined) {
+            this.rowModel.setCurrentPage(state.pagination.currentPage);
+          }
+        }
+        if (this.rowModel.getMode() === 'serverSide') {
+          this.renderer.renderAll();
+          void this.fetchServerSideRows();
+        } else {
+          this.recomputeAndRender();
+        }
+        this.emitStateChanged();
+      },
+
+      resetState: () => {
+        this.columnController.setColumnDefs(
+          this.options.columnDefs,
+          this.options.defaultColDef,
+          this.selectionController.getConfig(),
+          Boolean(this.options.masterDetail),
+        );
+        const w = this.renderer.getViewportWidth();
+        if (w > 0) this.columnController.setViewportWidth(w);
+        this.sortModel = [];
+        this.filterModel = {};
+        this.quickFilterText = '';
+        this.rowModel.resetPage();
+        if (this.rowModel.getMode() === 'serverSide') {
+          this.renderer.renderAll();
+          void this.fetchServerSideRows();
+        } else {
+          this.recomputeAndRender();
+        }
+        this.emitStateChanged();
+      },
+
+      getDataAsCsv: (params?: CsvExportParams) => {
+        const rows =
+          this.rowModel.getMode() === 'serverSide'
+            ? this.rowModel.getDisplayedNodes()
+            : this.rowModel.getSortedNodes();
+        return buildCsvString(rows, this.columnController.getAllColumns(), this.api, params);
+      },
+
+      exportDataAsCsv: (params?: CsvExportParams) => {
+        const csv = this.api.getDataAsCsv(params);
+        downloadCsvFile(csv, params?.fileName ?? 'ya-grid-export.csv');
+      },
+
+      setServerSideDatasource: (datasource: ServerSideDatasource<TData> | null) => {
+        this.serverDatasource = datasource;
+        this.options.serverSideDatasource = datasource;
+        this.errorMessage = null;
+        this.rowModel.resetPage();
+        if (datasource) {
+          this.rowModel.setMode('serverSide');
+          this.options.rowModelType = 'serverSide';
+          void this.fetchServerSideRows();
+        }
+      },
+
+      refreshServerSide: () => {
+        if (this.rowModel.getMode() === 'serverSide' && this.serverDatasource) {
+          void this.fetchServerSideRows();
+        }
+      },
+
+      setRowExpanded: (rowId: string, expanded: boolean) => {
+        const node = this.rowModel.getNodeById(rowId);
+        if (!node) return;
+        const already = this.expandedRowIds.has(rowId);
+        if (already === expanded) return;
+        if (expanded) {
+          if (this.options.isRowMaster && !this.options.isRowMaster(node.data, node)) return;
+          this.expandedRowIds.add(rowId);
+        } else {
+          this.expandedRowIds.delete(rowId);
+        }
+        this.renderer.renderBody();
+        const payload = { api: this.api, node, data: node.data, expanded };
+        this.options.onRowDetailToggled?.(payload);
+        this.eventBus.emit('rowDetailToggled', payload);
+      },
+
+      toggleRowExpanded: (rowId: string) => {
+        this.api.setRowExpanded(rowId, !this.expandedRowIds.has(rowId));
+      },
+
+      expandAllRows: () => {
+        let changed = false;
+        for (const node of this.rowModel.getDisplayedNodes()) {
+          if (this.options.isRowMaster && !this.options.isRowMaster(node.data, node)) continue;
+          if (!this.expandedRowIds.has(node.id)) {
+            this.expandedRowIds.add(node.id);
+            changed = true;
+          }
+        }
+        if (changed) this.renderer.renderBody();
+      },
+
+      collapseAllRows: () => {
+        if (this.expandedRowIds.size === 0) return;
+        this.expandedRowIds.clear();
+        this.renderer.renderBody();
+      },
+
+      getExpandedRowIds: () => [...this.expandedRowIds],
+
+      setPinnedTopRowData: (rows: TData[]) => {
+        this.pinnedTopRows = [...rows];
+        this.options.pinnedTopRowData = this.pinnedTopRows;
+        this.renderer.renderPinnedRows();
+      },
+
+      setPinnedBottomRowData: (rows: TData[]) => {
+        this.pinnedBottomRows = [...rows];
+        this.options.pinnedBottomRowData = this.pinnedBottomRows;
+        this.renderer.renderPinnedRows();
+      },
+
+      setTheme: (theme: GridThemeMode) => {
+        this.theme = theme;
+        this.renderer.applyAppearance({
+          theme: this.theme,
+          density: this.density,
+          rowHeight: this.options.rowHeight,
+          headerHeight: this.options.headerHeight,
+          ariaLabel: this.options.ariaLabel,
+        });
+      },
+
+      setDensity: (density: GridDensity) => {
+        this.density = density;
+        this.renderer.applyAppearance({
+          theme: this.theme,
+          density: this.density,
+          rowHeight: this.options.rowHeight,
+          headerHeight: this.options.headerHeight,
+          ariaLabel: this.options.ariaLabel,
+        });
+      },
+
+      setLoading: (loading: boolean) => {
+        this.loading = loading;
+        this.renderer.setLoadingState(loading);
+      },
+
+      refreshCells: () => {
+        this.renderer.renderBody();
+      },
+
+      on: (event, listener) => this.eventBus.on(event, listener),
+
+      destroy: () => {
+        if (this.destroyed) return;
+        this.destroyed = true;
+        this.activeAbortController?.abort();
+        this.eventBus.clear();
+        this.renderer.destroy();
+      },
+    };
+  }
+}
+
+export function createGrid<TData = Record<string, unknown>>(
+  container: HTMLElement,
+  options: GridOptions<TData>,
+): GridApi<TData> {
+  const instance = new YaGridCore<TData>(container, options);
+  return instance.api;
+}

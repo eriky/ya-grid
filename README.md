@@ -1,0 +1,177 @@
+# YA-Grid (Yet Another Grid)
+
+[![CI](https://github.com/eriky/ya-grid/actions/workflows/ci.yml/badge.svg)](https://github.com/eriky/ya-grid/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
+
+A modern, framework-agnostic TypeScript data grid built with a **zero-dependency core engine** and built-in virtualized DOM renderer, with first-class **Angular (v18+, Signals, zoneless)** and **React (18/19)** adapters.
+
+## Packages
+
+| Package | Description |
+| --- | --- |
+| [`@ya-grid/core`](./packages/core) | Zero-dependency data grid engine, virtualized DOM renderer, and CSS-variable light/dark theme system |
+| [`@ya-grid/angular`](./packages/angular) | Modern Angular standalone `<ya-grid>` component, Signal inputs/outputs, zoneless-ready, `<ng-template yaCell>`, `<ng-template yaDetail>`, and custom Angular component renderers |
+| [`@ya-grid/react`](./packages/react) | React 18/19 `<YaGrid>` component with Portal-based custom React cell and Master–Detail renderers |
+
+## Features
+
+- **Built-in Global Search:** One toolbar search box to filter across all searchable fields (multi-term, case- & diacritic-insensitive, debounced, with result count, clear button, `Escape` to clear, and per-column `searchable` / `getQuickFilterText` controls).
+- **Text Wrap & Auto Row Height:** Per-column `wrapText: true` and `autoHeight: true` (plus grid-level defaults) with synchronized row height measurement across pinned-left, center, and pinned-right zones.
+- **Multi-Level Column Headers:** Arbitrary nested `ColGroupDef` (`{ headerName, children: [...] }`) in `columnDefs` with sticky group headers aligned across pinned-left, center, and pinned-right zones, preserving leaf sort, filter, resize, and drag-reorder.
+- **Master–Detail Rows:** `masterDetail: true` with an inline expand chevron column, full-width collapsible detail panel spanning pinned and center zones, programmatic API (`setRowExpanded`, `toggleRowExpanded`, `expandAllRows`, `collapseAllRows`), and native framework templates (`<ng-template yaDetail>` in Angular, React Portals in React, DOM elements in Vanilla).
+- **Pinned Summary Rows (Top & Bottom):** Sticky `pinnedTopRowData` / `pinnedBottomRowData` plus live declarative `pinnedBottomSummary` aggregation (`sum`, `avg`, `min`, `max`, `count`, or custom `AggFunc`) that updates automatically on filter, edit, or live transaction ticks.
+- **Row Virtualization:** Windowed vertical rendering (`virtualization: true`) for 10k–100k+ rows at 60fps across pinned-left, center, and pinned-right zones.
+- **Inline Cell Editing & Undo/Redo:** Double-click / `Enter` / `F2` inline editing (`text`, `number`, `select`, `date`, `checkbox`), custom `valueParser`/`valueSetter`/`validator`, `Tab`/`Shift+Tab` traversal, and `Cmd/Ctrl+Z` undo / `Cmd/Ctrl+Shift+Z` redo.
+- **Live Data Updates:** `api.applyTransaction({ add, update, remove })`, surgical in-place cell patching without stealing focus, and directional cell change flashing (`enableCellChangeFlash: true`).
+- **Grid State Persistence & Column Chooser:** `api.getState()` / `api.applyState()` / `api.resetState()` + `onStateChanged` + built-in toolbar **Columns** chooser popover.
+- **CSV Export & Clipboard Copy:** RFC-4180 `api.exportDataAsCsv()` / `api.getDataAsCsv()`, toolbar **Export CSV** button, and `Cmd/Ctrl+C` TSV clipboard copy.
+- **Server-Side / Async Data Source:** `rowModelType: 'serverSide'` + `serverSideDatasource` with `AbortSignal` cancellation, non-disruptive loading bar, and retryable error overlay.
+- **Sorting, Column Filtering, Pagination, Column Interactions & Row Selection:** Multi-sort, `text`/`number`/`date`/`set` filters + floating filters, pagination bar, drag resize/reorder/pinning, single/multi/Shift-range selection, Light/Dark/Compact themes, and WAI-ARIA keyboard navigation.
+
+## Quick Start (Monorepo)
+
+Requires **Node.js >= 20** and **pnpm 10+**.
+
+```bash
+pnpm install
+pnpm build
+pnpm test
+```
+
+### Run the Playgrounds
+
+All three playgrounds (`apps/demo-angular`, `apps/demo-react`, `apps/demo-vanilla`) implement the exact same feature set for side-by-side parity:
+
+```bash
+pnpm dev:angular   # Angular 19 (Signals + Zoneless) demo on http://localhost:4200
+pnpm dev:react     # React 19 demo on http://localhost:5173
+pnpm dev:vanilla   # Vanilla TypeScript demo
+```
+
+## Usage
+
+### Angular (v18+, Signals & Zoneless)
+
+```ts
+import '@ya-grid/core/styles.css';
+import { Component, signal } from '@angular/core';
+import {
+  YaGridComponent,
+  YaCellDirective,
+  YaDetailDirective,
+  type ColumnDefItem,
+} from '@ya-grid/angular';
+
+interface Employee {
+  id: number;
+  name: string;
+  status: string;
+  salary: number;
+  notes: string;
+}
+
+@Component({
+  selector: 'app-employees',
+  standalone: true,
+  imports: [YaGridComponent, YaCellDirective, YaDetailDirective],
+  template: `
+    <ya-grid
+      [rowData]="employees()"
+      [columnDefs]="colDefs"
+      [masterDetail]="true"
+      [globalSearch]="true"
+      [pagination]="true"
+      [pinnedBottomSummary]="{ labelColumn: 'name', label: 'Summary' }"
+      rowSelection="multiple"
+    >
+      <ng-template yaCell="status" let-status>
+        <span class="badge">{{ status }}</span>
+      </ng-template>
+
+      <ng-template [yaDetail]="employees()" let-emp>
+        <div><strong>{{ emp.name }}</strong> — {{ emp.notes }}</div>
+      </ng-template>
+    </ya-grid>
+  `,
+})
+export class EmployeesComponent {
+  readonly employees = signal<Employee[]>([/* ... */]);
+  readonly colDefs: ColumnDefItem<Employee>[] = [
+    {
+      headerName: 'Identity',
+      children: [
+        { field: 'id', width: 80, pinned: 'left', aggFunc: 'count' },
+        { field: 'name', pinned: 'left', filter: 'text', floatingFilter: true, editable: true },
+      ],
+    },
+    {
+      headerName: 'Details',
+      children: [
+        { field: 'status', filter: 'set' },
+        { field: 'salary', dataType: 'number', editable: true, aggFunc: 'avg' },
+        { field: 'notes', minWidth: 240, flex: 1, wrapText: true, autoHeight: true },
+      ],
+    },
+  ];
+}
+```
+
+### React (18 / 19)
+
+```tsx
+import '@ya-grid/core/styles.css';
+import { YaGrid, type ColumnDefItem } from '@ya-grid/react';
+
+export function EmployeesTable({ rows }: { rows: Employee[] }) {
+  const columnDefs: ColumnDefItem<Employee>[] = [
+    { field: 'name', pinned: 'left', filter: 'text', floatingFilter: true, editable: true },
+    { field: 'status', cellRenderer: ({ value }) => <span className="badge">{String(value)}</span> },
+    { field: 'salary', dataType: 'number', aggFunc: 'avg' },
+  ];
+
+  return (
+    <div style={{ height: 640 }}>
+      <YaGrid
+        rowData={rows}
+        columnDefs={columnDefs}
+        masterDetail
+        detailCellRenderer={({ data }) => <div>{data.notes}</div>}
+        pinnedBottomSummary={{ labelColumn: 'name', label: 'Summary' }}
+        globalSearch
+        pagination
+        rowSelection="multiple"
+      />
+    </div>
+  );
+}
+```
+
+### Vanilla TypeScript
+
+```ts
+import '@ya-grid/core/styles.css';
+import { createGrid } from '@ya-grid/core';
+
+const grid = createGrid(document.getElementById('grid')!, {
+  rowData: employees,
+  columnDefs: [
+    { field: 'name', pinned: 'left', filter: 'text', floatingFilter: true },
+    { field: 'salary', dataType: 'number', editable: true, aggFunc: 'avg' },
+  ],
+  globalSearch: true,
+  pagination: true,
+  pinnedBottomSummary: { labelColumn: 'name', label: 'Summary' },
+});
+```
+
+## Theming
+
+Import `@ya-grid/core/styles.css` (wrapped in `@layer ya-grid.base, ya-grid.theme`) and customize any `--ya-grid-*` CSS custom property or toggle `theme="auto" | "light" | "dark"` and `density="default" | "compact"`.
+
+## Contributing
+
+See [CONTRIBUTING.md](./CONTRIBUTING.md) for development setup and pull request guidelines.
+
+## License
+
+[MIT](./LICENSE) © 2026 Erik-Jan van Baaren

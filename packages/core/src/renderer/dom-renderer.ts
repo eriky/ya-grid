@@ -1,0 +1,2921 @@
+import { type GridFocusPosition, KeyboardNavigationController } from '../a11y/keyboard-nav.js';
+import type {
+  CellRendererParams,
+  ColumnFilterModel,
+  ComponentMountAdapter,
+  DateFilterOperator,
+  DetailCellRenderer,
+  DetailCellRendererParams,
+  FilterModel,
+  GlobalSearchConfig,
+  GridApi,
+  GridDensity,
+  GridThemeMode,
+  MountedComponentHandle,
+  NumberFilterOperator,
+  PaginationState,
+  PinnedDirection,
+  ResolvedColDef,
+  RowNode,
+  RowSelectionConfig,
+  SortModelItem,
+  TextFilterOperator,
+  VirtualizationConfig,
+} from '../api/types.js';
+import type { ColumnZones, HeaderGroupRowZones } from '../columns/column-controller.js';
+import {
+  getFormattedCellValue,
+  getRawCellValue,
+  resolveColumnFilterType,
+} from '../pipeline/filter-engine.js';
+import type { HeaderCheckboxState } from '../selection/selection-controller.js';
+
+export type CellFlashDirection = 'up' | 'down' | 'change';
+
+export interface CellChangePatch {
+  flash?: CellFlashDirection;
+}
+
+export interface PinnedRenderRow<TData> {
+  id: string;
+  data?: TData;
+  formattedCells?: Record<string, string>;
+}
+
+export interface RendererCallbacks<TData> {
+  getApi: () => GridApi<TData>;
+  getColumnsByZone: () => ColumnZones<TData>;
+  getHeaderGroupRows: () => HeaderGroupRowZones[];
+  getDisplayedColumnsFlat: () => ResolvedColDef<TData, unknown>[];
+  getAllColumns: () => ResolvedColDef<TData, unknown>[];
+  hasAutoHeightColumns: () => boolean;
+  getDisplayedRows: () => RowNode<TData>[];
+  getPinnedTopRows: () => PinnedRenderRow<TData>[];
+  getPinnedBottomRows: () => PinnedRenderRow<TData>[];
+  getFilteredRowCount: () => number;
+  getTotalRowCount: () => number;
+  getSortModel: () => SortModelItem[];
+  getFilterModel: () => FilterModel;
+  getQuickFilterText: () => string;
+  getGlobalSearchConfig: () => Required<GlobalSearchConfig> | null;
+  getColumnChooserEnabled: () => boolean;
+  getCsvExportEnabled: () => boolean;
+  getVirtualizationConfig: () => Required<VirtualizationConfig>;
+  getRowHeightPx: () => number;
+  getDetailRowHeight: () => number | undefined;
+  getDetailCellRenderer: () => DetailCellRenderer<TData> | undefined;
+  isRowMaster: (node: RowNode<TData>) => boolean;
+  isRowExpanded: (rowId: string) => boolean;
+  hasExpandedRows: () => boolean;
+  onToggleRowExpanded: (rowId: string) => void;
+  getSelectionConfig: () => RowSelectionConfig<TData> | null;
+  getHeaderCheckboxState: () => HeaderCheckboxState;
+  getPaginationState: () => PaginationState;
+  getPageSizeSelector: () => number[] | false;
+  getDistinctValues: (colId: string) => string[];
+  getMountAdapter: () => ComponentMountAdapter | undefined;
+  getLoading: () => boolean;
+  getErrorMessage: () => string | null;
+  getNoRowsMessage: () => string;
+  getNoMatchingRowsMessage: () => string;
+  isCellEditable: (node: RowNode<TData>, colDef: ResolvedColDef<TData, unknown>) => boolean;
+  onQuickFilterInput: (text: string) => void;
+  onToggleSort: (colId: string, multiSort: boolean) => void;
+  onColumnFilterChange: (colId: string, model: ColumnFilterModel | null) => void;
+  onClearAllFilters: () => void;
+  onExportCsv: () => void;
+  onResetState: () => void;
+  onRetryServerSide: () => void;
+  onCommitCellEdit: (
+    rowId: string,
+    colId: string,
+    rawInputValue: string | boolean,
+  ) => { ok: true } | { ok: false; error: string };
+  onCopy: (rowIndex: number, colIndex: number) => void;
+  onUndo: () => boolean;
+  onRedo: () => boolean;
+  onRowClick: (node: RowNode<TData>, event: MouseEvent) => void;
+  onCellClick: (
+    node: RowNode<TData>,
+    colDef: ResolvedColDef<TData, unknown>,
+    value: unknown,
+    event: MouseEvent,
+  ) => void;
+  onToggleRowSelection: (node: RowNode<TData>, shiftKey: boolean) => void;
+  onToggleHeaderCheckbox: () => void;
+  onResizeColumn: (colId: string, width: number, finished: boolean) => void;
+  onAutoSizeColumn: (colId: string) => void;
+  onMoveColumn: (colId: string, toIndex: number, pinned: PinnedDirection) => void;
+  onPinColumn: (colId: string, pinned: PinnedDirection) => void;
+  onSetColumnVisible: (colId: string, visible: boolean) => void;
+  onSizeColumnsToFit: () => void;
+  onGoToPage: (page: number) => void;
+  onSetPageSize: (size: number) => void;
+  onViewportResize: (width: number) => void;
+}
+
+const SEARCH_ICON_SVG = `<svg class="ya-search-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M9 3.5a5.5 5.5 0 1 0 3.47 9.77l3.63 3.63a.75.75 0 1 0 1.06-1.06l-3.63-3.63A5.5 5.5 0 0 0 9 3.5ZM5 9a4 4 0 1 1 8 0 4 4 0 0 1-8 0Z" fill="currentColor"/></svg>`;
+const FILTER_ICON_SVG = `<svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M2 3.25A.75.75 0 0 1 2.75 2.5h10.5a.75.75 0 0 1 .58 1.22L9.75 8.75v3.75a.75.75 0 0 1-1.15.63l-2-1.25a.75.75 0 0 1-.35-.63V8.75L2.17 3.72A.75.75 0 0 1 2 3.25Z" fill="currentColor"/></svg>`;
+const MENU_ICON_SVG = `<svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true"><circle cx="8" cy="3.5" r="1.25" fill="currentColor"/><circle cx="8" cy="8" r="1.25" fill="currentColor"/><circle cx="8" cy="12.5" r="1.25" fill="currentColor"/></svg>`;
+const CHEVRON_ICON_SVG = `<svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M6 3.75 10.25 8 6 12.25" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+
+let popoverIdCounter = 0;
+
+function supportsNativePopover(): boolean {
+  return typeof HTMLElement !== 'undefined' && Object.hasOwn(HTMLElement.prototype, 'popover');
+}
+
+function supportsAnchorPositioning(): boolean {
+  return (
+    typeof CSS !== 'undefined' &&
+    typeof CSS.supports === 'function' &&
+    CSS.supports('position-area: block-end')
+  );
+}
+
+function escapeAttr(value: string): string {
+  if (typeof CSS !== 'undefined' && typeof CSS.escape === 'function') {
+    return CSS.escape(value);
+  }
+  return value.replace(/["\\]/g, '\\$&');
+}
+
+export class DomRenderer<TData = Record<string, unknown>> {
+  private readonly host: HTMLElement;
+  private readonly callbacks: RendererCallbacks<TData>;
+  private readonly keyboardNav = new KeyboardNavigationController();
+
+  private rootEl!: HTMLDivElement;
+  private liveRegionEl!: HTMLDivElement;
+  private toolbarEl!: HTMLDivElement;
+  private searchBoxEl: HTMLDivElement | null = null;
+  private searchInputEl: HTMLInputElement | null = null;
+  private searchClearBtn: HTMLButtonElement | null = null;
+  private resultCountEl: HTMLSpanElement | null = null;
+  private clearFiltersBtn: HTMLButtonElement | null = null;
+  private columnChooserBtn: HTMLButtonElement | null = null;
+  private exportCsvBtn: HTMLButtonElement | null = null;
+  private toolbarBuilt = false;
+
+  private surfaceEl!: HTMLDivElement;
+  private loadingBarEl!: HTMLDivElement;
+  private headerGroupsRootEl!: HTMLDivElement;
+  private headerRootEl!: HTMLDivElement;
+  private headerLeftEl!: HTMLDivElement;
+  private headerCenterEl!: HTMLDivElement;
+  private headerCenterInnerEl!: HTMLDivElement;
+  private headerRightEl!: HTMLDivElement;
+
+  private floatingRootEl!: HTMLDivElement;
+  private floatingLeftEl!: HTMLDivElement;
+  private floatingCenterEl!: HTMLDivElement;
+  private floatingCenterInnerEl!: HTMLDivElement;
+  private floatingRightEl!: HTMLDivElement;
+
+  private pinnedTopRootEl!: HTMLDivElement;
+  private pinnedBottomRootEl!: HTMLDivElement;
+
+  private bodyViewportEl!: HTMLDivElement;
+  private bodyLeftEl!: HTMLDivElement;
+  private bodyCenterEl!: HTMLDivElement;
+  private bodyCenterInnerEl!: HTMLDivElement;
+  private bodyRightEl!: HTMLDivElement;
+
+  private overlayEl!: HTMLDivElement;
+  private paginationEl!: HTMLDivElement;
+  private popoverEl!: HTMLDivElement;
+
+  private resizeObserver: ResizeObserver | null = null;
+  private detailResizeObserver: ResizeObserver | null = null;
+  private mountedHandleMap = new Map<string, MountedComponentHandle>();
+  private mountedDetailHandles: MountedComponentHandle[] = [];
+  private renderedDetailEls: HTMLDivElement[] = [];
+  private linkedBodyRows: HTMLElement[][] = [];
+  private renderedRowIds: string[] = [];
+  private renderedZoneColSig = '';
+  private renderedVirtualRange: { start: number; end: number; virtualized: boolean } = {
+    start: 0,
+    end: 0,
+    virtualized: false,
+  };
+  private scrollRafId: number | null = null;
+  private editingCell: {
+    rowId: string;
+    colId: string;
+    cancel: () => void;
+    commit: () => boolean;
+  } | null = null;
+  private searchDebounceTimer: ReturnType<typeof setTimeout> | null = null;
+  private floatingDebounceTimers = new Map<string, ReturnType<typeof setTimeout>>();
+  private floatingLayoutSignature = '';
+  private floatingControls = new Map<string, HTMLInputElement | HTMLSelectElement>();
+  private paginationBuilt = false;
+  private paginationRangeEl: HTMLSpanElement | null = null;
+  private paginationPageTextEl: HTMLSpanElement | null = null;
+  private paginationSelectEl: HTMLSelectElement | null = null;
+  private paginationSizesKey = '';
+  private paginationBtns: {
+    first: HTMLButtonElement;
+    prev: HTMLButtonElement;
+    next: HTMLButtonElement;
+    last: HTMLButtonElement;
+  } | null = null;
+  private draggedColId: string | null = null;
+  private activePopoverTrigger: HTMLElement | null = null;
+  private outsideClickHandler: ((e: MouseEvent) => void) | null = null;
+  private keydownEscapeHandler: ((e: KeyboardEvent) => void) | null = null;
+
+  constructor(host: HTMLElement, callbacks: RendererCallbacks<TData>) {
+    this.host = host;
+    this.callbacks = callbacks;
+    this.buildShell();
+  }
+
+  private buildShell(): void {
+    this.host.innerHTML = '';
+
+    this.rootEl = document.createElement('div');
+    this.rootEl.className = 'ya-grid';
+
+    // Accessible live status region (never aria-live on the grid itself)
+    this.liveRegionEl = document.createElement('div');
+    this.liveRegionEl.className = 'ya-sr-only';
+    this.liveRegionEl.setAttribute('role', 'status');
+    this.liveRegionEl.setAttribute('aria-live', 'polite');
+    this.liveRegionEl.setAttribute('aria-atomic', 'true');
+    this.rootEl.appendChild(this.liveRegionEl);
+
+    // Global Search Toolbar
+    this.toolbarEl = document.createElement('div');
+    this.toolbarEl.className = 'ya-toolbar';
+    this.toolbarEl.hidden = true;
+    this.rootEl.appendChild(this.toolbarEl);
+
+    // Main Grid Surface (ARIA role="grid")
+    this.surfaceEl = document.createElement('div');
+    this.surfaceEl.className = 'ya-grid-surface';
+    this.surfaceEl.setAttribute('role', 'grid');
+    this.surfaceEl.addEventListener('keydown', (e) => this.handleGridKeyDown(e));
+
+    // Subtle top progress bar for non-disruptive server-side / async reloads
+    this.loadingBarEl = document.createElement('div');
+    this.loadingBarEl.className = 'ya-loading-bar';
+    this.loadingBarEl.hidden = true;
+    this.surfaceEl.appendChild(this.loadingBarEl);
+
+    this.rootEl.appendChild(this.surfaceEl);
+
+    // Multi-level Header Group Rows (hidden when flat columns)
+    this.headerGroupsRootEl = document.createElement('div');
+    this.headerGroupsRootEl.className = 'ya-header-groups-root';
+    this.headerGroupsRootEl.hidden = true;
+    this.surfaceEl.appendChild(this.headerGroupsRootEl);
+
+    // Header Row (3 zones)
+    this.headerRootEl = document.createElement('div');
+    this.headerRootEl.className = 'ya-header-root';
+    this.headerRootEl.setAttribute('role', 'row');
+    this.headerRootEl.setAttribute('aria-rowindex', '1');
+    this.headerLeftEl = document.createElement('div');
+    this.headerLeftEl.className = 'ya-zone-left';
+    this.headerCenterEl = document.createElement('div');
+    this.headerCenterEl.className = 'ya-zone-center';
+    this.headerCenterInnerEl = document.createElement('div');
+    this.headerCenterInnerEl.className = 'ya-zone-center-inner';
+    this.headerCenterEl.appendChild(this.headerCenterInnerEl);
+    this.headerRightEl = document.createElement('div');
+    this.headerRightEl.className = 'ya-zone-right';
+    this.headerRootEl.append(this.headerLeftEl, this.headerCenterEl, this.headerRightEl);
+    this.surfaceEl.appendChild(this.headerRootEl);
+
+    // Floating Filter Row (3 zones)
+    this.floatingRootEl = document.createElement('div');
+    this.floatingRootEl.className = 'ya-floating-root';
+    this.floatingRootEl.hidden = true;
+    this.floatingLeftEl = document.createElement('div');
+    this.floatingLeftEl.className = 'ya-zone-left';
+    this.floatingCenterEl = document.createElement('div');
+    this.floatingCenterEl.className = 'ya-zone-center';
+    this.floatingCenterInnerEl = document.createElement('div');
+    this.floatingCenterInnerEl.className = 'ya-zone-center-inner';
+    this.floatingCenterEl.appendChild(this.floatingCenterInnerEl);
+    this.floatingRightEl = document.createElement('div');
+    this.floatingRightEl.className = 'ya-zone-right';
+    this.floatingRootEl.append(this.floatingLeftEl, this.floatingCenterEl, this.floatingRightEl);
+    this.surfaceEl.appendChild(this.floatingRootEl);
+
+    // Pinned Top Summary Rows
+    this.pinnedTopRootEl = document.createElement('div');
+    this.pinnedTopRootEl.className = 'ya-pinned-top-root';
+    this.pinnedTopRootEl.hidden = true;
+    this.surfaceEl.appendChild(this.pinnedTopRootEl);
+
+    // Body Viewport (3 zones)
+    this.bodyViewportEl = document.createElement('div');
+    this.bodyViewportEl.className = 'ya-body-viewport';
+    this.bodyViewportEl.setAttribute('role', 'rowgroup');
+
+    this.bodyLeftEl = document.createElement('div');
+    this.bodyLeftEl.className = 'ya-body-left';
+    this.bodyCenterEl = document.createElement('div');
+    this.bodyCenterEl.className = 'ya-body-center';
+    this.bodyCenterInnerEl = document.createElement('div');
+    this.bodyCenterInnerEl.className = 'ya-body-center-inner';
+    this.bodyCenterEl.appendChild(this.bodyCenterInnerEl);
+    this.bodyRightEl = document.createElement('div');
+    this.bodyRightEl.className = 'ya-body-right';
+
+    this.bodyCenterEl.addEventListener('scroll', () => this.syncHorizontalScroll());
+    this.bodyViewportEl.addEventListener('scroll', () => this.handleVerticalScroll());
+
+    // Empty / Loading Overlay (scoped strictly to the body viewport so headers & filters stay usable)
+    this.overlayEl = document.createElement('div');
+    this.overlayEl.className = 'ya-overlay';
+    this.overlayEl.hidden = true;
+
+    this.bodyViewportEl.append(
+      this.bodyLeftEl,
+      this.bodyCenterEl,
+      this.bodyRightEl,
+      this.overlayEl,
+    );
+    this.surfaceEl.appendChild(this.bodyViewportEl);
+
+    // Pinned Bottom Summary Rows
+    this.pinnedBottomRootEl = document.createElement('div');
+    this.pinnedBottomRootEl.className = 'ya-pinned-bottom-root';
+    this.pinnedBottomRootEl.hidden = true;
+    this.surfaceEl.appendChild(this.pinnedBottomRootEl);
+
+    // Pagination Footer
+    this.paginationEl = document.createElement('div');
+    this.paginationEl.className = 'ya-pagination';
+    this.paginationEl.hidden = true;
+    this.rootEl.appendChild(this.paginationEl);
+
+    // Shared Popover for Column Menu / Filters
+    this.popoverEl = document.createElement('div');
+    this.popoverEl.className = 'ya-popover';
+    this.popoverEl.id = `ya-popover-${++popoverIdCounter}`;
+    if (supportsNativePopover()) {
+      this.popoverEl.setAttribute('popover', 'auto');
+    } else {
+      this.popoverEl.dataset.yaPopoverOpen = 'false';
+      this.popoverEl.style.position = 'fixed';
+    }
+    this.rootEl.appendChild(this.popoverEl);
+
+    this.outsideClickHandler = (e: MouseEvent) => {
+      if (supportsNativePopover()) return;
+      if (this.popoverEl.dataset.yaPopoverOpen !== 'true') return;
+      const target = e.target as Node;
+      if (
+        !this.popoverEl.contains(target) &&
+        (!this.activePopoverTrigger || !this.activePopoverTrigger.contains(target))
+      ) {
+        this.closePopover();
+      }
+    };
+    document.addEventListener('mousedown', this.outsideClickHandler);
+
+    this.keydownEscapeHandler = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && this.popoverEl.dataset.yaPopoverOpen === 'true') {
+        this.closePopover();
+      }
+    };
+    document.addEventListener('keydown', this.keydownEscapeHandler);
+
+    this.host.appendChild(this.rootEl);
+
+    if (typeof ResizeObserver !== 'undefined') {
+      this.resizeObserver = new ResizeObserver((entries) => {
+        for (const entry of entries) {
+          const width = Math.floor(entry.contentRect.width);
+          if (width > 0) {
+            this.callbacks.onViewportResize(width);
+          }
+        }
+      });
+      this.resizeObserver.observe(this.surfaceEl);
+    }
+  }
+
+  applyAppearance(options: {
+    theme: GridThemeMode;
+    density: GridDensity;
+    rowHeight?: number;
+    headerHeight?: number;
+    ariaLabel?: string;
+  }): void {
+    if (options.theme === 'auto') {
+      this.rootEl.removeAttribute('data-ya-theme');
+    } else {
+      this.rootEl.dataset.yaTheme = options.theme;
+    }
+
+    if (options.density === 'default') {
+      this.rootEl.removeAttribute('data-ya-density');
+    } else {
+      this.rootEl.dataset.yaDensity = options.density;
+    }
+
+    if (options.rowHeight) {
+      this.rootEl.style.setProperty('--ya-row-height', `${options.rowHeight}px`);
+    } else {
+      this.rootEl.style.removeProperty('--ya-row-height');
+    }
+
+    if (options.headerHeight) {
+      this.rootEl.style.setProperty('--ya-header-height', `${options.headerHeight}px`);
+    } else {
+      this.rootEl.style.removeProperty('--ya-header-height');
+    }
+
+    this.surfaceEl.setAttribute('aria-label', options.ariaLabel ?? 'Data Grid');
+  }
+
+  announce(message: string): void {
+    this.liveRegionEl.textContent = '';
+    // Re-assign so assistive technologies announce repeated state transitions
+    this.liveRegionEl.textContent = message;
+  }
+
+  getViewportWidth(): number {
+    return Math.floor(this.surfaceEl.clientWidth);
+  }
+
+  renderAll(): void {
+    this.renderToolbar();
+    this.renderHeaderGroups();
+    this.renderHeader();
+    this.renderFloatingFilters();
+    this.renderPinnedRows();
+    this.renderBody();
+    this.renderPagination();
+    this.syncHorizontalScroll();
+  }
+
+  /**
+   * Non-disruptive data update path for live streaming / reactive rowData changes:
+   * preserves header DOM nodes, floating filter focus, pagination controls, scroll position,
+   * and patches changed cells in-place whenever the displayed row order hasn't changed.
+   */
+  renderDataUpdate(cellChanges?: Map<string, CellChangePatch>): void {
+    this.renderToolbar();
+    this.updateHeaderCheckboxState();
+    this.renderFloatingFilters();
+    this.renderPinnedRows();
+
+    if (cellChanges && this.tryPatchBodyInPlace(cellChanges)) {
+      this.syncAutoRowHeightsAndDetails();
+      this.renderPagination();
+      this.syncHorizontalScroll();
+      return;
+    }
+
+    this.renderBody(cellChanges);
+    this.renderPagination();
+    this.syncHorizontalScroll();
+  }
+
+  renderHeaderGroups(): void {
+    const groupRows = this.callbacks.getHeaderGroupRows();
+    if (groupRows.length === 0) {
+      this.headerGroupsRootEl.hidden = true;
+      this.headerGroupsRootEl.innerHTML = '';
+      return;
+    }
+
+    this.headerGroupsRootEl.hidden = false;
+    this.headerGroupsRootEl.innerHTML = '';
+    const zones = this.callbacks.getColumnsByZone();
+    const centerWidth = zones.center.reduce((sum, c) => sum + c.width, 0);
+
+    for (const rowZones of groupRows) {
+      const rowEl = document.createElement('div');
+      rowEl.className = 'ya-header-group-row';
+      rowEl.setAttribute('role', 'row');
+
+      const leftEl = document.createElement('div');
+      leftEl.className = 'ya-zone-left';
+      const centerEl = document.createElement('div');
+      centerEl.className = 'ya-zone-center';
+      const centerInnerEl = document.createElement('div');
+      centerInnerEl.className = 'ya-zone-center-inner';
+      centerInnerEl.style.width = `${centerWidth}px`;
+      centerEl.appendChild(centerInnerEl);
+      const rightEl = document.createElement('div');
+      rightEl.className = 'ya-zone-right';
+
+      const fillSpans = (spans: HeaderGroupRowZones['left'], container: HTMLElement) => {
+        for (const span of spans) {
+          const cell = document.createElement('div');
+          cell.className = 'ya-header-group-cell';
+          if (!span.groupId) {
+            cell.classList.add('ya-header-group-empty');
+          } else {
+            cell.setAttribute('role', 'columnheader');
+            cell.setAttribute('aria-colspan', String(span.colIds.length));
+            cell.textContent = span.headerName;
+          }
+          if (span.headerClass) {
+            const list = Array.isArray(span.headerClass)
+              ? span.headerClass
+              : span.headerClass.split(' ');
+            for (const cls of list) {
+              if (cls.trim()) cell.classList.add(cls.trim());
+            }
+          }
+          cell.style.width = `${span.width}px`;
+          container.appendChild(cell);
+        }
+      };
+
+      fillSpans(rowZones.left, leftEl);
+      fillSpans(rowZones.center, centerInnerEl);
+      fillSpans(rowZones.right, rightEl);
+
+      rowEl.append(leftEl, centerEl, rightEl);
+      this.headerGroupsRootEl.appendChild(rowEl);
+    }
+  }
+
+  renderPinnedRows(): void {
+    const topRows = this.callbacks.getPinnedTopRows();
+    const bottomRows = this.callbacks.getPinnedBottomRows();
+    this.renderPinnedContainer(this.pinnedTopRootEl, topRows);
+    this.renderPinnedContainer(this.pinnedBottomRootEl, bottomRows);
+  }
+
+  private renderPinnedContainer(container: HTMLDivElement, rows: PinnedRenderRow<TData>[]): void {
+    if (rows.length === 0) {
+      container.hidden = true;
+      container.innerHTML = '';
+      return;
+    }
+
+    container.hidden = false;
+    container.innerHTML = '';
+
+    const zones = this.callbacks.getColumnsByZone();
+    const centerWidth = zones.center.reduce((sum, c) => sum + c.width, 0);
+    const api = this.callbacks.getApi();
+
+    for (const pinnedRow of rows) {
+      const wrap = document.createElement('div');
+      wrap.className = 'ya-pinned-row-wrap';
+      wrap.setAttribute('role', 'row');
+
+      const leftZone = document.createElement('div');
+      leftZone.className = 'ya-zone-left';
+      const centerZone = document.createElement('div');
+      centerZone.className = 'ya-zone-center';
+      const centerInner = document.createElement('div');
+      centerInner.className = 'ya-zone-center-inner';
+      centerInner.style.width = `${centerWidth}px`;
+      centerZone.appendChild(centerInner);
+      const rightZone = document.createElement('div');
+      rightZone.className = 'ya-zone-right';
+
+      const dummyNode: RowNode<TData> = {
+        id: pinnedRow.id,
+        data: (pinnedRow.data ?? {}) as TData,
+        sourceIndex: -1,
+        rowIndex: -1,
+        selected: false,
+      };
+
+      const renderZone = (cols: ResolvedColDef<TData, unknown>[], target: HTMLElement) => {
+        if (cols.length === 0) return;
+        const rowEl = document.createElement('div');
+        rowEl.className = 'ya-row ya-row-pinned-summary';
+
+        for (const col of cols) {
+          const cell = document.createElement('div');
+          cell.className = 'ya-cell';
+          cell.setAttribute('role', 'gridcell');
+          cell.dataset.yaColId = col.colId;
+          cell.style.width = `${col.width}px`;
+          if (col.align === 'right') cell.classList.add('ya-cell-align-right');
+          if (col.align === 'center') cell.classList.add('ya-cell-align-center');
+
+          if (!col.isSelectionColumn && !col.isDetailColumn) {
+            let text = '';
+            if (pinnedRow.formattedCells && Object.hasOwn(pinnedRow.formattedCells, col.colId)) {
+              text = pinnedRow.formattedCells[col.colId] ?? '';
+            } else if (pinnedRow.data) {
+              const raw = getRawCellValue(dummyNode, col, api);
+              text = getFormattedCellValue(dummyNode, col, raw, api);
+            }
+            const span = document.createElement('span');
+            span.className = 'ya-cell-value';
+            span.textContent = text;
+            cell.appendChild(span);
+          }
+
+          rowEl.appendChild(cell);
+        }
+
+        target.appendChild(rowEl);
+      };
+
+      renderZone(zones.left, leftZone);
+      renderZone(zones.center, centerInner);
+      renderZone(zones.right, rightZone);
+
+      wrap.append(leftZone, centerZone, rightZone);
+      container.appendChild(wrap);
+    }
+  }
+
+  private getZoneColumnSignature(): string {
+    const zones = this.callbacks.getColumnsByZone();
+    const ids = (cols: ResolvedColDef<TData, unknown>[]) => cols.map((c) => c.colId).join(',');
+    return `${ids(zones.left)}|${ids(zones.center)}|${ids(zones.right)}`;
+  }
+
+  private computeVirtualWindow(totalRows: number): {
+    start: number;
+    end: number;
+    virtualized: boolean;
+    rowHeight: number;
+  } {
+    const cfg = this.callbacks.getVirtualizationConfig();
+    const rowHeight = Math.max(20, this.callbacks.getRowHeightPx());
+    if (
+      !cfg.enabled ||
+      totalRows <= cfg.threshold ||
+      this.callbacks.hasAutoHeightColumns() ||
+      this.callbacks.hasExpandedRows()
+    ) {
+      return { start: 0, end: totalRows, virtualized: false, rowHeight };
+    }
+    const scrollTop = this.bodyViewportEl.scrollTop;
+    const viewportHeight = this.bodyViewportEl.clientHeight || 480;
+    const visibleCount = Math.ceil(viewportHeight / rowHeight);
+    const start = Math.max(0, Math.floor(scrollTop / rowHeight) - cfg.overscan);
+    const end = Math.min(totalRows, start + visibleCount + cfg.overscan * 2);
+    return { start, end, virtualized: true, rowHeight };
+  }
+
+  private handleVerticalScroll(): void {
+    if (!this.renderedVirtualRange.virtualized) return;
+    if (this.scrollRafId !== null) return;
+    this.scrollRafId = requestAnimationFrame(() => {
+      this.scrollRafId = null;
+      const total = this.callbacks.getDisplayedRows().length;
+      const next = this.computeVirtualWindow(total);
+      if (
+        next.start !== this.renderedVirtualRange.start ||
+        next.end !== this.renderedVirtualRange.end
+      ) {
+        this.renderBody();
+      }
+    });
+  }
+
+  private tryPatchBodyInPlace(cellChanges: Map<string, CellChangePatch>): boolean {
+    if (this.callbacks.getLoading() || this.callbacks.getErrorMessage() || !this.overlayEl.hidden) {
+      return false;
+    }
+    const rows = this.callbacks.getDisplayedRows();
+    if (rows.length === 0) return false;
+
+    const nextColSig = this.getZoneColumnSignature();
+    if (nextColSig !== this.renderedZoneColSig) return false;
+
+    const win = this.computeVirtualWindow(rows.length);
+    const visibleSlice = win.virtualized ? rows.slice(win.start, win.end) : rows;
+    if (visibleSlice.length !== this.renderedRowIds.length) return false;
+    for (let i = 0; i < visibleSlice.length; i++) {
+      if (visibleSlice[i]!.id !== this.renderedRowIds[i]) return false;
+    }
+
+    const flatCols = this.callbacks.getDisplayedColumnsFlat();
+    const colById = new Map<string, { col: ResolvedColDef<TData, unknown>; flatIdx: number }>();
+    flatCols.forEach((col, flatIdx) => {
+      colById.set(col.colId, { col, flatIdx });
+    });
+
+    // Sync row selection classes & aria-selected
+    visibleSlice.forEach((node) => {
+      const rowEls = this.bodyViewportEl.querySelectorAll<HTMLElement>(
+        `.ya-row[data-ya-row-id="${escapeAttr(node.id)}"]`,
+      );
+      for (const rowEl of rowEls) {
+        rowEl.classList.toggle('ya-row-selected', node.selected);
+        rowEl.setAttribute('aria-selected', node.selected ? 'true' : 'false');
+        const cb = rowEl.querySelector<HTMLInputElement>('.ya-checkbox');
+        if (cb && cb.checked !== node.selected) {
+          cb.checked = node.selected;
+        }
+      }
+    });
+
+    if (cellChanges.size === 0) {
+      return true;
+    }
+
+    const rowById = new Map<string, { node: RowNode<TData>; rowIdx: number }>();
+    visibleSlice.forEach((node, idx) => {
+      rowById.set(node.id, { node, rowIdx: win.start + idx });
+    });
+
+    for (const [key, patch] of cellChanges.entries()) {
+      const sep = key.indexOf('\u0001');
+      if (sep === -1) continue;
+      const rowId = key.slice(0, sep);
+      const colId = key.slice(sep + 1);
+      // Do not clobber a cell actively being edited by the user
+      if (
+        this.editingCell &&
+        this.editingCell.rowId === rowId &&
+        this.editingCell.colId === colId
+      ) {
+        continue;
+      }
+      const rowInfo = rowById.get(rowId);
+      const colInfo = colById.get(colId);
+      if (!rowInfo || !colInfo) continue;
+
+      const cellEl = this.bodyViewportEl.querySelector<HTMLDivElement>(
+        `.ya-row[data-ya-row-id="${escapeAttr(rowId)}"] .ya-cell[data-ya-col-id="${escapeAttr(colId)}"]`,
+      );
+      if (!cellEl) continue;
+
+      // Destroy previous custom component mounted in this specific cell
+      const prevHandle = this.mountedHandleMap.get(key);
+      if (prevHandle) {
+        try {
+          prevHandle.destroy();
+        } catch {
+          // ignore
+        }
+        this.mountedHandleMap.delete(key);
+      }
+
+      cellEl.innerHTML = '';
+      this.populateBodyCellContent(cellEl, rowInfo.node, colInfo.col, key);
+
+      // Re-trigger flash animation cleanly if enabled
+      cellEl.classList.remove('ya-cell-flash-up', 'ya-cell-flash-down', 'ya-cell-flash-change');
+      if (patch.flash) {
+        void cellEl.offsetWidth;
+        if (patch.flash === 'up') cellEl.classList.add('ya-cell-flash-up');
+        else if (patch.flash === 'down') cellEl.classList.add('ya-cell-flash-down');
+        else cellEl.classList.add('ya-cell-flash-change');
+      }
+    }
+
+    return true;
+  }
+
+  updateHeaderCheckboxState(): void {
+    const cb = this.headerRootEl.querySelector<HTMLInputElement>('.ya-checkbox');
+    if (!cb) return;
+    const state = this.callbacks.getHeaderCheckboxState();
+    cb.checked = state === 'checked';
+    cb.indeterminate = state === 'indeterminate';
+  }
+
+  /**
+   * Updates row & header selection visuals strictly in-place without rebuilding DOM nodes,
+   * so single clicks never interrupt double-click cell editing or unmount custom cell components.
+   */
+  updateSelectionVisuals(): void {
+    this.updateHeaderCheckboxState();
+    const rows = this.callbacks.getDisplayedRows();
+    const byId = new Map<string, boolean>();
+    for (const node of rows) {
+      byId.set(node.id, node.selected);
+    }
+    for (const rowEl of this.bodyViewportEl.querySelectorAll<HTMLElement>(
+      '.ya-row[data-ya-row-id]',
+    )) {
+      const id = rowEl.dataset.yaRowId!;
+      const selected = byId.get(id) ?? false;
+      rowEl.classList.toggle('ya-row-selected', selected);
+      rowEl.setAttribute('aria-selected', selected ? 'true' : 'false');
+      const cb = rowEl.querySelector<HTMLInputElement>('.ya-checkbox');
+      if (cb && cb.checked !== selected) {
+        cb.checked = selected;
+      }
+    }
+  }
+
+  renderToolbar(): void {
+    const config = this.callbacks.getGlobalSearchConfig();
+    const showSearch = Boolean(config && config.enabled);
+    const showChooser = this.callbacks.getColumnChooserEnabled();
+    const showExport = this.callbacks.getCsvExportEnabled();
+
+    if (!showSearch && !showChooser && !showExport) {
+      this.toolbarEl.hidden = true;
+      return;
+    }
+    this.toolbarEl.hidden = false;
+
+    if (!this.toolbarBuilt) {
+      this.toolbarEl.innerHTML = '';
+
+      const box = document.createElement('div');
+      box.className = 'ya-search-box';
+      box.innerHTML = SEARCH_ICON_SVG;
+
+      const input = document.createElement('input');
+      input.type = 'search';
+      input.className = 'ya-search-input';
+      input.autocomplete = 'off';
+      input.spellcheck = false;
+      input.addEventListener('input', () => {
+        const val = input.value;
+        this.updateSearchClearVisibility(val);
+        if (this.searchDebounceTimer) clearTimeout(this.searchDebounceTimer);
+        const delay = this.callbacks.getGlobalSearchConfig()?.debounceMs ?? 150;
+        if (delay <= 0) {
+          this.callbacks.onQuickFilterInput(val);
+        } else {
+          this.searchDebounceTimer = setTimeout(() => {
+            this.callbacks.onQuickFilterInput(val);
+          }, delay);
+        }
+      });
+      input.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && input.value) {
+          e.preventDefault();
+          input.value = '';
+          this.updateSearchClearVisibility('');
+          if (this.searchDebounceTimer) clearTimeout(this.searchDebounceTimer);
+          this.callbacks.onQuickFilterInput('');
+        }
+      });
+
+      const clearBtn = document.createElement('button');
+      clearBtn.type = 'button';
+      clearBtn.className = 'ya-search-clear';
+      clearBtn.setAttribute('aria-label', 'Clear search');
+      clearBtn.textContent = '×';
+      clearBtn.hidden = true;
+      clearBtn.addEventListener('click', () => {
+        input.value = '';
+        this.updateSearchClearVisibility('');
+        if (this.searchDebounceTimer) clearTimeout(this.searchDebounceTimer);
+        this.callbacks.onQuickFilterInput('');
+        input.focus();
+      });
+
+      box.append(input, clearBtn);
+
+      const meta = document.createElement('div');
+      meta.className = 'ya-toolbar-meta';
+
+      const countSpan = document.createElement('span');
+      countSpan.className = 'ya-result-count';
+
+      const clearFiltersBtn = document.createElement('button');
+      clearFiltersBtn.type = 'button';
+      clearFiltersBtn.className = 'ya-clear-filters-btn';
+      clearFiltersBtn.textContent = 'Clear filters';
+      clearFiltersBtn.hidden = true;
+      clearFiltersBtn.addEventListener('click', () => {
+        this.callbacks.onClearAllFilters();
+      });
+
+      const chooserBtn = document.createElement('button');
+      chooserBtn.type = 'button';
+      chooserBtn.className = 'ya-toolbar-btn ya-column-chooser-btn';
+      chooserBtn.textContent = 'Columns';
+      chooserBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this.openColumnChooserPopover(chooserBtn);
+      });
+
+      const exportBtn = document.createElement('button');
+      exportBtn.type = 'button';
+      exportBtn.className = 'ya-toolbar-btn ya-export-csv-btn';
+      exportBtn.textContent = 'Export CSV';
+      exportBtn.addEventListener('click', () => {
+        this.callbacks.onExportCsv();
+      });
+
+      meta.append(countSpan, clearFiltersBtn, chooserBtn, exportBtn);
+      this.toolbarEl.append(box, meta);
+
+      this.searchBoxEl = box;
+      this.searchInputEl = input;
+      this.searchClearBtn = clearBtn;
+      this.resultCountEl = countSpan;
+      this.clearFiltersBtn = clearFiltersBtn;
+      this.columnChooserBtn = chooserBtn;
+      this.exportCsvBtn = exportBtn;
+      this.toolbarBuilt = true;
+    }
+
+    if (this.searchBoxEl) {
+      this.searchBoxEl.hidden = !showSearch;
+    }
+    if (this.searchInputEl && config) {
+      this.searchInputEl.placeholder = config.placeholder;
+      this.searchInputEl.setAttribute('aria-label', config.ariaLabel);
+    }
+
+    const currentQuery = this.callbacks.getQuickFilterText();
+    if (
+      this.searchInputEl &&
+      document.activeElement !== this.searchInputEl &&
+      this.searchInputEl.value !== currentQuery
+    ) {
+      this.searchInputEl.value = currentQuery;
+    }
+    if (this.searchInputEl) {
+      this.updateSearchClearVisibility(this.searchInputEl.value);
+    }
+
+    const filtered = this.callbacks.getFilteredRowCount();
+    const total = this.callbacks.getTotalRowCount();
+    const hasColumnFilters = Object.keys(this.callbacks.getFilterModel()).length > 0;
+    const hasSearch = currentQuery.trim().length > 0;
+
+    if (this.resultCountEl) {
+      this.resultCountEl.hidden = !(config ? config.showResultCount : true);
+      this.resultCountEl.textContent =
+        hasColumnFilters || hasSearch
+          ? `Showing ${filtered.toLocaleString()} of ${total.toLocaleString()} rows`
+          : `${total.toLocaleString()} rows`;
+    }
+
+    if (this.clearFiltersBtn) {
+      this.clearFiltersBtn.hidden = !(hasColumnFilters || hasSearch);
+    }
+    if (this.columnChooserBtn) {
+      this.columnChooserBtn.hidden = !showChooser;
+    }
+    if (this.exportCsvBtn) {
+      this.exportCsvBtn.hidden = !showExport;
+    }
+  }
+
+  private updateSearchClearVisibility(val: string): void {
+    if (this.searchClearBtn) {
+      this.searchClearBtn.hidden = val.length === 0;
+    }
+  }
+
+  renderHeader(): void {
+    const zones = this.callbacks.getColumnsByZone();
+    const flatCols = this.callbacks.getDisplayedColumnsFlat();
+    const sortModel = this.callbacks.getSortModel();
+    const filterModel = this.callbacks.getFilterModel();
+
+    this.surfaceEl.setAttribute('aria-colcount', String(flatCols.length));
+
+    this.headerLeftEl.innerHTML = '';
+    this.headerCenterInnerEl.innerHTML = '';
+    this.headerRightEl.innerHTML = '';
+
+    let flatIdx = 0;
+    const renderZone = (cols: ResolvedColDef<TData, unknown>[], container: HTMLElement) => {
+      for (const col of cols) {
+        const cell = this.createHeaderCell(col, flatIdx, sortModel, filterModel);
+        container.appendChild(cell);
+        flatIdx++;
+      }
+    };
+
+    renderZone(zones.left, this.headerLeftEl);
+    renderZone(zones.center, this.headerCenterInnerEl);
+    renderZone(zones.right, this.headerRightEl);
+
+    const centerWidth = zones.center.reduce((sum, c) => sum + c.width, 0);
+    this.headerCenterInnerEl.style.width = `${centerWidth}px`;
+  }
+
+  private createHeaderCell(
+    col: ResolvedColDef<TData, unknown>,
+    flatIndex: number,
+    sortModel: SortModelItem[],
+    filterModel: FilterModel,
+  ): HTMLDivElement {
+    const cell = document.createElement('div');
+    cell.className = 'ya-header-cell';
+    cell.setAttribute('role', 'columnheader');
+    cell.setAttribute('aria-colindex', String(flatIndex + 1));
+    cell.dataset.yaColId = col.colId;
+    cell.dataset.yaRowIndex = '-1';
+    cell.dataset.yaColIndex = String(flatIndex);
+    cell.tabIndex = -1;
+    cell.style.width = `${col.width}px`;
+
+    if (col.align === 'right') cell.classList.add('ya-header-align-right');
+    if (col.align === 'center') cell.classList.add('ya-header-align-center');
+    if (col.headerClass) {
+      const classes = Array.isArray(col.headerClass) ? col.headerClass : col.headerClass.split(' ');
+      for (const cls of classes) {
+        if (cls.trim()) cell.classList.add(cls.trim());
+      }
+    }
+
+    // Selection header checkbox
+    if (col.isSelectionColumn) {
+      const selCfg = this.callbacks.getSelectionConfig();
+      if (selCfg?.mode === 'multiple' && selCfg.headerCheckbox) {
+        const cb = document.createElement('input');
+        cb.type = 'checkbox';
+        cb.className = 'ya-checkbox';
+        cb.setAttribute('aria-label', 'Select all rows');
+        const state = this.callbacks.getHeaderCheckboxState();
+        cb.checked = state === 'checked';
+        cb.indeterminate = state === 'indeterminate';
+        cb.addEventListener('change', () => this.callbacks.onToggleHeaderCheckbox());
+        cell.style.justifyContent = 'center';
+        cell.appendChild(cb);
+      }
+      return cell;
+    }
+
+    if (col.isDetailColumn) {
+      return cell;
+    }
+
+    // Set aria-sort ONLY when sorted (never aria-sort="none")
+    const sortIndex = sortModel.findIndex((s) => s.colId === col.colId);
+    const sortEntry = sortIndex >= 0 ? sortModel[sortIndex] : undefined;
+    if (sortEntry) {
+      cell.setAttribute('aria-sort', sortEntry.sort === 'asc' ? 'ascending' : 'descending');
+    }
+
+    const content = document.createElement('div');
+    content.className = 'ya-header-content';
+
+    if (col.sortable) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'ya-header-sort-btn';
+
+      const label = document.createElement('span');
+      label.className = 'ya-header-label';
+      label.textContent = col.headerName;
+
+      const sortIcon = document.createElement('span');
+      sortIcon.className = 'ya-sort-indicator';
+      sortIcon.setAttribute('aria-hidden', 'true');
+
+      btn.append(label, sortIcon);
+
+      if (sortEntry && sortModel.length > 1) {
+        const badge = document.createElement('span');
+        badge.className = 'ya-sort-order';
+        badge.setAttribute('aria-hidden', 'true');
+        badge.textContent = String(sortIndex + 1);
+        btn.appendChild(badge);
+      }
+
+      btn.addEventListener('click', (e) => {
+        this.callbacks.onToggleSort(col.colId, e.shiftKey);
+      });
+
+      content.appendChild(btn);
+    } else {
+      const label = document.createElement('span');
+      label.className = 'ya-header-label ya-header-static';
+      label.textContent = col.headerName;
+      content.appendChild(label);
+    }
+
+    cell.appendChild(content);
+
+    // Filter + Column Menu buttons
+    const actions = document.createElement('div');
+    actions.className = 'ya-header-actions';
+
+    const filterType = resolveColumnFilterType(col);
+    if (filterType) {
+      const filterBtn = document.createElement('button');
+      filterBtn.type = 'button';
+      filterBtn.className = 'ya-header-icon-btn ya-filter-btn';
+      filterBtn.setAttribute('aria-label', `Filter ${col.headerName}`);
+      filterBtn.innerHTML = FILTER_ICON_SVG;
+      if (filterModel[col.colId]) {
+        filterBtn.classList.add('ya-active');
+      }
+      filterBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this.openFilterPopover(col, filterBtn);
+      });
+      actions.appendChild(filterBtn);
+    }
+
+    const menuBtn = document.createElement('button');
+    menuBtn.type = 'button';
+    menuBtn.className = 'ya-header-icon-btn ya-menu-btn';
+    menuBtn.setAttribute('aria-label', `Column actions for ${col.headerName}`);
+    menuBtn.innerHTML = MENU_ICON_SVG;
+    menuBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.openColumnMenuPopover(col, menuBtn);
+    });
+    actions.appendChild(menuBtn);
+
+    cell.appendChild(actions);
+
+    // Drag-and-drop column reordering
+    if (col.movable) {
+      cell.draggable = true;
+      cell.addEventListener('dragstart', (e) => {
+        if ((e.target as HTMLElement)?.closest('.ya-resize-handle')) {
+          e.preventDefault();
+          return;
+        }
+        this.draggedColId = col.colId;
+        cell.classList.add('ya-dragging');
+        e.dataTransfer?.setData('text/plain', col.colId);
+        if (e.dataTransfer) {
+          e.dataTransfer.effectAllowed = 'move';
+        }
+      });
+      cell.addEventListener('dragend', () => {
+        this.draggedColId = null;
+        cell.classList.remove('ya-dragging');
+        this.clearDropIndicators();
+      });
+      cell.addEventListener('dragover', (e) => {
+        if (!this.draggedColId || this.draggedColId === col.colId) return;
+        e.preventDefault();
+        if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+        const rect = cell.getBoundingClientRect();
+        const isRightHalf = e.clientX > rect.left + rect.width / 2;
+        this.clearDropIndicators();
+        cell.classList.add(isRightHalf ? 'ya-drop-right' : 'ya-drop-left');
+      });
+      cell.addEventListener('dragleave', () => {
+        cell.classList.remove('ya-drop-left', 'ya-drop-right');
+      });
+      cell.addEventListener('drop', (e) => {
+        e.preventDefault();
+        const sourceId = this.draggedColId || e.dataTransfer?.getData('text/plain');
+        this.clearDropIndicators();
+        if (!sourceId || sourceId === col.colId) return;
+
+        const rect = cell.getBoundingClientRect();
+        const isRightHalf = e.clientX > rect.left + rect.width / 2;
+        const flatWithout = this.callbacks
+          .getDisplayedColumnsFlat()
+          .filter((c) => c.colId !== sourceId);
+        const targetIdx = flatWithout.findIndex((c) => c.colId === col.colId);
+        const insertIdx = targetIdx === -1 ? flatWithout.length : targetIdx + (isRightHalf ? 1 : 0);
+        this.callbacks.onMoveColumn(sourceId, insertIdx, col.pinned);
+      });
+    }
+
+    // Column Resize Handle
+    if (col.resizable) {
+      const handle = document.createElement('div');
+      handle.className = 'ya-resize-handle';
+      handle.setAttribute('aria-hidden', 'true');
+      handle.addEventListener('dblclick', (e) => {
+        e.stopPropagation();
+        this.callbacks.onAutoSizeColumn(col.colId);
+      });
+      handle.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        const startX = e.clientX;
+        const startWidth = col.width;
+        handle.classList.add('ya-resizing');
+
+        const onMove = (moveEvent: PointerEvent) => {
+          const delta = moveEvent.clientX - startX;
+          this.callbacks.onResizeColumn(col.colId, startWidth + delta, false);
+        };
+        const onUp = (upEvent: PointerEvent) => {
+          handle.classList.remove('ya-resizing');
+          window.removeEventListener('pointermove', onMove);
+          window.removeEventListener('pointerup', onUp);
+          const delta = upEvent.clientX - startX;
+          this.callbacks.onResizeColumn(col.colId, startWidth + delta, true);
+        };
+
+        window.addEventListener('pointermove', onMove);
+        window.addEventListener('pointerup', onUp);
+      });
+      cell.appendChild(handle);
+    }
+
+    return cell;
+  }
+
+  private clearDropIndicators(): void {
+    for (const el of this.headerRootEl.querySelectorAll('.ya-drop-left, .ya-drop-right')) {
+      el.classList.remove('ya-drop-left', 'ya-drop-right');
+    }
+  }
+
+  renderFloatingFilters(): void {
+    const flatCols = this.callbacks.getDisplayedColumnsFlat();
+    const hasFloating = flatCols.some((c) => c.floatingFilter && resolveColumnFilterType(c));
+    this.floatingRootEl.hidden = !hasFloating;
+    if (!hasFloating) {
+      this.floatingLayoutSignature = '';
+      this.floatingControls.clear();
+      return;
+    }
+
+    const zones = this.callbacks.getColumnsByZone();
+    const filterModel = this.callbacks.getFilterModel();
+
+    const zoneSig = (cols: ResolvedColDef<TData, unknown>[]) =>
+      cols
+        .map((c) => {
+          const ft = c.floatingFilter ? resolveColumnFilterType(c) : null;
+          return `${c.colId}:${ft ?? ''}`;
+        })
+        .join('|');
+    const signature = `${zoneSig(zones.left)}||${zoneSig(zones.center)}||${zoneSig(zones.right)}`;
+
+    // Reuse existing floating filter inputs when columns haven't changed so typing/filtering never loses focus
+    if (signature === this.floatingLayoutSignature) {
+      const syncZone = (cols: ResolvedColDef<TData, unknown>[], container: HTMLElement) => {
+        Array.from(container.children).forEach((child, idx) => {
+          const col = cols[idx];
+          if (col && child instanceof HTMLElement) {
+            child.style.width = `${col.width}px`;
+          }
+        });
+      };
+      syncZone(zones.left, this.floatingLeftEl);
+      syncZone(zones.center, this.floatingCenterInnerEl);
+      syncZone(zones.right, this.floatingRightEl);
+      this.floatingCenterInnerEl.style.width = `${zones.center.reduce((sum, c) => sum + c.width, 0)}px`;
+
+      for (const [colId, control] of this.floatingControls.entries()) {
+        if (document.activeElement === control) continue;
+        const current = filterModel[colId];
+        if (control instanceof HTMLSelectElement) {
+          const distinct = this.callbacks.getDistinctValues(colId);
+          const nextOpts = ['', ...distinct];
+          const existingOpts = Array.from(control.options).map((o) => o.value);
+          if (
+            nextOpts.length !== existingOpts.length ||
+            nextOpts.some((v, idx) => v !== existingOpts[idx])
+          ) {
+            control.innerHTML = '';
+            const allOpt = document.createElement('option');
+            allOpt.value = '';
+            allOpt.textContent = 'All';
+            control.appendChild(allOpt);
+            for (const v of distinct) {
+              const opt = document.createElement('option');
+              opt.value = v;
+              opt.textContent = v;
+              control.appendChild(opt);
+            }
+          }
+          control.value =
+            current?.filterType === 'set' && current.values.length === 1 ? current.values[0]! : '';
+        } else {
+          control.value =
+            current && 'value' in current && current.value != null ? String(current.value) : '';
+        }
+      }
+      return;
+    }
+
+    this.floatingLayoutSignature = signature;
+    this.floatingControls.clear();
+    this.floatingLeftEl.innerHTML = '';
+    this.floatingCenterInnerEl.innerHTML = '';
+    this.floatingRightEl.innerHTML = '';
+
+    const buildZone = (cols: ResolvedColDef<TData, unknown>[], container: HTMLElement) => {
+      for (const col of cols) {
+        const cell = document.createElement('div');
+        cell.className = 'ya-floating-cell';
+        cell.style.width = `${col.width}px`;
+
+        const filterType = col.floatingFilter ? resolveColumnFilterType(col) : null;
+        if (filterType) {
+          const current = filterModel[col.colId];
+          if (filterType === 'set') {
+            const select = document.createElement('select');
+            select.className = 'ya-floating-select';
+            select.setAttribute('aria-label', `Filter ${col.headerName}`);
+            const allOpt = document.createElement('option');
+            allOpt.value = '';
+            allOpt.textContent = 'All';
+            select.appendChild(allOpt);
+            for (const v of this.callbacks.getDistinctValues(col.colId)) {
+              const opt = document.createElement('option');
+              opt.value = v;
+              opt.textContent = v;
+              select.appendChild(opt);
+            }
+            if (current?.filterType === 'set' && current.values.length === 1) {
+              select.value = current.values[0]!;
+            }
+            select.addEventListener('change', () => {
+              if (!select.value) {
+                this.callbacks.onColumnFilterChange(col.colId, null);
+              } else {
+                this.callbacks.onColumnFilterChange(col.colId, {
+                  filterType: 'set',
+                  values: [select.value],
+                });
+              }
+            });
+            this.floatingControls.set(col.colId, select);
+            cell.appendChild(select);
+          } else {
+            const input = document.createElement('input');
+            input.className = 'ya-floating-input';
+            input.type =
+              filterType === 'number' ? 'number' : filterType === 'date' ? 'date' : 'text';
+            input.placeholder = `Filter ${col.headerName}…`;
+            input.setAttribute('aria-label', `Filter ${col.headerName}`);
+            if (current && 'value' in current && current.value != null) {
+              input.value = String(current.value);
+            }
+            input.addEventListener('input', () => {
+              const existingTimer = this.floatingDebounceTimers.get(col.colId);
+              if (existingTimer) clearTimeout(existingTimer);
+              const timer = setTimeout(() => {
+                const raw = input.value.trim();
+                if (!raw) {
+                  this.callbacks.onColumnFilterChange(col.colId, null);
+                } else if (filterType === 'number') {
+                  const num = Number(raw);
+                  this.callbacks.onColumnFilterChange(
+                    col.colId,
+                    Number.isNaN(num)
+                      ? null
+                      : { filterType: 'number', operator: 'equals', value: num },
+                  );
+                } else if (filterType === 'date') {
+                  this.callbacks.onColumnFilterChange(col.colId, {
+                    filterType: 'date',
+                    operator: 'equals',
+                    value: raw,
+                  });
+                } else {
+                  this.callbacks.onColumnFilterChange(col.colId, {
+                    filterType: 'text',
+                    operator: 'contains',
+                    value: raw,
+                  });
+                }
+              }, 150);
+              this.floatingDebounceTimers.set(col.colId, timer);
+            });
+            this.floatingControls.set(col.colId, input);
+            cell.appendChild(input);
+          }
+        }
+        container.appendChild(cell);
+      }
+    };
+
+    buildZone(zones.left, this.floatingLeftEl);
+    buildZone(zones.center, this.floatingCenterInnerEl);
+    buildZone(zones.right, this.floatingRightEl);
+
+    const centerWidth = zones.center.reduce((sum, c) => sum + c.width, 0);
+    this.floatingCenterInnerEl.style.width = `${centerWidth}px`;
+  }
+
+  renderBody(cellChanges?: Map<string, CellChangePatch>): void {
+    if (this.editingCell) {
+      this.editingCell.cancel();
+    }
+
+    // Capture scroll & focused body element before re-rendering so live updates stay seamless
+    const prevScrollTop = this.bodyViewportEl.scrollTop;
+    const prevScrollLeft = this.bodyCenterEl.scrollLeft;
+    let focusedCellKey: { rowId: string; colId: string; isCheckbox: boolean } | null = null;
+    const activeEl = document.activeElement;
+    if (activeEl instanceof HTMLElement && this.bodyViewportEl.contains(activeEl)) {
+      const cellEl = activeEl.closest<HTMLElement>('[data-ya-col-id]');
+      const rowEl = activeEl.closest<HTMLElement>('[data-ya-row-id]');
+      if (cellEl?.dataset.yaColId && rowEl?.dataset.yaRowId) {
+        focusedCellKey = {
+          rowId: rowEl.dataset.yaRowId,
+          colId: cellEl.dataset.yaColId,
+          isCheckbox: activeEl instanceof HTMLInputElement && activeEl.type === 'checkbox',
+        };
+      }
+    }
+
+    this.destroyMountedComponents();
+
+    const zones = this.callbacks.getColumnsByZone();
+    const rows = this.callbacks.getDisplayedRows();
+    const totalRows = this.callbacks.getTotalRowCount();
+    const filteredRows = this.callbacks.getFilteredRowCount();
+    const loading = this.callbacks.getLoading();
+    const errorMessage = this.callbacks.getErrorMessage();
+
+    // Header is row 1; data rows start at row 2
+    this.surfaceEl.setAttribute('aria-rowcount', String(filteredRows + 1));
+
+    // Show non-disruptive top progress bar when reloading while rows are already displayed
+    this.loadingBarEl.hidden = !(loading && rows.length > 0);
+
+    const centerWidth = zones.center.reduce((sum, c) => sum + c.width, 0);
+    this.bodyCenterInnerEl.style.width = `${centerWidth}px`;
+
+    if (errorMessage) {
+      this.bodyLeftEl.innerHTML = '';
+      this.bodyCenterInnerEl.innerHTML = '';
+      this.bodyRightEl.innerHTML = '';
+      this.resetZoneVirtualPadding();
+      this.renderedRowIds = [];
+      this.renderedZoneColSig = '';
+      this.renderedVirtualRange = { start: 0, end: 0, virtualized: false };
+      this.overlayEl.hidden = false;
+      this.overlayEl.innerHTML = '';
+      const msg = document.createElement('span');
+      msg.textContent = errorMessage;
+      const retryBtn = document.createElement('button');
+      retryBtn.type = 'button';
+      retryBtn.className = 'ya-btn ya-btn-primary';
+      retryBtn.textContent = 'Retry';
+      retryBtn.addEventListener('click', () => this.callbacks.onRetryServerSide());
+      this.overlayEl.append(msg, retryBtn);
+      return;
+    }
+
+    if (loading && rows.length === 0) {
+      this.bodyLeftEl.innerHTML = '';
+      this.bodyCenterInnerEl.innerHTML = '';
+      this.bodyRightEl.innerHTML = '';
+      this.resetZoneVirtualPadding();
+      this.renderedRowIds = [];
+      this.renderedZoneColSig = '';
+      this.renderedVirtualRange = { start: 0, end: 0, virtualized: false };
+      this.overlayEl.hidden = false;
+      this.overlayEl.innerHTML = '';
+      const msg = document.createElement('span');
+      msg.textContent = 'Loading…';
+      this.overlayEl.appendChild(msg);
+      return;
+    }
+
+    if (rows.length === 0) {
+      this.bodyLeftEl.innerHTML = '';
+      this.bodyCenterInnerEl.innerHTML = '';
+      this.bodyRightEl.innerHTML = '';
+      this.resetZoneVirtualPadding();
+      this.renderedRowIds = [];
+      this.renderedZoneColSig = '';
+      this.renderedVirtualRange = { start: 0, end: 0, virtualized: false };
+      this.overlayEl.hidden = false;
+      this.overlayEl.innerHTML = '';
+      const msg = document.createElement('span');
+      msg.textContent =
+        totalRows > 0
+          ? this.callbacks.getNoMatchingRowsMessage()
+          : this.callbacks.getNoRowsMessage();
+      this.overlayEl.appendChild(msg);
+
+      if (totalRows > 0) {
+        const clearBtn = document.createElement('button');
+        clearBtn.type = 'button';
+        clearBtn.className = 'ya-btn';
+        clearBtn.textContent = 'Clear filters';
+        clearBtn.addEventListener('click', () => this.callbacks.onClearAllFilters());
+        this.overlayEl.appendChild(clearBtn);
+      }
+      return;
+    }
+
+    this.bodyLeftEl.innerHTML = '';
+    this.bodyCenterInnerEl.innerHTML = '';
+    this.bodyRightEl.innerHTML = '';
+    this.overlayEl.hidden = true;
+
+    const win = this.computeVirtualWindow(rows.length);
+    const visibleRows = win.virtualized ? rows.slice(win.start, win.end) : rows;
+    const padTop = win.virtualized ? win.start * win.rowHeight : 0;
+    const padBottom = win.virtualized ? Math.max(0, rows.length - win.end) * win.rowHeight : 0;
+
+    this.bodyLeftEl.style.paddingTop = padTop > 0 ? `${padTop}px` : '';
+    this.bodyLeftEl.style.paddingBottom = padBottom > 0 ? `${padBottom}px` : '';
+    this.bodyCenterInnerEl.style.paddingTop = padTop > 0 ? `${padTop}px` : '';
+    this.bodyCenterInnerEl.style.paddingBottom = padBottom > 0 ? `${padBottom}px` : '';
+    this.bodyRightEl.style.paddingTop = padTop > 0 ? `${padTop}px` : '';
+    this.bodyRightEl.style.paddingBottom = padBottom > 0 ? `${padBottom}px` : '';
+
+    this.renderedVirtualRange = {
+      start: win.start,
+      end: win.end,
+      virtualized: win.virtualized,
+    };
+    this.renderedRowIds = visibleRows.map((r) => r.id);
+    this.renderedZoneColSig = this.getZoneColumnSignature();
+
+    const leftFrag = document.createDocumentFragment();
+    const centerFrag = document.createDocumentFragment();
+    const rightFrag = document.createDocumentFragment();
+    const detailFrag = document.createDocumentFragment();
+
+    const leftOffset = 0;
+    const centerOffset = zones.left.length;
+    const rightOffset = zones.left.length + zones.center.length;
+
+    const hasAutoHeight = this.callbacks.hasAutoHeightColumns();
+    this.linkedBodyRows = [];
+    const detailMounts: Array<{
+      rowId: string;
+      detailEl: HTMLDivElement;
+      spacers: HTMLDivElement[];
+    }> = [];
+
+    visibleRows.forEach((node, localRowIdx) => {
+      const rowIdx = win.start + localRowIdx;
+      const linkedRows: HTMLElement[] = [];
+      this.linkedBodyRows.push(linkedRows);
+
+      const createZoneRow = (
+        cols: ResolvedColDef<TData, unknown>[],
+        colStartIndex: number,
+        fragment: DocumentFragment,
+      ) => {
+        if (cols.length === 0) return;
+        const rowEl = document.createElement('div');
+        rowEl.className = 'ya-row';
+        if (hasAutoHeight) rowEl.classList.add('ya-row-auto-height');
+        if (rowIdx % 2 === 1) rowEl.classList.add('ya-row-even');
+        if (node.selected) rowEl.classList.add('ya-row-selected');
+        rowEl.setAttribute('role', 'row');
+        rowEl.setAttribute('aria-rowindex', String(rowIdx + 2));
+        rowEl.setAttribute('aria-selected', node.selected ? 'true' : 'false');
+        rowEl.dataset.yaRowId = node.id;
+
+        rowEl.addEventListener('mouseenter', () => {
+          for (const el of linkedRows) el.classList.add('ya-row-hovered');
+        });
+        rowEl.addEventListener('mouseleave', () => {
+          for (const el of linkedRows) el.classList.remove('ya-row-hovered');
+        });
+        rowEl.addEventListener('click', (e) => {
+          this.callbacks.onRowClick(node, e);
+        });
+
+        cols.forEach((col, localIdx) => {
+          const patch = cellChanges?.get(`${node.id}\u0001${col.colId}`);
+          const cellEl = this.createBodyCell(
+            node,
+            col,
+            rowIdx,
+            colStartIndex + localIdx,
+            patch?.flash,
+          );
+          rowEl.appendChild(cellEl);
+        });
+
+        linkedRows.push(rowEl);
+        fragment.appendChild(rowEl);
+      };
+
+      createZoneRow(zones.left, leftOffset, leftFrag);
+      createZoneRow(zones.center, centerOffset, centerFrag);
+      createZoneRow(zones.right, rightOffset, rightFrag);
+
+      // Master-Detail expanded panel + 3-zone spacers
+      if (this.callbacks.isRowExpanded(node.id) && this.callbacks.isRowMaster(node)) {
+        const spacers: HTMLDivElement[] = [];
+        const addSpacer = (cols: ResolvedColDef<TData, unknown>[], frag: DocumentFragment) => {
+          if (cols.length === 0) return;
+          const sp = document.createElement('div');
+          sp.className = 'ya-detail-spacer';
+          sp.dataset.yaDetailFor = node.id;
+          spacers.push(sp);
+          frag.appendChild(sp);
+        };
+        addSpacer(zones.left, leftFrag);
+        addSpacer(zones.center, centerFrag);
+        addSpacer(zones.right, rightFrag);
+
+        const detailEl = this.createDetailPanel(node);
+        detailFrag.appendChild(detailEl);
+        this.renderedDetailEls.push(detailEl);
+        detailMounts.push({ rowId: node.id, detailEl, spacers });
+      }
+    });
+
+    this.bodyLeftEl.appendChild(leftFrag);
+    this.bodyCenterInnerEl.appendChild(centerFrag);
+    this.bodyRightEl.appendChild(rightFrag);
+    if (detailMounts.length > 0) {
+      this.bodyViewportEl.appendChild(detailFrag);
+    }
+
+    this.syncAutoRowHeightsAndDetails();
+
+    this.bodyViewportEl.scrollTop = prevScrollTop;
+    this.bodyCenterEl.scrollLeft = prevScrollLeft;
+
+    // Restore previously focused body cell/checkbox if still rendered
+    let restored = false;
+    if (focusedCellKey) {
+      const targetCell = this.bodyViewportEl.querySelector<HTMLElement>(
+        `[data-ya-row-id="${escapeAttr(focusedCellKey.rowId)}"] [data-ya-col-id="${escapeAttr(focusedCellKey.colId)}"]`,
+      );
+      if (targetCell) {
+        if (focusedCellKey.isCheckbox) {
+          const cb = targetCell.querySelector<HTMLInputElement>('.ya-checkbox');
+          cb?.focus({ preventScroll: true });
+        } else {
+          targetCell.tabIndex = 0;
+          targetCell.focus({ preventScroll: true });
+        }
+        restored = true;
+      }
+    }
+    if (!restored) {
+      const firstCell = this.surfaceEl.querySelector<HTMLElement>(
+        `[data-ya-row-index="${win.start}"][data-ya-col-index="0"]`,
+      );
+      if (firstCell) {
+        firstCell.tabIndex = 0;
+      }
+    }
+  }
+
+  private resetZoneVirtualPadding(): void {
+    this.bodyLeftEl.style.paddingTop = '';
+    this.bodyLeftEl.style.paddingBottom = '';
+    this.bodyCenterInnerEl.style.paddingTop = '';
+    this.bodyCenterInnerEl.style.paddingBottom = '';
+    this.bodyRightEl.style.paddingTop = '';
+    this.bodyRightEl.style.paddingBottom = '';
+  }
+
+  private createDetailPanel(node: RowNode<TData>): HTMLDivElement {
+    const detailEl = document.createElement('div');
+    detailEl.className = 'ya-detail-row';
+    detailEl.dataset.yaDetailFor = node.id;
+    detailEl.setAttribute('role', 'region');
+    detailEl.setAttribute('aria-label', `Details for row ${node.id}`);
+
+    const fixedHeight = this.callbacks.getDetailRowHeight();
+    if (fixedHeight && fixedHeight > 0) {
+      detailEl.style.height = `${fixedHeight}px`;
+      detailEl.style.overflowY = 'auto';
+    }
+
+    const api = this.callbacks.getApi();
+    const params: DetailCellRendererParams<TData> = {
+      data: node.data,
+      node,
+      api,
+      eDetailPanel: detailEl,
+    };
+
+    const renderer = this.callbacks.getDetailCellRenderer();
+    const mountAdapter = this.callbacks.getMountAdapter();
+
+    if (
+      mountAdapter?.canMountDetail &&
+      mountAdapter.mountDetail &&
+      mountAdapter.canMountDetail(renderer)
+    ) {
+      const handle = mountAdapter.mountDetail(detailEl, renderer, params);
+      this.mountedDetailHandles.push(handle);
+      return detailEl;
+    }
+
+    if (typeof renderer === 'function') {
+      const result = (renderer as (p: DetailCellRendererParams<TData>) => unknown)(params);
+      if (result instanceof HTMLElement) {
+        detailEl.appendChild(result);
+      } else if (typeof result === 'string') {
+        detailEl.textContent = result;
+      }
+      return detailEl;
+    }
+
+    // Clean default detail summary grid when no custom detailCellRenderer is provided
+    const grid = document.createElement('div');
+    grid.className = 'ya-detail-default-grid';
+    for (const col of this.callbacks.getAllColumns()) {
+      if (col.isSelectionColumn || col.isDetailColumn) continue;
+      const item = document.createElement('div');
+      item.className = 'ya-detail-default-item';
+      const lbl = document.createElement('span');
+      lbl.className = 'ya-detail-default-label';
+      lbl.textContent = col.headerName;
+      const val = document.createElement('span');
+      val.className = 'ya-detail-default-value';
+      const raw = getRawCellValue(node, col, api);
+      val.textContent = getFormattedCellValue(node, col, raw, api) || '—';
+      item.append(lbl, val);
+      grid.appendChild(item);
+    }
+    detailEl.appendChild(grid);
+    return detailEl;
+  }
+
+  private syncAutoRowHeightsAndDetails(): void {
+    const hasAutoHeight = this.callbacks.hasAutoHeightColumns();
+    const minHeight = this.callbacks.getRowHeightPx();
+
+    if (hasAutoHeight && this.linkedBodyRows.length > 0) {
+      for (const linked of this.linkedBodyRows) {
+        if (linked.length <= 1) continue;
+        for (const rowEl of linked) {
+          rowEl.style.height = '';
+        }
+        let maxH = minHeight;
+        for (const rowEl of linked) {
+          const h = Math.ceil(Math.max(rowEl.offsetHeight, rowEl.scrollHeight));
+          if (h > maxH) maxH = h;
+        }
+        for (const rowEl of linked) {
+          rowEl.style.height = `${maxH}px`;
+        }
+      }
+    }
+
+    if (this.renderedDetailEls.length > 0) {
+      const configuredHeight = this.callbacks.getDetailRowHeight();
+      if (!configuredHeight && typeof ResizeObserver !== 'undefined') {
+        this.detailResizeObserver?.disconnect();
+        this.detailResizeObserver = new ResizeObserver(() => {
+          this.positionDetailPanels();
+        });
+        for (const detailEl of this.renderedDetailEls) {
+          this.detailResizeObserver.observe(detailEl);
+        }
+      }
+      this.positionDetailPanels();
+    }
+  }
+
+  private positionDetailPanels(): void {
+    if (this.renderedDetailEls.length === 0) return;
+    const configuredHeight = this.callbacks.getDetailRowHeight();
+    for (const detailEl of this.renderedDetailEls) {
+      const rowId = detailEl.dataset.yaDetailFor;
+      if (!rowId) continue;
+      const measured =
+        configuredHeight ??
+        Math.max(64, Math.ceil(detailEl.offsetHeight || detailEl.scrollHeight || 110));
+      const spacers = this.bodyViewportEl.querySelectorAll<HTMLElement>(
+        `.ya-detail-spacer[data-ya-detail-for="${escapeAttr(rowId)}"]`,
+      );
+      for (const sp of spacers) {
+        if (sp.style.height !== `${measured}px`) {
+          sp.style.height = `${measured}px`;
+        }
+      }
+    }
+    for (const detailEl of this.renderedDetailEls) {
+      const rowId = detailEl.dataset.yaDetailFor;
+      if (!rowId) continue;
+      const refSpacer = this.bodyViewportEl.querySelector<HTMLElement>(
+        `.ya-detail-spacer[data-ya-detail-for="${escapeAttr(rowId)}"]`,
+      );
+      if (refSpacer) {
+        const nextTop = `${refSpacer.offsetTop}px`;
+        if (detailEl.style.top !== nextTop) {
+          detailEl.style.top = nextTop;
+        }
+      }
+    }
+  }
+
+  setLoadingState(loading: boolean): void {
+    const rows = this.callbacks.getDisplayedRows();
+    if (rows.length > 0 && !this.callbacks.getErrorMessage()) {
+      this.loadingBarEl.hidden = !loading;
+    } else {
+      this.renderBody();
+    }
+  }
+
+  private createBodyCell(
+    node: RowNode<TData>,
+    col: ResolvedColDef<TData, unknown>,
+    rowIndex: number,
+    flatColIndex: number,
+    flash?: CellFlashDirection,
+  ): HTMLDivElement {
+    const api = this.callbacks.getApi();
+    const cell = document.createElement('div');
+    cell.className = 'ya-cell';
+    if (flash === 'up') cell.classList.add('ya-cell-flash-up');
+    else if (flash === 'down') cell.classList.add('ya-cell-flash-down');
+    else if (flash === 'change') cell.classList.add('ya-cell-flash-change');
+    cell.setAttribute('role', 'gridcell');
+    cell.setAttribute('aria-colindex', String(flatColIndex + 1));
+    cell.dataset.yaRowIndex = String(rowIndex);
+    cell.dataset.yaColIndex = String(flatColIndex);
+    cell.dataset.yaColId = col.colId;
+    cell.tabIndex = -1;
+    cell.style.width = `${col.width}px`;
+
+    if (col.align === 'right') cell.classList.add('ya-cell-align-right');
+    if (col.align === 'center') cell.classList.add('ya-cell-align-center');
+    if (col.wrapText) cell.classList.add('ya-cell-wrap');
+
+    if (col.isSelectionColumn) {
+      const cb = document.createElement('input');
+      cb.type = 'checkbox';
+      cb.className = 'ya-checkbox';
+      cb.checked = node.selected;
+      cb.setAttribute('aria-label', `Select row ${rowIndex + 1}`);
+      cb.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this.callbacks.onToggleRowSelection(node, e.shiftKey);
+      });
+      cell.appendChild(cb);
+      return cell;
+    }
+
+    if (col.isDetailColumn) {
+      if (this.callbacks.isRowMaster(node)) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'ya-detail-toggle-btn';
+        const expanded = this.callbacks.isRowExpanded(node.id);
+        btn.setAttribute('aria-expanded', expanded ? 'true' : 'false');
+        btn.setAttribute('aria-label', expanded ? 'Collapse row details' : 'Expand row details');
+        btn.innerHTML = CHEVRON_ICON_SVG;
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          this.callbacks.onToggleRowExpanded(node.id);
+        });
+        cell.appendChild(btn);
+      }
+      return cell;
+    }
+
+    cell.addEventListener('click', (e) => {
+      this.keyboardNav.setPosition({ rowIndex, colIndex: flatColIndex });
+      const currentNode = api.getRowNode(node.id) ?? node;
+      const val = getRawCellValue(currentNode, col, api);
+      this.callbacks.onCellClick(currentNode, col, val, e);
+    });
+
+    if (this.callbacks.isCellEditable(node, col)) {
+      cell.classList.add('ya-cell-editable');
+      cell.addEventListener('dblclick', (e) => {
+        e.stopPropagation();
+        this.startEditingCell(node.id, col.colId);
+      });
+    }
+
+    this.populateBodyCellContent(cell, node, col, `${node.id}\u0001${col.colId}`);
+    return cell;
+  }
+
+  startEditingCell(rowId: string, colId: string): boolean {
+    if (this.editingCell) {
+      if (this.editingCell.rowId === rowId && this.editingCell.colId === colId) return true;
+      if (!this.editingCell.commit()) return false;
+    }
+
+    const api = this.callbacks.getApi();
+    const node = api.getRowNode(rowId);
+    const col = this.callbacks.getDisplayedColumnsFlat().find((c) => c.colId === colId);
+    if (!node || !col || !this.callbacks.isCellEditable(node, col)) return false;
+
+    const cellEl = this.bodyViewportEl.querySelector<HTMLDivElement>(
+      `.ya-row[data-ya-row-id="${escapeAttr(rowId)}"] .ya-cell[data-ya-col-id="${escapeAttr(colId)}"]`,
+    );
+    if (!cellEl) return false;
+
+    const handleKey = `${rowId}\u0001${colId}`;
+    const prevHandle = this.mountedHandleMap.get(handleKey);
+    if (prevHandle) {
+      try {
+        prevHandle.destroy();
+      } catch {
+        // ignore
+      }
+      this.mountedHandleMap.delete(handleKey);
+    }
+
+    const rawVal = getRawCellValue(node, col, api);
+    const editorType =
+      col.cellEditor ??
+      (col.dataType === 'number'
+        ? 'number'
+        : col.dataType === 'date'
+          ? 'date'
+          : col.dataType === 'boolean'
+            ? 'checkbox'
+            : resolveColumnFilterType(col) === 'set'
+              ? 'select'
+              : 'text');
+
+    cellEl.classList.add('ya-cell-editing');
+    cellEl.innerHTML = '';
+
+    let control: HTMLInputElement | HTMLSelectElement;
+    if (editorType === 'select') {
+      const select = document.createElement('select');
+      select.className = 'ya-cell-editor-select';
+      select.setAttribute('aria-label', `Edit ${col.headerName}`);
+      const options = col.cellEditorParams?.values ?? this.callbacks.getDistinctValues(col.colId);
+      const currentStr = rawVal == null ? '' : String(rawVal);
+      if (currentStr && !options.includes(currentStr)) {
+        options.unshift(currentStr);
+      }
+      for (const optVal of options) {
+        const opt = document.createElement('option');
+        opt.value = optVal;
+        opt.textContent = optVal;
+        opt.selected = optVal === currentStr;
+        select.appendChild(opt);
+      }
+      control = select;
+    } else {
+      const input = document.createElement('input');
+      if (editorType === 'checkbox') {
+        input.type = 'checkbox';
+        input.className = 'ya-checkbox';
+        input.checked = Boolean(rawVal);
+      } else {
+        input.type = editorType === 'number' ? 'number' : editorType === 'date' ? 'date' : 'text';
+        input.className = 'ya-cell-editor-input';
+        input.value = rawVal == null ? '' : String(rawVal);
+        if (col.cellEditorParams?.min !== undefined) input.min = String(col.cellEditorParams.min);
+        if (col.cellEditorParams?.max !== undefined) input.max = String(col.cellEditorParams.max);
+        if (col.cellEditorParams?.step !== undefined)
+          input.step = String(col.cellEditorParams.step);
+        if (col.cellEditorParams?.placeholder) input.placeholder = col.cellEditorParams.placeholder;
+      }
+      input.setAttribute('aria-label', `Edit ${col.headerName}`);
+      control = input;
+    }
+
+    let errorEl: HTMLDivElement | null = null;
+    const showError = (msg: string) => {
+      control.classList.add('ya-cell-editor-invalid');
+      if (!errorEl) {
+        errorEl = document.createElement('div');
+        errorEl.className = 'ya-cell-editor-error';
+        errorEl.setAttribute('role', 'alert');
+        cellEl.appendChild(errorEl);
+      }
+      errorEl.textContent = msg;
+    };
+
+    const restoreCell = (focusCell: boolean) => {
+      this.editingCell = null;
+      cellEl.classList.remove('ya-cell-editing');
+      cellEl.innerHTML = '';
+      const latestNode = api.getRowNode(rowId) ?? node;
+      this.populateBodyCellContent(cellEl, latestNode, col, handleKey);
+      if (focusCell) {
+        cellEl.tabIndex = 0;
+        cellEl.focus({ preventScroll: true });
+      }
+    };
+
+    let finished = false;
+    const cancel = () => {
+      if (finished) return;
+      finished = true;
+      restoreCell(true);
+    };
+
+    const commit = (moveNext?: 1 | -1): boolean => {
+      if (finished) return true;
+      const val: string | boolean =
+        control instanceof HTMLInputElement && control.type === 'checkbox'
+          ? control.checked
+          : control.value;
+      const res = this.callbacks.onCommitCellEdit(rowId, colId, val);
+      if (!res.ok) {
+        showError(res.error);
+        control.focus();
+        return false;
+      }
+      finished = true;
+      this.editingCell = null;
+      cellEl.classList.remove('ya-cell-editing');
+      // Refresh this cell's DOM if not already re-rendered by commit
+      if (cellEl.isConnected && cellEl.contains(control)) {
+        cellEl.innerHTML = '';
+        const latestNode = api.getRowNode(rowId) ?? node;
+        this.populateBodyCellContent(cellEl, latestNode, col, handleKey);
+      }
+      if (moveNext) {
+        this.moveEditToAdjacentCell(rowId, colId, moveNext);
+      } else if (cellEl.isConnected) {
+        cellEl.tabIndex = 0;
+        cellEl.focus({ preventScroll: true });
+      }
+      return true;
+    };
+
+    control.addEventListener('keydown', (event: Event) => {
+      const e = event as KeyboardEvent;
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        cancel();
+      } else if (e.key === 'Enter') {
+        e.preventDefault();
+        e.stopPropagation();
+        commit();
+      } else if (e.key === 'Tab') {
+        e.preventDefault();
+        e.stopPropagation();
+        commit(e.shiftKey ? -1 : 1);
+      }
+    });
+
+    control.addEventListener('blur', () => {
+      if (!finished) {
+        commit();
+      }
+    });
+
+    if (control instanceof HTMLSelectElement) {
+      control.addEventListener('change', () => commit());
+    }
+
+    cellEl.appendChild(control);
+    this.editingCell = { rowId, colId, cancel, commit: () => commit() };
+    control.focus();
+    if (
+      control instanceof HTMLInputElement &&
+      (control.type === 'text' || control.type === 'number')
+    ) {
+      control.select();
+    }
+    return true;
+  }
+
+  stopEditing(cancel = false): void {
+    if (!this.editingCell) return;
+    if (cancel) this.editingCell.cancel();
+    else this.editingCell.commit();
+  }
+
+  private moveEditToAdjacentCell(rowId: string, colId: string, dir: 1 | -1): void {
+    const rows = this.callbacks.getDisplayedRows();
+    const cols = this.callbacks.getDisplayedColumnsFlat();
+    const rowIdx = rows.findIndex((r) => r.id === rowId);
+    const colIdx = cols.findIndex((c) => c.colId === colId);
+    if (rowIdx === -1 || colIdx === -1) return;
+
+    let r = rowIdx;
+    let c = colIdx + dir;
+    while (r >= 0 && r < rows.length) {
+      while (c >= 0 && c < cols.length) {
+        const candidateRow = rows[r]!;
+        const candidateCol = cols[c]!;
+        if (this.callbacks.isCellEditable(candidateRow, candidateCol)) {
+          this.startEditingCell(candidateRow.id, candidateCol.colId);
+          return;
+        }
+        c += dir;
+      }
+      r += dir;
+      c = dir > 0 ? 0 : cols.length - 1;
+    }
+  }
+
+  private populateBodyCellContent(
+    cell: HTMLDivElement,
+    node: RowNode<TData>,
+    col: ResolvedColDef<TData, unknown>,
+    handleKey: string,
+  ): void {
+    const api = this.callbacks.getApi();
+    const rawValue = getRawCellValue(node, col, api);
+    const formattedValue = getFormattedCellValue(node, col, rawValue, api);
+
+    if (col.cellClass) {
+      const resolvedClasses =
+        typeof col.cellClass === 'function'
+          ? col.cellClass({
+              value: rawValue,
+              formattedValue,
+              data: node.data,
+              node,
+              colDef: col,
+              api,
+            })
+          : col.cellClass;
+      const list = Array.isArray(resolvedClasses) ? resolvedClasses : resolvedClasses.split(' ');
+      for (const cls of list) {
+        if (cls.trim()) cell.classList.add(cls.trim());
+      }
+    }
+
+    const params: CellRendererParams<TData, unknown> = {
+      value: rawValue,
+      formattedValue,
+      data: node.data,
+      node,
+      colDef: col,
+      api,
+      eGridCell: cell,
+    };
+
+    const mountAdapter = this.callbacks.getMountAdapter();
+    if (mountAdapter && mountAdapter.canMount(col.cellRenderer, col.colId)) {
+      const handle = mountAdapter.mount(cell, col.cellRenderer, params);
+      this.mountedHandleMap.set(handleKey, handle);
+      return;
+    }
+
+    if (typeof col.cellRenderer === 'function') {
+      const result = (col.cellRenderer as (p: CellRendererParams<TData, unknown>) => unknown)(
+        params,
+      );
+      if (result instanceof HTMLElement) {
+        cell.appendChild(result);
+      } else if (typeof result === 'string') {
+        const span = document.createElement('span');
+        span.className = 'ya-cell-value';
+        span.textContent = result;
+        cell.appendChild(span);
+      }
+      return;
+    }
+
+    const span = document.createElement('span');
+    span.className = 'ya-cell-value';
+    span.textContent = formattedValue;
+    cell.appendChild(span);
+  }
+
+  renderPagination(): void {
+    const state = this.callbacks.getPaginationState();
+    if (!state.enabled) {
+      this.paginationEl.hidden = true;
+      return;
+    }
+
+    this.paginationEl.hidden = false;
+    const pageSizes = this.callbacks.getPageSizeSelector();
+    const sizes =
+      pageSizes && pageSizes.length > 0
+        ? pageSizes.includes(state.pageSize)
+          ? pageSizes
+          : [...pageSizes, state.pageSize].sort((a, b) => a - b)
+        : [];
+    const sizesKey = sizes.join(',');
+
+    // Build pagination bar once and update text/disabled states in-place so focus is never stolen
+    if (!this.paginationBuilt) {
+      this.paginationEl.innerHTML = '';
+
+      const leftGroup = document.createElement('div');
+      leftGroup.className = 'ya-pagination-group';
+
+      const rangeSpan = document.createElement('span');
+      leftGroup.appendChild(rangeSpan);
+
+      let selectEl: HTMLSelectElement | null = null;
+      if (sizes.length > 0) {
+        const label = document.createElement('label');
+        label.style.display = 'inline-flex';
+        label.style.alignItems = 'center';
+        label.style.gap = '6px';
+        label.textContent = 'Page size:';
+
+        selectEl = document.createElement('select');
+        selectEl.className = 'ya-page-size-select';
+        selectEl.setAttribute('aria-label', 'Rows per page');
+        selectEl.addEventListener('change', () => {
+          this.callbacks.onSetPageSize(Number(selectEl!.value));
+        });
+        label.appendChild(selectEl);
+        leftGroup.appendChild(label);
+      }
+
+      const rightGroup = document.createElement('div');
+      rightGroup.className = 'ya-pagination-group';
+
+      const makeBtn = (text: string, ariaLabel: string, onClick: () => void) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'ya-page-btn';
+        btn.textContent = text;
+        btn.setAttribute('aria-label', ariaLabel);
+        btn.addEventListener('click', onClick);
+        return btn;
+      };
+
+      const first = makeBtn('«', 'First page', () => this.callbacks.onGoToPage(0));
+      const prev = makeBtn('‹', 'Previous page', () =>
+        this.callbacks.onGoToPage(this.callbacks.getPaginationState().currentPage - 1),
+      );
+      const pageText = document.createElement('span');
+      const next = makeBtn('›', 'Next page', () =>
+        this.callbacks.onGoToPage(this.callbacks.getPaginationState().currentPage + 1),
+      );
+      const last = makeBtn('»', 'Last page', () => {
+        const st = this.callbacks.getPaginationState();
+        this.callbacks.onGoToPage(Math.max(0, st.totalPages - 1));
+      });
+
+      rightGroup.append(first, prev, pageText, next, last);
+      this.paginationEl.append(leftGroup, rightGroup);
+
+      this.paginationRangeEl = rangeSpan;
+      this.paginationPageTextEl = pageText;
+      this.paginationSelectEl = selectEl;
+      this.paginationBtns = { first, prev, next, last };
+      this.paginationBuilt = true;
+      this.paginationSizesKey = '';
+    }
+
+    if (this.paginationRangeEl) {
+      this.paginationRangeEl.textContent =
+        state.totalRows === 0
+          ? '0 rows'
+          : `${state.startRow.toLocaleString()}–${state.endRow.toLocaleString()} of ${state.totalRows.toLocaleString()}`;
+    }
+
+    if (this.paginationSelectEl && sizesKey !== this.paginationSizesKey) {
+      this.paginationSizesKey = sizesKey;
+      this.paginationSelectEl.innerHTML = '';
+      for (const size of sizes) {
+        const opt = document.createElement('option');
+        opt.value = String(size);
+        opt.textContent = String(size);
+        this.paginationSelectEl.appendChild(opt);
+      }
+    }
+    if (this.paginationSelectEl && document.activeElement !== this.paginationSelectEl) {
+      this.paginationSelectEl.value = String(state.pageSize);
+    }
+
+    const isFirst = state.currentPage <= 0;
+    const isLast = state.totalPages === 0 || state.currentPage >= state.totalPages - 1;
+
+    if (this.paginationPageTextEl) {
+      this.paginationPageTextEl.textContent =
+        state.totalPages === 0
+          ? 'Page 0 of 0'
+          : `Page ${state.currentPage + 1} of ${state.totalPages}`;
+    }
+
+    if (this.paginationBtns) {
+      this.paginationBtns.first.disabled = isFirst;
+      this.paginationBtns.prev.disabled = isFirst;
+      this.paginationBtns.next.disabled = isLast;
+      this.paginationBtns.last.disabled = isLast;
+    }
+  }
+
+  updateColumnWidthsOnly(): void {
+    const zones = this.callbacks.getColumnsByZone();
+    const widthByColId = new Map<string, number>();
+    for (const col of [...zones.left, ...zones.center, ...zones.right]) {
+      widthByColId.set(col.colId, col.width);
+    }
+
+    for (const cell of this.rootEl.querySelectorAll<HTMLElement>('[data-ya-col-id]')) {
+      const w = widthByColId.get(cell.dataset.yaColId!);
+      if (w !== undefined) {
+        cell.style.width = `${w}px`;
+      }
+    }
+
+    const centerWidth = zones.center.reduce((sum, c) => sum + c.width, 0);
+    this.headerCenterInnerEl.style.width = `${centerWidth}px`;
+    this.floatingCenterInnerEl.style.width = `${centerWidth}px`;
+    this.bodyCenterInnerEl.style.width = `${centerWidth}px`;
+
+    for (const inner of this.pinnedTopRootEl.querySelectorAll<HTMLElement>(
+      '.ya-zone-center-inner',
+    )) {
+      inner.style.width = `${centerWidth}px`;
+    }
+    for (const inner of this.pinnedBottomRootEl.querySelectorAll<HTMLElement>(
+      '.ya-zone-center-inner',
+    )) {
+      inner.style.width = `${centerWidth}px`;
+    }
+
+    this.renderHeaderGroups();
+
+    // Sync floating filter cell widths too
+    const syncFloatingZone = (cols: ResolvedColDef<TData, unknown>[], el: HTMLElement) => {
+      Array.from(el.children).forEach((child, idx) => {
+        const col = cols[idx];
+        if (col && child instanceof HTMLElement) {
+          child.style.width = `${col.width}px`;
+        }
+      });
+    };
+    syncFloatingZone(zones.left, this.floatingLeftEl);
+    syncFloatingZone(zones.center, this.floatingCenterInnerEl);
+    syncFloatingZone(zones.right, this.floatingRightEl);
+    this.syncAutoRowHeightsAndDetails();
+    this.syncHorizontalScroll();
+  }
+
+  measureColumnContentWidth(colId: string): number {
+    let max = 0;
+    const cells = this.rootEl.querySelectorAll<HTMLElement>(
+      `[data-ya-col-id="${escapeAttr(colId)}"]`,
+    );
+    for (const cell of cells) {
+      const inner = cell.querySelector<HTMLElement>('.ya-cell-value, .ya-header-label') ?? cell;
+      const measured = Math.ceil(inner.scrollWidth) + 36;
+      if (measured > max) max = measured;
+    }
+    return max;
+  }
+
+  private syncHorizontalScroll(): void {
+    const scrollLeft = this.bodyCenterEl.scrollLeft;
+    this.headerCenterEl.scrollLeft = scrollLeft;
+    this.floatingCenterEl.scrollLeft = scrollLeft;
+
+    for (const el of this.headerGroupsRootEl.querySelectorAll<HTMLElement>('.ya-zone-center')) {
+      el.scrollLeft = scrollLeft;
+    }
+    for (const el of this.pinnedTopRootEl.querySelectorAll<HTMLElement>('.ya-zone-center')) {
+      el.scrollLeft = scrollLeft;
+    }
+    for (const el of this.pinnedBottomRootEl.querySelectorAll<HTMLElement>('.ya-zone-center')) {
+      el.scrollLeft = scrollLeft;
+    }
+
+    const maxScroll = Math.max(0, this.bodyCenterEl.scrollWidth - this.bodyCenterEl.clientWidth);
+    this.rootEl.classList.toggle('ya-scrolled-left', scrollLeft > 1);
+    this.rootEl.classList.toggle('ya-scrolled-right', maxScroll - scrollLeft > 1);
+  }
+
+  private handleGridKeyDown(event: KeyboardEvent): void {
+    const pagination = this.callbacks.getPaginationState();
+    this.keyboardNav.handleKeyDown(event, {
+      getRowCount: () => this.callbacks.getDisplayedRows().length,
+      getColCount: () => this.callbacks.getDisplayedColumnsFlat().length,
+      focusCell: (pos) => this.focusGridCell(pos),
+      onActivateRowSelection: (rowIndex, shiftKey) => {
+        const node = this.callbacks.getDisplayedRows()[rowIndex];
+        if (node) {
+          this.callbacks.onToggleRowSelection(node, shiftKey);
+        }
+      },
+      onPageNext: () => {
+        if (pagination.enabled && pagination.currentPage < pagination.totalPages - 1) {
+          this.callbacks.onGoToPage(pagination.currentPage + 1);
+        }
+      },
+      onPagePrev: () => {
+        if (pagination.enabled && pagination.currentPage > 0) {
+          this.callbacks.onGoToPage(pagination.currentPage - 1);
+        }
+      },
+      onStartEditing: (rowIndex, colIndex) => {
+        const node = this.callbacks.getDisplayedRows()[rowIndex];
+        const col = this.callbacks.getDisplayedColumnsFlat()[colIndex];
+        if (node && col) {
+          this.startEditingCell(node.id, col.colId);
+        }
+      },
+      onCopy: (rowIndex, colIndex) => this.callbacks.onCopy(rowIndex, colIndex),
+      onUndo: () => this.callbacks.onUndo(),
+      onRedo: () => this.callbacks.onRedo(),
+    });
+  }
+
+  private focusGridCell(pos: GridFocusPosition): void {
+    for (const prev of this.surfaceEl.querySelectorAll<HTMLElement>('[tabindex="0"]')) {
+      prev.tabIndex = -1;
+    }
+    const target = this.surfaceEl.querySelector<HTMLElement>(
+      `[data-ya-row-index="${pos.rowIndex}"][data-ya-col-index="${pos.colIndex}"]`,
+    );
+    if (!target) return;
+    target.tabIndex = 0;
+    const focusableChild = target.querySelector<HTMLElement>('button, input');
+    if (pos.rowIndex === -1 && focusableChild) {
+      focusableChild.focus();
+    } else {
+      target.focus();
+    }
+  }
+
+  /* ================= Popovers (Filter & Column Menu) ================= */
+
+  private openPopover(trigger: HTMLElement, content: HTMLElement): void {
+    this.popoverEl.innerHTML = '';
+    this.popoverEl.appendChild(content);
+    this.activePopoverTrigger = trigger;
+
+    if (supportsNativePopover()) {
+      this.popoverEl.classList.remove('ya-anchored');
+      if (supportsAnchorPositioning()) {
+        const anchorName = `--ya-anchor-${popoverIdCounter}`;
+        trigger.style.setProperty('anchor-name', anchorName);
+        this.popoverEl.style.setProperty('position-anchor', anchorName);
+        this.popoverEl.classList.add('ya-anchored');
+        this.popoverEl.style.removeProperty('top');
+        this.popoverEl.style.removeProperty('left');
+      }
+      try {
+        (this.popoverEl as unknown as { showPopover: () => void }).showPopover();
+      } catch {
+        // Already open or unsupported environment
+      }
+      if (!supportsAnchorPositioning()) {
+        this.positionPopoverFallback(trigger);
+      }
+    } else {
+      this.popoverEl.dataset.yaPopoverOpen = 'true';
+      this.positionPopoverFallback(trigger);
+    }
+  }
+
+  private positionPopoverFallback(trigger: HTMLElement): void {
+    const rect = trigger.getBoundingClientRect();
+    const popRect = this.popoverEl.getBoundingClientRect();
+    const width = popRect.width || 240;
+    const height = popRect.height || 180;
+    const vw = window.innerWidth || 1024;
+    const vh = window.innerHeight || 768;
+
+    let top = rect.bottom + 4;
+    if (top + height > vh - 8 && rect.top - height - 4 > 8) {
+      top = rect.top - height - 4;
+    }
+
+    let left = rect.left;
+    if (left + width > vw - 8) {
+      left = Math.max(8, rect.right - width);
+    }
+
+    this.popoverEl.style.position = 'fixed';
+    this.popoverEl.style.margin = '0';
+    this.popoverEl.style.inset = 'auto';
+    this.popoverEl.style.top = `${Math.max(8, top)}px`;
+    this.popoverEl.style.left = `${Math.max(8, left)}px`;
+  }
+
+  private closePopover(): void {
+    if (supportsNativePopover()) {
+      try {
+        (this.popoverEl as unknown as { hidePopover: () => void }).hidePopover();
+      } catch {
+        // Ignore if already closed
+      }
+    } else {
+      this.popoverEl.dataset.yaPopoverOpen = 'false';
+    }
+    this.activePopoverTrigger = null;
+  }
+
+  private openColumnChooserPopover(trigger: HTMLElement): void {
+    const wrap = document.createElement('div');
+    wrap.className = 'ya-popover-stack';
+
+    const title = document.createElement('div');
+    title.className = 'ya-popover-title';
+    title.textContent = 'Columns';
+    wrap.appendChild(title);
+
+    const searchInput = document.createElement('input');
+    searchInput.type = 'search';
+    searchInput.className = 'ya-popover-input';
+    searchInput.placeholder = 'Find column…';
+
+    const listEl = document.createElement('div');
+    listEl.className = 'ya-set-list';
+
+    const renderList = (query: string) => {
+      listEl.innerHTML = '';
+      const q = query.trim().toLowerCase();
+      const dataCols = this.callbacks
+        .getAllColumns()
+        .filter((c) => !c.isSelectionColumn && !c.isDetailColumn);
+      for (const col of dataCols) {
+        if (q && !col.headerName.toLowerCase().includes(q)) continue;
+        const lbl = document.createElement('label');
+        lbl.className = 'ya-set-option';
+        const cb = document.createElement('input');
+        cb.type = 'checkbox';
+        cb.checked = !col.hide;
+        cb.addEventListener('change', () => {
+          this.callbacks.onSetColumnVisible(col.colId, cb.checked);
+        });
+        const txt = document.createElement('span');
+        txt.textContent = col.headerName;
+        lbl.append(cb, txt);
+        listEl.appendChild(lbl);
+      }
+    };
+
+    searchInput.addEventListener('input', () => renderList(searchInput.value));
+    renderList('');
+
+    const actions = document.createElement('div');
+    actions.className = 'ya-popover-actions';
+
+    const showAllBtn = document.createElement('button');
+    showAllBtn.type = 'button';
+    showAllBtn.className = 'ya-btn';
+    showAllBtn.textContent = 'Show all';
+    showAllBtn.addEventListener('click', () => {
+      for (const col of this.callbacks.getAllColumns()) {
+        if (!col.isSelectionColumn && col.hide) {
+          this.callbacks.onSetColumnVisible(col.colId, true);
+        }
+      }
+      renderList(searchInput.value);
+    });
+
+    const resetBtn = document.createElement('button');
+    resetBtn.type = 'button';
+    resetBtn.className = 'ya-btn ya-btn-primary';
+    resetBtn.textContent = 'Reset layout';
+    resetBtn.addEventListener('click', () => {
+      this.callbacks.onResetState();
+      this.closePopover();
+    });
+
+    actions.append(showAllBtn, resetBtn);
+    wrap.append(searchInput, listEl, actions);
+
+    this.openPopover(trigger, wrap);
+  }
+
+  private openColumnMenuPopover(col: ResolvedColDef<TData, unknown>, trigger: HTMLElement): void {
+    const wrap = document.createElement('div');
+    wrap.className = 'ya-menu-list';
+
+    const title = document.createElement('div');
+    title.className = 'ya-popover-title';
+    title.textContent = col.headerName;
+    wrap.appendChild(title);
+
+    const addItem = (label: string, onClick: () => void, pressed?: boolean) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'ya-menu-item';
+      btn.textContent = label;
+      if (pressed !== undefined) {
+        btn.setAttribute('aria-pressed', pressed ? 'true' : 'false');
+      }
+      btn.addEventListener('click', () => {
+        onClick();
+        this.closePopover();
+      });
+      wrap.appendChild(btn);
+    };
+
+    const addDivider = () => {
+      const div = document.createElement('div');
+      div.className = 'ya-menu-divider';
+      wrap.appendChild(div);
+    };
+
+    addItem('Pin Left', () => this.callbacks.onPinColumn(col.colId, 'left'), col.pinned === 'left');
+    addItem(
+      'Pin Right',
+      () => this.callbacks.onPinColumn(col.colId, 'right'),
+      col.pinned === 'right',
+    );
+    addItem('No Pin', () => this.callbacks.onPinColumn(col.colId, null), col.pinned === null);
+
+    addDivider();
+
+    addItem('Auto-size Column', () => this.callbacks.onAutoSizeColumn(col.colId));
+    addItem('Fit All Columns', () => this.callbacks.onSizeColumnsToFit());
+
+    addDivider();
+
+    addItem('Hide Column', () => this.callbacks.onSetColumnVisible(col.colId, false));
+
+    const hiddenCols = this.callbacks
+      .getAllColumns()
+      .filter((c) => c.hide && !c.isSelectionColumn && !c.isDetailColumn);
+    if (hiddenCols.length > 0) {
+      addDivider();
+      const showTitle = document.createElement('div');
+      showTitle.className = 'ya-popover-title';
+      showTitle.style.marginTop = '4px';
+      showTitle.textContent = 'Show Hidden Columns';
+      wrap.appendChild(showTitle);
+      for (const hidden of hiddenCols) {
+        addItem(`Show "${hidden.headerName}"`, () =>
+          this.callbacks.onSetColumnVisible(hidden.colId, true),
+        );
+      }
+    }
+
+    this.openPopover(trigger, wrap);
+  }
+
+  private openFilterPopover(col: ResolvedColDef<TData, unknown>, trigger: HTMLElement): void {
+    const filterType = resolveColumnFilterType(col);
+    if (!filterType) return;
+
+    const current = this.callbacks.getFilterModel()[col.colId];
+    const form = document.createElement('form');
+    form.className = 'ya-popover-stack';
+
+    const title = document.createElement('div');
+    title.className = 'ya-popover-title';
+    title.textContent = `Filter: ${col.headerName}`;
+    form.appendChild(title);
+
+    let buildModel: () => ColumnFilterModel | null = () => null;
+
+    if (filterType === 'text') {
+      const operators: Array<[TextFilterOperator, string]> = [
+        ['contains', 'Contains'],
+        ['notContains', 'Does not contain'],
+        ['equals', 'Equals'],
+        ['notEqual', 'Does not equal'],
+        ['startsWith', 'Starts with'],
+        ['endsWith', 'Ends with'],
+        ['blank', 'Blank'],
+        ['notBlank', 'Not blank'],
+      ];
+      const select = document.createElement('select');
+      select.className = 'ya-popover-select';
+      for (const [op, lbl] of operators) {
+        const opt = document.createElement('option');
+        opt.value = op;
+        opt.textContent = lbl;
+        select.appendChild(opt);
+      }
+      select.value = current?.filterType === 'text' ? current.operator : 'contains';
+
+      const input = document.createElement('input');
+      input.type = 'text';
+      input.className = 'ya-popover-input';
+      input.placeholder = 'Filter value…';
+      input.value = current?.filterType === 'text' ? (current.value ?? '') : '';
+
+      const syncInputVisibility = () => {
+        input.hidden = select.value === 'blank' || select.value === 'notBlank';
+      };
+      select.addEventListener('change', syncInputVisibility);
+      syncInputVisibility();
+
+      form.append(select, input);
+      buildModel = () => {
+        const op = select.value as TextFilterOperator;
+        if (op === 'blank' || op === 'notBlank') {
+          return { filterType: 'text', operator: op };
+        }
+        if (!input.value.trim()) return null;
+        return { filterType: 'text', operator: op, value: input.value };
+      };
+    } else if (filterType === 'number') {
+      const operators: Array<[NumberFilterOperator, string]> = [
+        ['equals', 'Equals'],
+        ['notEqual', 'Not equal'],
+        ['lessThan', 'Less than'],
+        ['lessThanOrEqual', 'Less than or equal'],
+        ['greaterThan', 'Greater than'],
+        ['greaterThanOrEqual', 'Greater than or equal'],
+        ['inRange', 'In range'],
+        ['blank', 'Blank'],
+        ['notBlank', 'Not blank'],
+      ];
+      const select = document.createElement('select');
+      select.className = 'ya-popover-select';
+      for (const [op, lbl] of operators) {
+        const opt = document.createElement('option');
+        opt.value = op;
+        opt.textContent = lbl;
+        select.appendChild(opt);
+      }
+      select.value = current?.filterType === 'number' ? current.operator : 'equals';
+
+      const input1 = document.createElement('input');
+      input1.type = 'number';
+      input1.step = 'any';
+      input1.className = 'ya-popover-input';
+      input1.placeholder = 'Value…';
+      if (current?.filterType === 'number' && current.value != null) {
+        input1.value = String(current.value);
+      }
+
+      const input2 = document.createElement('input');
+      input2.type = 'number';
+      input2.step = 'any';
+      input2.className = 'ya-popover-input';
+      input2.placeholder = 'To value…';
+      if (current?.filterType === 'number' && current.valueTo != null) {
+        input2.value = String(current.valueTo);
+      }
+
+      const syncVisibility = () => {
+        const blank = select.value === 'blank' || select.value === 'notBlank';
+        input1.hidden = blank;
+        input2.hidden = select.value !== 'inRange';
+      };
+      select.addEventListener('change', syncVisibility);
+      syncVisibility();
+
+      form.append(select, input1, input2);
+      buildModel = () => {
+        const op = select.value as NumberFilterOperator;
+        if (op === 'blank' || op === 'notBlank') {
+          return { filterType: 'number', operator: op };
+        }
+        if (input1.value.trim() === '') return null;
+        const val = Number(input1.value);
+        if (Number.isNaN(val)) return null;
+        const valTo = input2.value.trim() === '' ? null : Number(input2.value);
+        return { filterType: 'number', operator: op, value: val, valueTo: valTo };
+      };
+    } else if (filterType === 'date') {
+      const operators: Array<[DateFilterOperator, string]> = [
+        ['equals', 'Equals'],
+        ['before', 'Before'],
+        ['after', 'After'],
+        ['inRange', 'In range'],
+        ['blank', 'Blank'],
+        ['notBlank', 'Not blank'],
+      ];
+      const select = document.createElement('select');
+      select.className = 'ya-popover-select';
+      for (const [op, lbl] of operators) {
+        const opt = document.createElement('option');
+        opt.value = op;
+        opt.textContent = lbl;
+        select.appendChild(opt);
+      }
+      select.value = current?.filterType === 'date' ? current.operator : 'equals';
+
+      const input1 = document.createElement('input');
+      input1.type = 'date';
+      input1.className = 'ya-popover-input';
+      if (current?.filterType === 'date' && current.value) {
+        input1.value = current.value;
+      }
+
+      const input2 = document.createElement('input');
+      input2.type = 'date';
+      input2.className = 'ya-popover-input';
+      if (current?.filterType === 'date' && current.valueTo) {
+        input2.value = current.valueTo;
+      }
+
+      const syncVisibility = () => {
+        const blank = select.value === 'blank' || select.value === 'notBlank';
+        input1.hidden = blank;
+        input2.hidden = select.value !== 'inRange';
+      };
+      select.addEventListener('change', syncVisibility);
+      syncVisibility();
+
+      form.append(select, input1, input2);
+      buildModel = () => {
+        const op = select.value as DateFilterOperator;
+        if (op === 'blank' || op === 'notBlank') {
+          return { filterType: 'date', operator: op };
+        }
+        if (!input1.value) return null;
+        return {
+          filterType: 'date',
+          operator: op,
+          value: input1.value,
+          valueTo: input2.value || null,
+        };
+      };
+    } else if (filterType === 'set') {
+      const distinct = this.callbacks.getDistinctValues(col.colId);
+      const selectedSet = new Set<string>(
+        current?.filterType === 'set' ? current.values : distinct,
+      );
+
+      const searchInput = document.createElement('input');
+      searchInput.type = 'search';
+      searchInput.className = 'ya-popover-input';
+      searchInput.placeholder = 'Search values…';
+
+      const selectAllLabel = document.createElement('label');
+      selectAllLabel.className = 'ya-set-option';
+      const selectAllCb = document.createElement('input');
+      selectAllCb.type = 'checkbox';
+      selectAllCb.checked = selectedSet.size === distinct.length;
+      const selectAllText = document.createElement('span');
+      selectAllText.textContent = '(Select All)';
+      selectAllLabel.append(selectAllCb, selectAllText);
+
+      const listEl = document.createElement('div');
+      listEl.className = 'ya-set-list';
+
+      const renderOptions = (query: string) => {
+        listEl.innerHTML = '';
+        const q = query.trim().toLowerCase();
+        for (const val of distinct) {
+          if (q && !val.toLowerCase().includes(q)) continue;
+          const lbl = document.createElement('label');
+          lbl.className = 'ya-set-option';
+          const cb = document.createElement('input');
+          cb.type = 'checkbox';
+          cb.checked = selectedSet.has(val);
+          cb.addEventListener('change', () => {
+            if (cb.checked) selectedSet.add(val);
+            else selectedSet.delete(val);
+            selectAllCb.checked = selectedSet.size === distinct.length;
+            selectAllCb.indeterminate = selectedSet.size > 0 && selectedSet.size < distinct.length;
+          });
+          const txt = document.createElement('span');
+          txt.textContent = val;
+          lbl.append(cb, txt);
+          listEl.appendChild(lbl);
+        }
+      };
+
+      selectAllCb.addEventListener('change', () => {
+        if (selectAllCb.checked) {
+          for (const v of distinct) selectedSet.add(v);
+        } else {
+          selectedSet.clear();
+        }
+        renderOptions(searchInput.value);
+      });
+
+      searchInput.addEventListener('input', () => renderOptions(searchInput.value));
+      renderOptions('');
+
+      form.append(searchInput, selectAllLabel, listEl);
+      buildModel = () => {
+        if (selectedSet.size === distinct.length) return null;
+        return { filterType: 'set', values: [...selectedSet] };
+      };
+    }
+
+    const actions = document.createElement('div');
+    actions.className = 'ya-popover-actions';
+
+    const clearBtn = document.createElement('button');
+    clearBtn.type = 'button';
+    clearBtn.className = 'ya-btn';
+    clearBtn.textContent = 'Clear';
+    clearBtn.addEventListener('click', () => {
+      this.callbacks.onColumnFilterChange(col.colId, null);
+      this.closePopover();
+    });
+
+    const applyBtn = document.createElement('button');
+    applyBtn.type = 'submit';
+    applyBtn.className = 'ya-btn ya-btn-primary';
+    applyBtn.textContent = 'Apply';
+
+    actions.append(clearBtn, applyBtn);
+    form.appendChild(actions);
+
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      this.callbacks.onColumnFilterChange(col.colId, buildModel());
+      this.closePopover();
+    });
+
+    this.openPopover(trigger, form);
+  }
+
+  private destroyMountedComponents(): void {
+    for (const handle of this.mountedHandleMap.values()) {
+      try {
+        handle.destroy();
+      } catch {
+        // Ignore cleanup errors from user components
+      }
+    }
+    this.mountedHandleMap.clear();
+
+    for (const handle of this.mountedDetailHandles) {
+      try {
+        handle.destroy();
+      } catch {
+        // Ignore cleanup errors from user detail components
+      }
+    }
+    this.mountedDetailHandles = [];
+
+    this.detailResizeObserver?.disconnect();
+    this.detailResizeObserver = null;
+    for (const el of this.renderedDetailEls) {
+      el.remove();
+    }
+    this.renderedDetailEls = [];
+  }
+
+  destroy(): void {
+    if (this.scrollRafId !== null) cancelAnimationFrame(this.scrollRafId);
+    if (this.searchDebounceTimer) clearTimeout(this.searchDebounceTimer);
+    for (const timer of this.floatingDebounceTimers.values()) clearTimeout(timer);
+    this.floatingDebounceTimers.clear();
+    if (this.outsideClickHandler) {
+      document.removeEventListener('mousedown', this.outsideClickHandler);
+    }
+    if (this.keydownEscapeHandler) {
+      document.removeEventListener('keydown', this.keydownEscapeHandler);
+    }
+    this.resizeObserver?.disconnect();
+    this.detailResizeObserver?.disconnect();
+    this.destroyMountedComponents();
+    this.host.innerHTML = '';
+  }
+}

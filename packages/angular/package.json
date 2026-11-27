@@ -1,0 +1,53 @@
+{
+  "name": "@ya-grid/angular",
+  "version": "0.1.0",
+  "description": "Modern Angular (v18+, Signals, zoneless) adapter for YA-Grid",
+  "license": "MIT",
+  "author": "Erik-Jan van Baaren <erikjan@gmail.com>",
+  "homepage": "https://github.com/eriky/ya-grid#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/eriky/ya-grid.git",
+    "directory": "packages/angular"
+  },
+  "bugs": {
+    "url": "https://github.com/eriky/ya-grid/issues"
+  },
+  "keywords": [
+    "angular",
+    "angular-signals",
+    "zoneless",
+    "data-grid",
+    "datagrid",
+    "table",
+    "ya-grid"
+  ],
+  "publishConfig": {
+    "access": "public",
+    "directory": "dist"
+  },
+  "type": "module",
+  "main": "./dist/fesm2022/ya-grid-angular.mjs",
+  "module": "./dist/fesm2022/ya-grid-angular.mjs",
+  "types": "./dist/index.d.ts",
+  "dependencies": {
+    "@ya-grid/core": "workspace:*"
+  },
+  "peerDependencies": {
+    "@angular/common": ">=18.0.0",
+    "@angular/core": ">=18.0.0"
+  },
+  "devDependencies": {
+    "@angular/common": "^19.2.0",
+    "@angular/compiler": "^19.2.0",
+    "@angular/compiler-cli": "^19.2.0",
+    "@angular/core": "^19.2.0",
+    "ng-packagr": "^19.2.0",
+    "rxjs": "^7.8.1",
+    "tslib": "^2.8.1"
+  },
+  "scripts": {
+    "build": "ng-packagr -p ng-package.json",
+    "typecheck": "tsc -p tsconfig.lib.json --noEmit"
+  }
+}

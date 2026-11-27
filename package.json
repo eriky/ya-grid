@@ -1,0 +1,43 @@
+{
+  "name": "ya-grid-monorepo",
+  "private": true,
+  "version": "0.1.0",
+  "license": "MIT",
+  "author": "Erik-Jan van Baaren <erikjan@gmail.com>",
+  "homepage": "https://github.com/eriky/ya-grid#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/eriky/ya-grid.git"
+  },
+  "bugs": {
+    "url": "https://github.com/eriky/ya-grid/issues"
+  },
+  "type": "module",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "packageManager": "pnpm@10.33.0",
+  "scripts": {
+    "build": "pnpm --filter @ya-grid/core build && pnpm --filter @ya-grid/angular build && pnpm --filter @ya-grid/react build",
+    "build:core": "pnpm --filter @ya-grid/core build",
+    "build:angular": "pnpm --filter @ya-grid/angular build",
+    "build:react": "pnpm --filter @ya-grid/react build",
+    "build:demos": "pnpm --filter demo-vanilla build && pnpm --filter demo-react build && pnpm --filter demo-angular build",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "typecheck": "pnpm -r typecheck",
+    "lint": "biome check .",
+    "lint:fix": "biome check --write .",
+    "dev:vanilla": "pnpm --filter demo-vanilla dev",
+    "dev:react": "pnpm --filter demo-react dev",
+    "dev:angular": "pnpm --filter demo-angular start"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.0.0",
+    "jsdom": "^26.1.0",
+    "tsup": "^8.5.0",
+    "typescript": "~5.8.3",
+    "vite": "^6.2.0",
+    "vitest": "^3.1.1"
+  }
+}

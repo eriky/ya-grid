@@ -1,0 +1,712 @@
+export type PinnedDirection = 'left' | 'right' | null;
+
+export type SortDirection = 'asc' | 'desc';
+
+export interface SortModelItem {
+  colId: string;
+  sort: SortDirection;
+}
+
+export type FilterType = 'text' | 'number' | 'date' | 'set';
+
+export type TextFilterOperator =
+  | 'contains'
+  | 'notContains'
+  | 'equals'
+  | 'notEqual'
+  | 'startsWith'
+  | 'endsWith'
+  | 'blank'
+  | 'notBlank';
+
+export type NumberFilterOperator =
+  | 'equals'
+  | 'notEqual'
+  | 'lessThan'
+  | 'lessThanOrEqual'
+  | 'greaterThan'
+  | 'greaterThanOrEqual'
+  | 'inRange'
+  | 'blank'
+  | 'notBlank';
+
+export type DateFilterOperator = 'equals' | 'before' | 'after' | 'inRange' | 'blank' | 'notBlank';
+
+export interface TextFilterModel {
+  filterType: 'text';
+  operator: TextFilterOperator;
+  value?: string;
+}
+
+export interface NumberFilterModel {
+  filterType: 'number';
+  operator: NumberFilterOperator;
+  value?: number | null;
+  valueTo?: number | null;
+}
+
+export interface DateFilterModel {
+  filterType: 'date';
+  operator: DateFilterOperator;
+  value?: string | null;
+  valueTo?: string | null;
+}
+
+export interface SetFilterModel {
+  filterType: 'set';
+  values: string[];
+}
+
+export type ColumnFilterModel =
+  | TextFilterModel
+  | NumberFilterModel
+  | DateFilterModel
+  | SetFilterModel;
+
+export type FilterModel = Record<string, ColumnFilterModel>;
+
+export interface RowNode<TData = Record<string, unknown>> {
+  id: string;
+  data: TData;
+  sourceIndex: number;
+  rowIndex: number;
+  selected: boolean;
+}
+
+export interface ValueGetterParams<TData = Record<string, unknown>> {
+  data: TData;
+  node: RowNode<TData>;
+  colDef: ResolvedColDef<TData, unknown>;
+  api: GridApi<TData>;
+}
+
+export interface ValueFormatterParams<TData = Record<string, unknown>, TValue = unknown> {
+  value: TValue;
+  data: TData;
+  node: RowNode<TData>;
+  colDef: ResolvedColDef<TData, TValue>;
+  api: GridApi<TData>;
+}
+
+export interface CellClassParams<TData = Record<string, unknown>, TValue = unknown> {
+  value: TValue;
+  formattedValue: string;
+  data: TData;
+  node: RowNode<TData>;
+  colDef: ResolvedColDef<TData, TValue>;
+  api: GridApi<TData>;
+}
+
+export interface CellRendererParams<TData = Record<string, unknown>, TValue = unknown> {
+  value: TValue;
+  formattedValue: string;
+  data: TData;
+  node: RowNode<TData>;
+  colDef: ResolvedColDef<TData, TValue>;
+  api: GridApi<TData>;
+  eGridCell: HTMLElement;
+}
+
+export interface MountedComponentHandle {
+  update?: (params: CellRendererParams<any, any>) => void;
+  destroy: () => void;
+}
+
+/**
+ * Vanilla DOM cell renderer function returning an HTMLElement, text string, or nothing
+ * (if rendering directly into params.eGridCell), OR a framework component/descriptor
+ * handled by a registered ComponentMountAdapter.
+ */
+export type VanillaCellRendererFn<TData = Record<string, unknown>, TValue = unknown> = (
+  params: CellRendererParams<TData, TValue>,
+) => HTMLElement | string | null | undefined;
+
+export type CellRenderer<TData = Record<string, unknown>, TValue = unknown> =
+  | VanillaCellRendererFn<TData, TValue>
+  | (object & { readonly __yaFrameworkComponent?: unknown })
+  | (abstract new (
+      ...args: any[]
+    ) => any)
+  | string;
+
+export interface DetailCellRendererParams<TData = Record<string, unknown>> {
+  data: TData;
+  node: RowNode<TData>;
+  api: GridApi<TData>;
+  eDetailPanel: HTMLElement;
+}
+
+export type VanillaDetailCellRendererFn<TData = Record<string, unknown>> = (
+  params: DetailCellRendererParams<TData>,
+) => HTMLElement | string | null | undefined;
+
+export type DetailCellRenderer<TData = Record<string, unknown>> =
+  | VanillaDetailCellRendererFn<TData>
+  | (object & { readonly __yaFrameworkComponent?: unknown })
+  | (abstract new (
+      ...args: any[]
+    ) => any)
+  | string;
+
+export interface RowDetailToggledEvent<TData = Record<string, unknown>> {
+  api: GridApi<TData>;
+  node: RowNode<TData>;
+  data: TData;
+  expanded: boolean;
+}
+
+export type BuiltInAggFunc = 'sum' | 'avg' | 'min' | 'max' | 'count';
+
+export interface AggFuncParams<TData = Record<string, unknown>> {
+  values: unknown[];
+  nodes: RowNode<TData>[];
+  colDef: ResolvedColDef<TData, unknown>;
+  api: GridApi<TData>;
+}
+
+export type AggFunc<TData = Record<string, unknown>> =
+  | BuiltInAggFunc
+  | ((params: AggFuncParams<TData>) => unknown);
+
+export interface PinnedSummaryConfig {
+  enabled?: boolean;
+  label?: string;
+  labelColId?: string;
+  scope?: 'filtered' | 'all' | 'displayed';
+}
+
+export interface HeaderGroupMeta {
+  groupId: string;
+  headerName: string;
+  headerClass?: string | string[];
+}
+
+export interface ColGroupDef<TData = Record<string, unknown>> {
+  groupId?: string;
+  headerName: string;
+  headerClass?: string | string[];
+  children: Array<ColDef<TData, any> | ColGroupDef<TData>>;
+}
+
+export type ColumnDefItem<TData = Record<string, unknown>> =
+  | ColDef<TData, any>
+  | ColGroupDef<TData>;
+
+export function isColGroupDef<TData>(def: ColumnDefItem<TData>): def is ColGroupDef<TData> {
+  return Array.isArray((def as ColGroupDef<TData>).children);
+}
+
+export interface ComponentMountAdapter {
+  canMount: (renderer: unknown, colId: string) => boolean;
+  mount: (
+    container: HTMLElement,
+    renderer: unknown,
+    params: CellRendererParams<any, any>,
+  ) => MountedComponentHandle;
+  canMountDetail?: (renderer: unknown) => boolean;
+  mountDetail?: (
+    container: HTMLElement,
+    renderer: unknown,
+    params: DetailCellRendererParams<any>,
+  ) => MountedComponentHandle;
+}
+
+export interface CustomFilterDef<TData = Record<string, unknown>> {
+  type: FilterType;
+  predicate?: (value: unknown, filterModel: ColumnFilterModel, node: RowNode<TData>) => boolean;
+}
+
+export type CellEditorType = 'text' | 'number' | 'select' | 'date' | 'checkbox';
+
+export interface CellEditorParams {
+  values?: string[];
+  min?: number;
+  max?: number;
+  step?: number;
+  placeholder?: string;
+}
+
+export interface EditableParams<TData = Record<string, unknown>> {
+  data: TData;
+  node: RowNode<TData>;
+  colDef: ResolvedColDef<TData, unknown>;
+  api: GridApi<TData>;
+}
+
+export interface ValueParserParams<TData = Record<string, unknown>> {
+  oldValue: unknown;
+  newValue: string;
+  data: TData;
+  node: RowNode<TData>;
+  colDef: ResolvedColDef<TData, unknown>;
+  api: GridApi<TData>;
+}
+
+export interface ValueSetterParams<TData = Record<string, unknown>, TValue = unknown> {
+  oldValue: TValue;
+  newValue: TValue;
+  data: TData;
+  node: RowNode<TData>;
+  colDef: ResolvedColDef<TData, TValue>;
+  api: GridApi<TData>;
+}
+
+export interface CellValidatorParams<TData = Record<string, unknown>, TValue = unknown> {
+  value: TValue;
+  oldValue: TValue;
+  data: TData;
+  node: RowNode<TData>;
+  colDef: ResolvedColDef<TData, TValue>;
+  api: GridApi<TData>;
+}
+
+export interface CellValueChangedEvent<TData = Record<string, unknown>, TValue = unknown> {
+  api: GridApi<TData>;
+  node: RowNode<TData>;
+  data: TData;
+  colDef: ResolvedColDef<TData, TValue>;
+  colId: string;
+  oldValue: TValue;
+  newValue: TValue;
+  source: 'edit' | 'undo' | 'redo';
+}
+
+export interface ColumnStateItem {
+  colId: string;
+  width: number;
+  pinned: PinnedDirection;
+  hide: boolean;
+}
+
+export interface GridState {
+  columns: ColumnStateItem[];
+  sortModel: SortModelItem[];
+  filterModel: FilterModel;
+  quickFilterText: string;
+  pagination?: {
+    currentPage: number;
+    pageSize: number;
+  };
+}
+
+export interface StateChangedEvent<TData = Record<string, unknown>> {
+  api: GridApi<TData>;
+  state: GridState;
+}
+
+export interface CsvExportParams {
+  fileName?: string;
+  onlySelected?: boolean;
+  includeHiddenColumns?: boolean;
+  columnSeparator?: string;
+  columnIds?: string[];
+  skipHeader?: boolean;
+}
+
+export interface VirtualizationConfig {
+  enabled?: boolean;
+  overscan?: number;
+  threshold?: number;
+}
+
+export type RowModelType = 'clientSide' | 'serverSide';
+
+export interface ServerSideGetRowsRequest {
+  startRow: number;
+  endRow: number;
+  page: number;
+  pageSize: number;
+  sortModel: SortModelItem[];
+  filterModel: FilterModel;
+  quickFilterText: string;
+  signal: AbortSignal;
+}
+
+export interface ServerSideGetRowsResult<TData = Record<string, unknown>> {
+  rows: TData[];
+  totalRows: number;
+  distinctValues?: Record<string, string[]>;
+}
+
+export interface ServerSideDatasource<TData = Record<string, unknown>> {
+  getRows: (request: ServerSideGetRowsRequest) => Promise<ServerSideGetRowsResult<TData>>;
+}
+
+export interface ColDef<TData = Record<string, unknown>, TValue = unknown> {
+  colId?: string;
+  field?: Extract<keyof TData, string> | string;
+  headerName?: string;
+
+  // Data access & formatting
+  valueGetter?: (params: ValueGetterParams<TData>) => TValue;
+  valueFormatter?: (params: ValueFormatterParams<TData, TValue>) => string;
+  cellRenderer?: CellRenderer<TData, TValue>;
+
+  // Inline Editing
+  editable?: boolean | ((params: EditableParams<TData>) => boolean);
+  cellEditor?: CellEditorType;
+  cellEditorParams?: CellEditorParams;
+  valueParser?: (params: ValueParserParams<TData>) => TValue;
+  valueSetter?: (params: ValueSetterParams<TData, TValue>) => boolean;
+  validator?: (params: CellValidatorParams<TData, TValue>) => string | null | undefined;
+
+  // Sizing & layout
+  width?: number;
+  minWidth?: number;
+  maxWidth?: number;
+  flex?: number;
+  resizable?: boolean;
+  movable?: boolean;
+  pinned?: PinnedDirection;
+  hide?: boolean;
+  align?: 'left' | 'center' | 'right';
+
+  // Sorting & Filtering
+  sortable?: boolean;
+  dataType?: 'text' | 'number' | 'date' | 'boolean';
+  comparator?: (a: TValue, b: TValue, nodeA: RowNode<TData>, nodeB: RowNode<TData>) => number;
+  filter?: boolean | FilterType | CustomFilterDef<TData>;
+  floatingFilter?: boolean;
+
+  // Global search
+  searchable?: boolean;
+  getQuickFilterText?: (params: ValueGetterParams<TData>) => string;
+
+  // Styling & Text Wrap
+  cellClass?: string | string[] | ((params: CellClassParams<TData, TValue>) => string | string[]);
+  headerClass?: string | string[];
+  enableCellChangeFlash?: boolean;
+  wrapText?: boolean;
+  autoHeight?: boolean;
+
+  // Aggregation (for pinned summary rows)
+  aggFunc?: AggFunc<TData>;
+  summaryFormatter?: (params: {
+    value: unknown;
+    colDef: ResolvedColDef<TData, TValue>;
+    api: GridApi<TData>;
+  }) => string;
+}
+
+export interface ResolvedColDef<TData = Record<string, unknown>, TValue = unknown>
+  extends Omit<ColDef<TData, TValue>, 'colId' | 'headerName'> {
+  colId: string;
+  headerName: string;
+  width: number;
+  minWidth: number;
+  maxWidth: number;
+  resizable: boolean;
+  movable: boolean;
+  sortable: boolean;
+  pinned: PinnedDirection;
+  hide: boolean;
+  searchable: boolean;
+  wrapText: boolean;
+  autoHeight: boolean;
+  headerGroupPath: HeaderGroupMeta[];
+  isSelectionColumn?: boolean;
+  isDetailColumn?: boolean;
+}
+
+export interface GlobalSearchConfig {
+  enabled?: boolean;
+  placeholder?: string;
+  debounceMs?: number;
+  showResultCount?: boolean;
+  ariaLabel?: string;
+}
+
+export interface RowSelectionConfig<TData = Record<string, unknown>> {
+  mode: 'single' | 'multiple';
+  checkboxes?: boolean;
+  headerCheckbox?: boolean;
+  selectAll?: 'all' | 'filtered' | 'currentPage';
+  enableClickSelection?: boolean;
+  isRowSelectable?: (node: RowNode<TData>) => boolean;
+}
+
+export type GridThemeMode = 'auto' | 'light' | 'dark';
+export type GridDensity = 'default' | 'compact';
+
+export interface GridReadyEvent<TData = Record<string, unknown>> {
+  api: GridApi<TData>;
+}
+
+export interface RowClickedEvent<TData = Record<string, unknown>> {
+  api: GridApi<TData>;
+  node: RowNode<TData>;
+  data: TData;
+  rowIndex: number;
+  event: MouseEvent;
+}
+
+export interface CellClickedEvent<TData = Record<string, unknown>> {
+  api: GridApi<TData>;
+  node: RowNode<TData>;
+  data: TData;
+  colDef: ResolvedColDef<TData, unknown>;
+  value: unknown;
+  rowIndex: number;
+  event: MouseEvent;
+}
+
+export interface SelectionChangedEvent<TData = Record<string, unknown>> {
+  api: GridApi<TData>;
+  selectedNodes: RowNode<TData>[];
+  selectedRows: TData[];
+}
+
+export interface SortChangedEvent<TData = Record<string, unknown>> {
+  api: GridApi<TData>;
+  sortModel: SortModelItem[];
+}
+
+export interface FilterChangedEvent<TData = Record<string, unknown>> {
+  api: GridApi<TData>;
+  filterModel: FilterModel;
+  quickFilterText: string;
+}
+
+export interface ColumnResizedEvent<TData = Record<string, unknown>> {
+  api: GridApi<TData>;
+  colId: string;
+  width: number;
+  finished: boolean;
+}
+
+export interface ColumnMovedEvent<TData = Record<string, unknown>> {
+  api: GridApi<TData>;
+  colId: string;
+  toIndex: number;
+  pinned: PinnedDirection;
+}
+
+export interface ColumnPinnedEvent<TData = Record<string, unknown>> {
+  api: GridApi<TData>;
+  colId: string;
+  pinned: PinnedDirection;
+}
+
+export interface ColumnVisibilityChangedEvent<TData = Record<string, unknown>> {
+  api: GridApi<TData>;
+  colId: string;
+  visible: boolean;
+}
+
+export interface PaginationChangedEvent<TData = Record<string, unknown>> {
+  api: GridApi<TData>;
+  currentPage: number;
+  pageSize: number;
+  totalRows: number;
+  totalPages: number;
+}
+
+export interface GridEventMap<TData = Record<string, unknown>> {
+  gridReady: GridReadyEvent<TData>;
+  rowClicked: RowClickedEvent<TData>;
+  cellClicked: CellClickedEvent<TData>;
+  selectionChanged: SelectionChangedEvent<TData>;
+  sortChanged: SortChangedEvent<TData>;
+  filterChanged: FilterChangedEvent<TData>;
+  columnResized: ColumnResizedEvent<TData>;
+  columnMoved: ColumnMovedEvent<TData>;
+  columnPinned: ColumnPinnedEvent<TData>;
+  columnVisibilityChanged: ColumnVisibilityChangedEvent<TData>;
+  paginationChanged: PaginationChangedEvent<TData>;
+  cellValueChanged: CellValueChangedEvent<TData, any>;
+  stateChanged: StateChangedEvent<TData>;
+  rowDetailToggled: RowDetailToggledEvent<TData>;
+}
+
+export interface GridOptions<TData = Record<string, unknown>> {
+  rowData: TData[];
+  columnDefs: ColumnDefItem<TData>[];
+  defaultColDef?: Partial<ColDef<TData, any>>;
+  getRowId?: (params: { data: TData; index: number }) => string;
+
+  // Row model & Server-side data source
+  rowModelType?: RowModelType;
+  serverSideDatasource?: ServerSideDatasource<TData> | null;
+
+  // Master-Detail
+  masterDetail?: boolean;
+  isRowMaster?: (data: TData, node: RowNode<TData>) => boolean;
+  detailRowHeight?: number;
+  detailCellRenderer?: DetailCellRenderer<TData>;
+
+  // Pinned Summary Rows
+  pinnedTopRowData?: TData[];
+  pinnedBottomRowData?: TData[];
+  pinnedBottomSummary?: boolean | PinnedSummaryConfig;
+
+  // Global search & Toolbar tools
+  globalSearch?: boolean | GlobalSearchConfig;
+  quickFilterText?: string;
+  columnChooser?: boolean;
+  csvExport?: boolean | CsvExportParams;
+
+  // Selection
+  rowSelection?: 'single' | 'multiple' | RowSelectionConfig<TData>;
+
+  // Pagination & Virtualization
+  pagination?: boolean;
+  paginationPageSize?: number;
+  paginationPageSizeSelector?: number[] | false;
+  virtualization?: boolean | VirtualizationConfig;
+
+  // Inline Editing & Undo/Redo
+  undoRedoCellEditing?: boolean;
+  undoRedoCellEditingLimit?: number;
+
+  // Initial state
+  initialState?: Partial<GridState>;
+  initialSortModel?: SortModelItem[];
+  initialFilterModel?: FilterModel;
+
+  // Appearance & accessibility
+  rowHeight?: number;
+  headerHeight?: number;
+  theme?: GridThemeMode;
+  density?: GridDensity;
+  enableCellChangeFlash?: boolean;
+  ariaLabel?: string;
+  noRowsMessage?: string;
+  noMatchingRowsMessage?: string;
+  loading?: boolean;
+
+  // Framework adapter hook
+  componentMountAdapter?: ComponentMountAdapter;
+
+  // Event callbacks
+  onGridReady?: (event: GridReadyEvent<TData>) => void;
+  onRowClicked?: (event: RowClickedEvent<TData>) => void;
+  onCellClicked?: (event: CellClickedEvent<TData>) => void;
+  onCellValueChanged?: (event: CellValueChangedEvent<TData, any>) => void;
+  onSelectionChanged?: (event: SelectionChangedEvent<TData>) => void;
+  onSortChanged?: (event: SortChangedEvent<TData>) => void;
+  onFilterChanged?: (event: FilterChangedEvent<TData>) => void;
+  onColumnResized?: (event: ColumnResizedEvent<TData>) => void;
+  onColumnMoved?: (event: ColumnMovedEvent<TData>) => void;
+  onColumnPinned?: (event: ColumnPinnedEvent<TData>) => void;
+  onColumnVisibilityChanged?: (event: ColumnVisibilityChangedEvent<TData>) => void;
+  onPaginationChanged?: (event: PaginationChangedEvent<TData>) => void;
+  onStateChanged?: (event: StateChangedEvent<TData>) => void;
+  onRowDetailToggled?: (event: RowDetailToggledEvent<TData>) => void;
+}
+
+export interface PaginationState {
+  enabled: boolean;
+  currentPage: number;
+  pageSize: number;
+  totalRows: number;
+  totalPages: number;
+  startRow: number;
+  endRow: number;
+}
+
+export interface RowDataTransaction<TData = Record<string, unknown>> {
+  add?: TData[];
+  addIndex?: number;
+  update?: TData[];
+  remove?: TData[];
+}
+
+export interface RowDataTransactionResult<TData = Record<string, unknown>> {
+  add: RowNode<TData>[];
+  update: RowNode<TData>[];
+  remove: RowNode<TData>[];
+}
+
+export interface GridApi<TData = Record<string, unknown>> {
+  // Data
+  setRowData: (rowData: TData[]) => void;
+  applyTransaction: (transaction: RowDataTransaction<TData>) => RowDataTransactionResult<TData>;
+  setColumnDefs: (columnDefs: ColumnDefItem<TData>[]) => void;
+  updateOptions: (partial: Partial<GridOptions<TData>>) => void;
+  getRowNode: (id: string) => RowNode<TData> | undefined;
+  getDisplayedRows: () => RowNode<TData>[];
+  getFilteredRowCount: () => number;
+  getTotalRowCount: () => number;
+
+  // Global search & filters
+  setQuickFilter: (text: string) => void;
+  getQuickFilter: () => string;
+  setFilterModel: (model: FilterModel) => void;
+  getFilterModel: () => FilterModel;
+  setColumnFilter: (colId: string, model: ColumnFilterModel | null) => void;
+  clearAllFilters: () => void;
+
+  // Sorting
+  setSortModel: (model: SortModelItem[]) => void;
+  getSortModel: () => SortModelItem[];
+  toggleColumnSort: (colId: string, multiSort?: boolean) => void;
+
+  // Pagination
+  goToPage: (pageIndex: number) => void;
+  goToNextPage: () => void;
+  goToPreviousPage: () => void;
+  goToFirstPage: () => void;
+  goToLastPage: () => void;
+  setPageSize: (pageSize: number) => void;
+  getPaginationState: () => PaginationState;
+
+  // Columns
+  getColumns: () => ResolvedColDef<TData, unknown>[];
+  setColumnWidth: (colId: string, width: number, finished?: boolean) => void;
+  setColumnPinned: (colId: string, pinned: PinnedDirection) => void;
+  moveColumn: (colId: string, toIndex: number, targetPinned?: PinnedDirection) => void;
+  setColumnVisible: (colId: string, visible: boolean) => void;
+  sizeColumnsToFit: () => void;
+  autoSizeColumn: (colId: string) => void;
+  autoSizeAllColumns: () => void;
+
+  // Selection
+  selectRow: (rowId: string, selected?: boolean) => void;
+  selectAll: (scope?: 'all' | 'filtered' | 'currentPage') => void;
+  deselectAll: () => void;
+  getSelectedNodes: () => RowNode<TData>[];
+  getSelectedRows: () => TData[];
+
+  // Inline Editing & Undo/Redo
+  startEditingCell: (params: { rowId: string; colId: string }) => void;
+  stopEditing: (cancel?: boolean) => void;
+  undoCellEditing: () => boolean;
+  redoCellEditing: () => boolean;
+  canUndo: () => boolean;
+  canRedo: () => boolean;
+
+  // State Persistence
+  getState: () => GridState;
+  applyState: (state: Partial<GridState>) => void;
+  resetState: () => void;
+
+  // Export & Clipboard
+  getDataAsCsv: (params?: CsvExportParams) => string;
+  exportDataAsCsv: (params?: CsvExportParams) => void;
+
+  // Server-Side Data Source
+  setServerSideDatasource: (datasource: ServerSideDatasource<TData> | null) => void;
+  refreshServerSide: () => void;
+
+  // Master-Detail
+  setRowExpanded: (rowId: string, expanded: boolean) => void;
+  toggleRowExpanded: (rowId: string) => void;
+  expandAllRows: () => void;
+  collapseAllRows: () => void;
+  getExpandedRowIds: () => string[];
+
+  // Pinned Summary Rows
+  setPinnedTopRowData: (rows: TData[]) => void;
+  setPinnedBottomRowData: (rows: TData[]) => void;
+
+  // Theme & Lifecycle
+  setTheme: (theme: GridThemeMode) => void;
+  setDensity: (density: GridDensity) => void;
+  setLoading: (loading: boolean) => void;
+  refreshCells: () => void;
+  on: <K extends keyof GridEventMap<TData>>(
+    event: K,
+    listener: (payload: GridEventMap<TData>[K]) => void,
+  ) => () => void;
+  destroy: () => void;
+}

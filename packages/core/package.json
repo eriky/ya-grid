@@ -1,0 +1,52 @@
+{
+  "name": "@ya-grid/core",
+  "version": "0.1.0",
+  "description": "Zero-dependency framework-agnostic TypeScript data grid engine with virtualized DOM renderer and CSS-variable themes",
+  "license": "MIT",
+  "author": "Erik-Jan van Baaren <erikjan@gmail.com>",
+  "homepage": "https://github.com/eriky/ya-grid#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/eriky/ya-grid.git",
+    "directory": "packages/core"
+  },
+  "bugs": {
+    "url": "https://github.com/eriky/ya-grid/issues"
+  },
+  "keywords": [
+    "data-grid",
+    "datagrid",
+    "table",
+    "grid",
+    "typescript",
+    "virtualization",
+    "master-detail",
+    "zero-dependency"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "type": "module",
+  "sideEffects": [
+    "**/*.css"
+  ],
+  "main": "./dist/index.js",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./styles.css": "./dist/styles.css"
+  },
+  "files": [
+    "dist",
+    "LICENSE",
+    "README.md"
+  ],
+  "scripts": {
+    "build": "tsup src/index.ts --format esm --dts --clean --sourcemap && node -e \"const fs=require('fs'); fs.copyFileSync('src/styles/ya-grid.css', 'dist/styles.css');\"",
+    "typecheck": "tsc --noEmit"
+  }
+}

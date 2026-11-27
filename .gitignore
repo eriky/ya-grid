@@ -1,0 +1,12 @@
+node_modules/
+dist/
+.angular/
+.vite/
+.pnpm-store/
+coverage/
+*.tsbuildinfo
+*.tgz
+.DS_Store
+.env
+.env.*
+!.env.example

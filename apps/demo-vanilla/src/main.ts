@@ -1,0 +1,340 @@
+import '@ya-grid/core/styles.css';
+import {
+  type ColumnDefItem,
+  createGrid,
+  type GridDensity,
+  type GridThemeMode,
+} from '@ya-grid/core';
+import {
+  applyRandomLiveTick,
+  createMockServerDatasource,
+  type DatasetMode,
+  DEPARTMENTS,
+  type Employee,
+  formatSalary,
+  generateLargeEmployees,
+  LOCATIONS,
+  loadSavedGridState,
+  SAMPLE_EMPLOYEES,
+  STATUSES,
+  saveGridState,
+} from './demo-data';
+
+const STATE_KEY = 'ya-grid-demo-state-v2';
+
+document.body.style.cssText =
+  "margin:0;font-family:system-ui,-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;background:#f8fafc;color:#0f172a;";
+
+const app = document.getElementById('app')!;
+app.innerHTML = `
+  <main style="max-width: 1280px; margin: 24px auto; padding: 0 20px;">
+    <header style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:12px; margin-bottom:16px;">
+      <div>
+        <h1 style="margin:0; font-size:22px;">YA-Grid — Vanilla TypeScript Playground</h1>
+        <p style="margin:4px 0 0; color:#64748b; font-size:13.5px;">
+          Multi-level headers · Master–Detail · Pinned summary · Text wrap · Virtual 10k · Server-side 50k · Inline editing · CSV export
+        </p>
+      </div>
+      <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+        <select id="datasetSelect" aria-label="Dataset mode" style="height:32px; padding:0 8px; border-radius:6px; border:1px solid #cbd5e1; background:#fff; color:#0f172a; font-size:13px;">
+          <option value="standard">Data: 24 rows (Paginated)</option>
+          <option value="virtual10k">Data: 10,000 rows (Virtualized)</option>
+          <option value="serverSide">Data: Server-Side (50k async)</option>
+        </select>
+        <button id="wrapBtn" type="button" style="height:32px; padding:0 11px; border-radius:6px; border:1px solid #2563eb; background:#2563eb; color:#fff; font-size:13px; font-weight:600; cursor:pointer;">Wrap Text: On</button>
+        <button id="liveBtn" type="button" style="height:32px; padding:0 11px; border-radius:6px; border:1px solid #cbd5e1; background:#fff; color:#0f172a; font-size:13px; font-weight:600; cursor:pointer;">▶ Live Updates</button>
+        <select id="themeSelect" aria-label="Grid theme" style="height:32px; padding:0 8px; border-radius:6px; border:1px solid #cbd5e1; background:#fff; color:#0f172a; font-size:13px;">
+          <option value="auto">Theme: Auto</option>
+          <option value="light">Theme: Light</option>
+          <option value="dark">Theme: Dark</option>
+        </select>
+        <select id="densitySelect" aria-label="Grid density" style="height:32px; padding:0 8px; border-radius:6px; border:1px solid #cbd5e1; background:#fff; color:#0f172a; font-size:13px;">
+          <option value="default">Density: Default</option>
+          <option value="compact">Density: Compact</option>
+        </select>
+        <span id="selectedBadge" style="font-size:13px; color:#2563eb; font-weight:600;">0 selected</span>
+      </div>
+    </header>
+    <section id="grid" style="height: clamp(720px, calc(100vh - 155px), 960px);"></section>
+  </main>
+`;
+
+const statusColors: Record<Employee['status'], { bg: string; fg: string }> = {
+  Active: { bg: '#dcfce7', fg: '#166534' },
+  Remote: { bg: '#dbeafe', fg: '#1e40af' },
+  'On Leave': { bg: '#fef3c7', fg: '#92400e' },
+};
+
+let wrapText = true;
+let datasetMode: DatasetMode = 'standard';
+
+function buildColumnDefs(): ColumnDefItem<Employee>[] {
+  const wrap = wrapText && datasetMode !== 'virtual10k';
+  return [
+    {
+      groupId: 'identity',
+      headerName: 'Identity',
+      children: [
+        {
+          field: 'id',
+          headerName: 'ID',
+          width: 82,
+          pinned: 'left',
+          dataType: 'number',
+          filter: 'number',
+          aggFunc: 'count',
+          summaryFormatter: ({ value }) => `${value} rows`,
+        },
+        {
+          field: 'name',
+          headerName: 'Employee',
+          width: 170,
+          pinned: 'left',
+          filter: 'text',
+          floatingFilter: true,
+          editable: true,
+          validator: ({ value }) => (!String(value ?? '').trim() ? 'Name is required' : null),
+        },
+      ],
+    },
+    {
+      groupId: 'organization',
+      headerName: 'Organization',
+      children: [
+        {
+          field: 'department',
+          headerName: 'Department',
+          width: 135,
+          filter: 'set',
+          floatingFilter: true,
+          editable: true,
+          cellEditor: 'select',
+          cellEditorParams: { values: DEPARTMENTS },
+        },
+        {
+          field: 'role',
+          headerName: 'Role',
+          width: 195,
+          filter: 'text',
+          floatingFilter: true,
+          editable: true,
+        },
+        {
+          field: 'location',
+          headerName: 'Location',
+          width: 128,
+          filter: 'set',
+          floatingFilter: true,
+          editable: true,
+          cellEditor: 'select',
+          cellEditorParams: { values: LOCATIONS },
+        },
+        {
+          field: 'status',
+          headerName: 'Status',
+          width: 118,
+          filter: 'set',
+          floatingFilter: true,
+          editable: true,
+          cellEditor: 'select',
+          cellEditorParams: { values: STATUSES },
+          cellRenderer: ({ value }) => {
+            const status = value as Employee['status'];
+            const pill = document.createElement('span');
+            const colors = statusColors[status] ?? { bg: '#e2e8f0', fg: '#334155' };
+            pill.textContent = status;
+            pill.style.cssText = `display:inline-flex;padding:2px 9px;border-radius:999px;font-size:12px;font-weight:600;background:${colors.bg};color:${colors.fg};`;
+            return pill;
+          },
+        },
+      ],
+    },
+    {
+      groupId: 'compensation',
+      headerName: 'Compensation & Notes',
+      children: [
+        {
+          field: 'salary',
+          headerName: 'Salary',
+          width: 155,
+          dataType: 'number',
+          filter: 'number',
+          editable: true,
+          cellEditor: 'number',
+          cellEditorParams: { min: 40000, max: 300000, step: 1000 },
+          validator: ({ value }) => {
+            const n = Number(value);
+            if (Number.isNaN(n) || n < 40000 || n > 300000) {
+              return 'Salary must be $40,000–$300,000';
+            }
+            return null;
+          },
+          aggFunc: 'avg',
+          summaryFormatter: ({ value }) => `Avg ${formatSalary(value)}`,
+          valueFormatter: ({ value }) => formatSalary(value),
+          cellRenderer: ({ value, formattedValue }) => {
+            const pct = Math.min(100, Math.max(8, Math.round((Number(value ?? 0) / 170000) * 100)));
+            const wrapEl = document.createElement('div');
+            wrapEl.style.cssText = 'display:flex;flex-direction:column;gap:3px;width:100%;';
+            const lbl = document.createElement('span');
+            lbl.textContent = formattedValue;
+            lbl.style.cssText = 'font-size:12px;font-variant-numeric:tabular-nums;font-weight:600;';
+            const track = document.createElement('div');
+            track.style.cssText =
+              'height:4px;border-radius:999px;background:color-mix(in srgb, currentColor 14%, transparent);overflow:hidden;';
+            const fill = document.createElement('div');
+            fill.style.cssText = `height:100%;width:${pct}%;background:var(--ya-accent,#2563eb);border-radius:999px;`;
+            track.appendChild(fill);
+            wrapEl.append(lbl, track);
+            return wrapEl;
+          },
+        },
+        {
+          field: 'hiredAt',
+          headerName: 'Hired',
+          width: 118,
+          dataType: 'date',
+          filter: 'date',
+          editable: true,
+          cellEditor: 'date',
+        },
+        {
+          field: 'notes',
+          headerName: 'Notes',
+          width: 260,
+          minWidth: 240,
+          flex: 1,
+          filter: 'text',
+          editable: true,
+          wrapText: wrap,
+          autoHeight: wrap,
+        },
+      ],
+    },
+  ];
+}
+
+const selectedBadge = document.getElementById('selectedBadge')!;
+const serverDatasource = createMockServerDatasource(50000);
+let rows = SAMPLE_EMPLOYEES.map((e) => ({ ...e }));
+
+const api = createGrid<Employee>(document.getElementById('grid')!, {
+  rowData: rows,
+  columnDefs: buildColumnDefs(),
+  defaultColDef: { sortable: true, resizable: true, movable: true },
+  getRowId: ({ data }) => String(data.id),
+  masterDetail: true,
+  detailCellRenderer: ({ data: emp }) => {
+    const colors = statusColors[emp.status] ?? { bg: '#e2e8f0', fg: '#334155' };
+    const card = document.createElement('div');
+    card.style.cssText = 'display:flex;flex-direction:column;gap:8px;';
+    card.innerHTML = `
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;">
+        <div><strong>${emp.name}</strong><span style="color:var(--ya-text-secondary,#64748b);font-size:13px;"> · ${emp.role} (${emp.department})</span></div>
+        <span style="display:inline-flex;padding:2px 9px;border-radius:999px;font-size:12px;font-weight:600;background:${colors.bg};color:${colors.fg};">${emp.status}</span>
+      </div>
+      <p style="margin:0;font-size:13px;color:var(--ya-text-secondary,#475569);">${emp.notes}</p>
+      <div style="display:flex;flex-wrap:wrap;gap:20px;padding-top:6px;border-top:1px solid var(--ya-border-color,#e2e8f0);">
+        <div style="display:flex;flex-direction:column;gap:2px;"><span style="font-size:11px;text-transform:uppercase;color:var(--ya-text-secondary,#64748b);">Base Salary</span><span style="font-size:13.5px;font-weight:600;">${formatSalary(emp.salary)}</span></div>
+        <div style="display:flex;flex-direction:column;gap:2px;"><span style="font-size:11px;text-transform:uppercase;color:var(--ya-text-secondary,#64748b);">Est. 15% Bonus</span><span style="font-size:13.5px;font-weight:600;">${formatSalary(Math.round(emp.salary * 0.15))}</span></div>
+        <div style="display:flex;flex-direction:column;gap:2px;"><span style="font-size:11px;text-transform:uppercase;color:var(--ya-text-secondary,#64748b);">Total Comp</span><span style="font-size:13.5px;font-weight:600;">${formatSalary(Math.round(emp.salary * 1.15))}</span></div>
+        <div style="display:flex;flex-direction:column;gap:2px;"><span style="font-size:11px;text-transform:uppercase;color:var(--ya-text-secondary,#64748b);">Location</span><span style="font-size:13.5px;font-weight:600;">${emp.location}</span></div>
+        <div style="display:flex;flex-direction:column;gap:2px;"><span style="font-size:11px;text-transform:uppercase;color:var(--ya-text-secondary,#64748b);">Hired</span><span style="font-size:13.5px;font-weight:600;">${emp.hiredAt}</span></div>
+      </div>
+    `;
+    return card;
+  },
+  pinnedBottomSummary: { label: 'Summary', labelColId: 'name' },
+  globalSearch: { placeholder: 'Search name, role, city, department, notes…' },
+  columnChooser: true,
+  csvExport: { fileName: 'ya-grid-employees.csv' },
+  rowSelection: 'multiple',
+  pagination: true,
+  paginationPageSize: 10,
+  paginationPageSizeSelector: [5, 10, 25, 50],
+  initialState: loadSavedGridState(STATE_KEY),
+  enableCellChangeFlash: true,
+  onSelectionChanged: ({ selectedRows }) => {
+    selectedBadge.textContent = `${selectedRows.length} selected`;
+  },
+  onStateChanged: ({ state }) => saveGridState(STATE_KEY, state),
+});
+
+const wrapBtn = document.getElementById('wrapBtn') as HTMLButtonElement;
+wrapBtn.addEventListener('click', () => {
+  wrapText = !wrapText;
+  wrapBtn.textContent = wrapText ? 'Wrap Text: On' : 'Wrap Text: Off';
+  wrapBtn.style.background = wrapText ? '#2563eb' : '#fff';
+  wrapBtn.style.borderColor = wrapText ? '#2563eb' : '#cbd5e1';
+  wrapBtn.style.color = wrapText ? '#fff' : '#0f172a';
+  api.setColumnDefs(buildColumnDefs());
+});
+
+const liveBtn = document.getElementById('liveBtn') as HTMLButtonElement;
+let liveTimer: ReturnType<typeof setInterval> | null = null;
+const stopLive = () => {
+  if (liveTimer) {
+    clearInterval(liveTimer);
+    liveTimer = null;
+  }
+  liveBtn.textContent = '▶ Live Updates';
+  liveBtn.style.background = '#fff';
+  liveBtn.style.borderColor = '#cbd5e1';
+  liveBtn.style.color = '#0f172a';
+};
+
+liveBtn.addEventListener('click', () => {
+  if (liveTimer) {
+    stopLive();
+  } else {
+    liveBtn.textContent = '⏸ Pause Live';
+    liveBtn.style.background = '#2563eb';
+    liveBtn.style.borderColor = '#2563eb';
+    liveBtn.style.color = '#fff';
+    liveTimer = setInterval(() => {
+      const tick = applyRandomLiveTick(rows);
+      rows = tick.nextRows;
+      api.applyTransaction({ update: tick.updated });
+    }, 2500);
+  }
+});
+
+document.getElementById('datasetSelect')!.addEventListener('change', (e) => {
+  datasetMode = (e.target as HTMLSelectElement).value as DatasetMode;
+  stopLive();
+  liveBtn.disabled = datasetMode === 'serverSide';
+  liveBtn.style.opacity = datasetMode === 'serverSide' ? '0.45' : '1';
+  wrapBtn.disabled = datasetMode === 'virtual10k';
+  wrapBtn.style.opacity = datasetMode === 'virtual10k' ? '0.45' : '1';
+  if (datasetMode === 'standard') {
+    rows = SAMPLE_EMPLOYEES.map((emp) => ({ ...emp }));
+    api.updateOptions({
+      rowModelType: 'clientSide',
+      pagination: true,
+      columnDefs: buildColumnDefs(),
+      rowData: rows,
+    });
+  } else if (datasetMode === 'virtual10k') {
+    rows = generateLargeEmployees(10000);
+    api.updateOptions({
+      rowModelType: 'clientSide',
+      pagination: false,
+      columnDefs: buildColumnDefs(),
+      rowData: rows,
+    });
+  } else {
+    api.updateOptions({
+      rowModelType: 'serverSide',
+      serverSideDatasource: serverDatasource,
+      pagination: true,
+      columnDefs: buildColumnDefs(),
+    });
+  }
+});
+
+document.getElementById('themeSelect')!.addEventListener('change', (e) => {
+  api.setTheme((e.target as HTMLSelectElement).value as GridThemeMode);
+});
+document.getElementById('densitySelect')!.addEventListener('change', (e) => {
+  api.setDensity((e.target as HTMLSelectElement).value as GridDensity);
+});

@@ -1,0 +1,240 @@
+import type {
+  FilterModel,
+  GridApi,
+  PaginationState,
+  ResolvedColDef,
+  RowModelType,
+  RowNode,
+  SortModelItem,
+} from '../api/types.js';
+import { filterRowNodes, getFormattedCellValue, getRawCellValue } from './filter-engine.js';
+import { sortRowNodes } from './sort-engine.js';
+
+export class RowModel<TData = Record<string, unknown>> {
+  private mode: RowModelType = 'clientSide';
+  private allNodes: RowNode<TData>[] = [];
+  private nodeById = new Map<string, RowNode<TData>>();
+  private filteredNodes: RowNode<TData>[] = [];
+  private sortedNodes: RowNode<TData>[] = [];
+  private displayedNodes: RowNode<TData>[] = [];
+
+  private serverTotalRows = 0;
+  private serverDistinctValues: Record<string, string[]> = {};
+
+  private currentPage = 0;
+  private pageSize = 25;
+  private paginationEnabled = false;
+
+  setMode(mode: RowModelType): void {
+    this.mode = mode;
+  }
+
+  getMode(): RowModelType {
+    return this.mode;
+  }
+
+  setRowData(
+    rowData: TData[],
+    getRowId?: (params: { data: TData; index: number }) => string,
+    selectedIds?: ReadonlySet<string>,
+  ): void {
+    const nextNodes: RowNode<TData>[] = [];
+    const nextMap = new Map<string, RowNode<TData>>();
+
+    rowData.forEach((data, index) => {
+      const id = getRowId ? String(getRowId({ data, index })) : String(index);
+      const node: RowNode<TData> = {
+        id,
+        data,
+        sourceIndex: index,
+        rowIndex: index,
+        selected: selectedIds ? selectedIds.has(id) : false,
+      };
+      nextNodes.push(node);
+      nextMap.set(id, node);
+    });
+
+    this.allNodes = nextNodes;
+    this.nodeById = nextMap;
+  }
+
+  setServerPageData(
+    rows: TData[],
+    totalRows: number,
+    getRowId?: (params: { data: TData; index: number }) => string,
+    selectedIds?: ReadonlySet<string>,
+    distinctValues?: Record<string, string[]>,
+  ): void {
+    this.serverTotalRows = Math.max(0, totalRows);
+    if (distinctValues) {
+      this.serverDistinctValues = { ...this.serverDistinctValues, ...distinctValues };
+    }
+    const offset = this.paginationEnabled ? this.currentPage * this.pageSize : 0;
+    const nextNodes: RowNode<TData>[] = [];
+    const nextMap = new Map<string, RowNode<TData>>();
+
+    rows.forEach((data, index) => {
+      const globalIdx = offset + index;
+      const id = getRowId ? String(getRowId({ data, index: globalIdx })) : String(globalIdx);
+      const node: RowNode<TData> = {
+        id,
+        data,
+        sourceIndex: globalIdx,
+        rowIndex: index,
+        selected: selectedIds ? selectedIds.has(id) : false,
+      };
+      nextNodes.push(node);
+      nextMap.set(id, node);
+    });
+
+    this.allNodes = nextNodes;
+    this.nodeById = nextMap;
+    this.filteredNodes = nextNodes;
+    this.sortedNodes = nextNodes;
+    this.displayedNodes = nextNodes;
+  }
+
+  configurePagination(enabled: boolean, pageSize: number): void {
+    this.paginationEnabled = enabled;
+    this.pageSize = Math.max(1, pageSize);
+  }
+
+  setCurrentPage(pageIndex: number): boolean {
+    const totalPages = this.getTotalPages();
+    const maxPage = totalPages > 0 ? totalPages - 1 : Math.max(0, pageIndex);
+    const clamped = Math.max(0, Math.min(maxPage, pageIndex));
+    if (clamped === this.currentPage) return false;
+    this.currentPage = clamped;
+    if (this.mode === 'clientSide') {
+      this.sliceDisplayedRows();
+    }
+    return true;
+  }
+
+  setPageSize(pageSize: number): boolean {
+    const next = Math.max(1, Math.floor(pageSize));
+    if (next === this.pageSize) return false;
+    this.pageSize = next;
+    this.currentPage = 0;
+    if (this.mode === 'clientSide') {
+      this.sliceDisplayedRows();
+    }
+    return true;
+  }
+
+  resetPage(): void {
+    this.currentPage = 0;
+  }
+
+  recompute(
+    columns: ResolvedColDef<TData, unknown>[],
+    filterModel: FilterModel,
+    quickFilterText: string,
+    sortModel: SortModelItem[],
+    api: GridApi<TData>,
+  ): void {
+    if (this.mode === 'serverSide') {
+      this.displayedNodes.forEach((node, idx) => {
+        node.rowIndex = idx;
+      });
+      return;
+    }
+    this.filteredNodes = filterRowNodes(this.allNodes, columns, filterModel, quickFilterText, api);
+    this.sortedNodes = sortRowNodes(this.filteredNodes, sortModel, columns, api);
+    this.sliceDisplayedRows();
+  }
+
+  private sliceDisplayedRows(): void {
+    if (!this.paginationEnabled) {
+      this.displayedNodes = this.sortedNodes;
+      this.currentPage = 0;
+    } else {
+      const totalPages = this.getTotalPages();
+      if (this.currentPage >= totalPages) {
+        this.currentPage = Math.max(0, totalPages - 1);
+      }
+      const start = this.currentPage * this.pageSize;
+      const end = start + this.pageSize;
+      this.displayedNodes = this.sortedNodes.slice(start, end);
+    }
+
+    this.displayedNodes.forEach((node, idx) => {
+      node.rowIndex = idx;
+    });
+  }
+
+  private getTotalRowCountInternal(): number {
+    return this.mode === 'serverSide' ? this.serverTotalRows : this.sortedNodes.length;
+  }
+
+  private getTotalPages(): number {
+    const total = this.getTotalRowCountInternal();
+    if (!this.paginationEnabled) return total > 0 ? 1 : 0;
+    return Math.ceil(total / this.pageSize);
+  }
+
+  getAllNodes(): RowNode<TData>[] {
+    return this.allNodes;
+  }
+
+  getFilteredNodes(): RowNode<TData>[] {
+    return this.filteredNodes;
+  }
+
+  getFilteredCount(): number {
+    return this.mode === 'serverSide' ? this.serverTotalRows : this.filteredNodes.length;
+  }
+
+  getTotalCount(): number {
+    return this.mode === 'serverSide' ? this.serverTotalRows : this.allNodes.length;
+  }
+
+  getSortedNodes(): RowNode<TData>[] {
+    return this.sortedNodes;
+  }
+
+  getDisplayedNodes(): RowNode<TData>[] {
+    return this.displayedNodes;
+  }
+
+  getNodeById(id: string): RowNode<TData> | undefined {
+    return this.nodeById.get(id);
+  }
+
+  getPaginationState(): PaginationState {
+    const totalRows = this.getTotalRowCountInternal();
+    const totalPages = this.getTotalPages();
+    const startRow =
+      totalRows === 0 ? 0 : this.paginationEnabled ? this.currentPage * this.pageSize + 1 : 1;
+    const endRow =
+      totalRows === 0
+        ? 0
+        : this.paginationEnabled
+          ? Math.min(totalRows, (this.currentPage + 1) * this.pageSize)
+          : Math.min(totalRows, this.displayedNodes.length);
+
+    return {
+      enabled: this.paginationEnabled,
+      currentPage: this.currentPage,
+      pageSize: this.pageSize,
+      totalRows,
+      totalPages,
+      startRow,
+      endRow,
+    };
+  }
+
+  getDistinctValues(colDef: ResolvedColDef<TData, unknown>, api: GridApi<TData>): string[] {
+    if (this.mode === 'serverSide' && this.serverDistinctValues[colDef.colId]) {
+      return [...this.serverDistinctValues[colDef.colId]!];
+    }
+    const values = new Set<string>();
+    for (const node of this.allNodes) {
+      const raw = getRawCellValue(node, colDef, api);
+      const formatted = getFormattedCellValue(node, colDef, raw, api);
+      values.add(formatted || (raw == null ? '(Blank)' : String(raw)));
+    }
+    const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
+    return [...values].sort((a, b) => collator.compare(a, b));
+  }
+}
