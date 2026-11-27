@@ -25,6 +25,13 @@ export class RowModel<TData = Record<string, unknown>> {
   private pageSize = 25;
   private paginationEnabled = false;
 
+  /**
+   * Default row ids (no getRowId) are tied to the row object, so they survive removals and
+   * re-orderings. The first load still yields "0".."n-1", matching the row positions.
+   */
+  private autoIds = new WeakMap<object, string>();
+  private nextAutoId = 0;
+
   setMode(mode: RowModelType): void {
     this.mode = mode;
   }
@@ -42,7 +49,7 @@ export class RowModel<TData = Record<string, unknown>> {
     const nextMap = new Map<string, RowNode<TData>>();
 
     rowData.forEach((data, index) => {
-      const id = getRowId ? String(getRowId({ data, index })) : String(index);
+      const id = getRowId ? String(getRowId({ data, index })) : this.autoRowId(data, nextMap);
       const node: RowNode<TData> = {
         id,
         data,
@@ -56,6 +63,18 @@ export class RowModel<TData = Record<string, unknown>> {
 
     this.allNodes = nextNodes;
     this.nodeById = nextMap;
+  }
+
+  private autoRowId(data: TData, used: Map<string, unknown>): string {
+    if (typeof data === 'object' && data !== null) {
+      const existing = this.autoIds.get(data);
+      // The same object listed twice still needs two distinct ids
+      if (existing !== undefined && !used.has(existing)) return existing;
+      const id = String(this.nextAutoId++);
+      if (existing === undefined) this.autoIds.set(data, id);
+      return id;
+    }
+    return String(this.nextAutoId++);
   }
 
   setServerPageData(

@@ -33,6 +33,27 @@ export function getRawCellValue<TData>(
   return current;
 }
 
+/**
+ * Formats a Date as `YYYY-MM-DD` using its local calendar day. Dates built with
+ * `new Date(y, m, d)` represent local midnight, so formatting them in UTC would shift
+ * them to the previous day for anyone east of Greenwich.
+ */
+export function formatLocalDate(date: Date): string {
+  if (Number.isNaN(date.getTime())) return '';
+  const y = String(date.getFullYear()).padStart(4, '0');
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+/** Parses `YYYY-MM-DD` into a local-midnight Date, or returns null. */
+export function parseLocalDate(value: string): Date | null {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value.trim());
+  if (!match) return null;
+  const date = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
+  return Number.isNaN(date.getTime()) ? null : date;
+}
+
 export function getFormattedCellValue<TData>(
   node: RowNode<TData>,
   colDef: ResolvedColDef<TData, unknown>,
@@ -49,8 +70,7 @@ export function getFormattedCellValue<TData>(
     });
   }
   if (rawValue === null || rawValue === undefined) return '';
-  if (rawValue instanceof Date)
-    return Number.isNaN(rawValue.getTime()) ? '' : rawValue.toISOString().slice(0, 10);
+  if (rawValue instanceof Date) return formatLocalDate(rawValue);
   return String(rawValue);
 }
 
@@ -91,7 +111,7 @@ export function buildQuickFilterHaystack<TData>(
       parts.push(formatted);
     }
     if (raw !== null && raw !== undefined) {
-      const rawStr = raw instanceof Date ? raw.toISOString().slice(0, 10) : String(raw);
+      const rawStr = raw instanceof Date ? formatLocalDate(raw) : String(raw);
       if (rawStr && rawStr !== formatted) {
         parts.push(rawStr);
       }
@@ -182,17 +202,21 @@ function matchesNumberFilter(value: unknown, model: NumberFilterModel): boolean 
   }
 }
 
+/** Local calendar day of a Date, as a comparable day number (UTC ms of that y/m/d). */
+function localDayMs(d: Date): number | null {
+  if (Number.isNaN(d.getTime())) return null;
+  return Date.UTC(d.getFullYear(), d.getMonth(), d.getDate());
+}
+
+/**
+ * Normalises a cell or filter value to a calendar day. Date objects and timestamps use
+ * their local calendar day (matching how they are displayed); `YYYY-MM-DD…` strings keep
+ * their literal day in every time zone.
+ */
 function toDateDayMs(value: unknown): number | null {
   if (value === null || value === undefined || value === '') return null;
-  if (value instanceof Date) {
-    if (Number.isNaN(value.getTime())) return null;
-    return Date.UTC(value.getUTCFullYear(), value.getUTCMonth(), value.getUTCDate());
-  }
-  if (typeof value === 'number') {
-    const d = new Date(value);
-    if (Number.isNaN(d.getTime())) return null;
-    return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
-  }
+  if (value instanceof Date) return localDayMs(value);
+  if (typeof value === 'number') return localDayMs(new Date(value));
   const str = String(value).trim();
   const isoMatch = /^(\d{4})-(\d{2})-(\d{2})/.exec(str);
   if (isoMatch) {
@@ -200,8 +224,7 @@ function toDateDayMs(value: unknown): number | null {
   }
   const parsed = Date.parse(str);
   if (Number.isNaN(parsed)) return null;
-  const d = new Date(parsed);
-  return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
+  return localDayMs(new Date(parsed));
 }
 
 function matchesDateFilter(value: unknown, model: DateFilterModel): boolean {

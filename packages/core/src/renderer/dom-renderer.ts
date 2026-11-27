@@ -24,6 +24,7 @@ import type {
 } from '../api/types.js';
 import type { ColumnZones, HeaderGroupRowZones } from '../columns/column-controller.js';
 import {
+  formatLocalDate,
   getFormattedCellValue,
   getRawCellValue,
   resolveColumnFilterType,
@@ -131,6 +132,17 @@ function supportsAnchorPositioning(): boolean {
     typeof CSS.supports === 'function' &&
     CSS.supports('position-area: block-end')
   );
+}
+
+/** String shown in an inline text/number/date editor for a raw cell value. */
+function toEditorInputValue(rawVal: unknown, editorType: string): string {
+  if (rawVal == null) return '';
+  if (editorType === 'date') {
+    if (rawVal instanceof Date) return formatLocalDate(rawVal);
+    const iso = /^\d{4}-\d{2}-\d{2}/.exec(String(rawVal));
+    return iso ? iso[0] : '';
+  }
+  return String(rawVal);
 }
 
 function escapeAttr(value: string): string {
@@ -1938,7 +1950,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
       } else {
         input.type = editorType === 'number' ? 'number' : editorType === 'date' ? 'date' : 'text';
         input.className = 'ya-cell-editor-input';
-        input.value = rawVal == null ? '' : String(rawVal);
+        input.value = toEditorInputValue(rawVal, editorType);
         if (col.cellEditorParams?.min !== undefined) input.min = String(col.cellEditorParams.min);
         if (col.cellEditorParams?.max !== undefined) input.max = String(col.cellEditorParams.max);
         if (col.cellEditorParams?.step !== undefined)
