@@ -468,10 +468,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
       if (supportsNativePopover()) return;
       if (this.popoverEl.dataset.yaPopoverOpen !== 'true') return;
       const target = e.target as Node;
-      if (
-        !this.popoverEl.contains(target) &&
-        (!this.activePopoverTrigger || !this.activePopoverTrigger.contains(target))
-      ) {
+      if (!this.popoverEl.contains(target) && !this.activePopoverTrigger?.contains(target)) {
         this.closePopover();
       }
     };
@@ -979,7 +976,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
 
   renderToolbar(): void {
     const config = this.callbacks.getGlobalSearchConfig();
-    const showSearch = Boolean(config && config.enabled);
+    const showSearch = Boolean(config?.enabled);
     const showChooser = this.callbacks.getColumnChooserEnabled();
     const showExport = this.callbacks.getCsvExportEnabled();
 
@@ -2465,7 +2462,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
     };
 
     const mountAdapter = this.callbacks.getMountAdapter();
-    if (mountAdapter && mountAdapter.canMount(col.cellRenderer, col.colId)) {
+    if (mountAdapter?.canMount(col.cellRenderer, col.colId)) {
       const handle = mountAdapter.mount(cell, col.cellRenderer, params);
       this.mountedHandleMap.set(handleKey, handle);
       return;

@@ -131,7 +131,7 @@ export class SelectionController<TData = Record<string, unknown>> {
     displayedNodes: RowNode<TData>[],
     allNodes: RowNode<TData>[],
   ): boolean {
-    if (!this.config || this.config.mode !== 'multiple') {
+    if (this.config?.mode !== 'multiple') {
       return this.selectRow(targetNode, allNodes);
     }
     if (!this.lastAnchorId) {
@@ -163,7 +163,7 @@ export class SelectionController<TData = Record<string, unknown>> {
   }
 
   selectAll(targetNodes: RowNode<TData>[], allNodes: RowNode<TData>[]): boolean {
-    if (!this.config || this.config.mode !== 'multiple') return false;
+    if (this.config?.mode !== 'multiple') return false;
     let changed = false;
     for (const node of targetNodes) {
       if (this.isSelectable(node) && !this.selectedIds.has(node.id)) {

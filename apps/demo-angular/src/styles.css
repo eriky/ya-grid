@@ -1,8 +1,8 @@
-@import '@ya-grid/core/styles.css';
+@import "@ya-grid/core/styles.css";
 
 body {
   margin: 0;
-  font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   background: #f8fafc;
   color: #0f172a;
 }

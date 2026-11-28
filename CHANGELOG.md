@@ -5,6 +5,27 @@ All notable changes to **YA-Grid** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+- **React:** custom cell renderers no longer crash the whole React tree when a cell value changes or a cell is edited; event callbacks always see the latest props; changing one prop no longer re-applies all others (which undid `applyTransaction`, cleared the user's search and reset theme/density set via the API).
+- **Angular:** only bound, changed inputs are sent to the grid (unbound `theme`/`density`/`loading` no longer reset API changes); `getApi()` works inside `(gridReady)`; components with a plain `params` field receive their params; template changes re-render cells; the published `package.json` no longer points `main`/`types` at missing files.
+- **Virtual scrolling:** no more blank viewport at the bottom of long grids or after filtering while scrolled; `--ya-row-height` overrides and viewport height changes are respected.
+- **Pinned summary:** `avg` is no longer rounded to an integer, blank cells are no longer counted as `0`, and `min`/`max` no longer overflow the stack on very large data sets.
+- **Dates** are displayed and filtered by their local calendar day (they showed one day early east of UTC); the date editor opens with the cell's date.
+- **Selection:** server-side selection survives page/sort/filter changes; `selectionChanged` fires when selected rows leave the data.
+- **Editing:** open editors survive re-renders (scrolling, live updates); the select editor no longer writes its first option into empty cells or mutates `cellEditorParams.values`; Tab at the last editable cell keeps focus in the grid; destroying the grid while editing no longer fires callbacks.
+- **Rendering:** `cellClass` classes are removed when they stop applying; popovers anchor to the button that opened them; the horizontal scrollbar sits at the bottom of the grid; pinned columns stay aligned with classic scrollbars; column resize uses pointer capture.
+- **Accessibility:** one `role="row"` per data row, correct `aria-rowindex`/`aria-rowcount` with pagination, header groups and pinned rows; Ctrl+End/Home and PageUp/PageDown work in virtualized grids.
+- **Filters & options:** floating filters keep the popover's operator; the set filter popover ignores values that left the data; `updateOptions` applies `globalSearch`, `columnChooser`, `csvExport`, `virtualization`, detail options, messages, `getRowId` and `rowHeight` after creation; a failed clipboard write no longer causes an unhandled rejection.
+
+### Changed
+- Default row IDs (no `getRowId`) follow the row object instead of its position, so removals no longer shift selection, expansion and undo onto other rows. The first load still produces `"0"`…`"n-1"`.
+- Dates are formatted, searched and filtered in local time instead of UTC.
+- CSV export neutralises spreadsheet formulas by default (`sanitizeFormulas: false` to opt out) and uses on-screen column order.
+- A new `columnDefs` array keeps the user's column widths, order, pinning and visibility; `resetState()` restores the definitions.
+- `api.setDensity()` and row height changes re-render the body.
+
 ## [0.1.0] - 2026-11-27
 
 ### Added

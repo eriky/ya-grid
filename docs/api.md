@@ -17,7 +17,7 @@ Passed as the second argument to `createGrid(container, options)`, as Signal inp
 | `rowData` | `TData[]` | `[]` | Row items rendered by the grid (client-side row model). |
 | `columnDefs` | `ColumnDefItem<TData>[]` | `[]` | Leaf `ColDef` items and/or nested `ColGroupDef` column groups. |
 | `defaultColDef` | `Partial<ColDef<TData>>` | `undefined` | Defaults merged into every leaf `ColDef`. |
-| `getRowId` | `({ data, index }) => string` | `String(index)` | Stable unique ID per row. **Required** for `applyTransaction`, reliable selection, editing, and Master–Detail across live updates. |
+| `getRowId` | `({ data, index }) => string` | auto | Stable unique ID per row. Without it, each row object gets an ID on first sight (`"0"`, `"1"`, … on the first load) that follows the object, so it survives removals and reordering but not replacing rows with new objects. Provide `getRowId` for `applyTransaction` updates, for immutable data (new objects per update), and for server-side selection across pages. |
 
 ### Row Model & Server-Side Data
 
@@ -124,7 +124,7 @@ interface ColGroupDef<TData> {
 | `hide` | `boolean` | Hides the column (can be toggled back via Column Chooser or `setColumnVisible`). |
 | `align` | `'left' \| 'center' \| 'right'` | Horizontal cell alignment. |
 | `sortable` | `boolean` | Enables column sorting (`true` by default). |
-| `dataType` | `'text' \| 'number' \| 'date' \| 'boolean'` | Controls default sort comparator, editor, and filter behavior. |
+| `dataType` | `'text' \| 'number' \| 'date' \| 'boolean'` | Controls default sort comparator, editor, and filter behavior. Dates: `Date` objects and timestamps are shown, searched and filtered by their **local** calendar day (`YYYY-MM-DD`); `YYYY-MM-DD` strings keep their literal day. The date editor keeps `Date` values as `Date` objects (local midnight). |
 | `comparator` | `(a, b, nodeA, nodeB) => number` | Custom sort comparator. |
 | `filter` | `boolean \| 'text' \| 'number' \| 'date' \| 'set' \| CustomFilterDef` | Enables header filter popover. |
 | `floatingFilter` | `boolean` | Renders an inline filter input/dropdown beneath the column header. |
@@ -134,7 +134,7 @@ interface ColGroupDef<TData> {
 | `autoHeight` | `boolean` | Auto-measures row height across pinned and center zones to fit wrapped content. |
 | `cellClass` / `headerClass` | `string \| string[] \| ((params) => ...)` | Extra CSS class(es) for cells or headers. |
 | `enableCellChangeFlash` | `boolean` | Per-column override for live cell change flashing. |
-| `aggFunc` | `'sum' \| 'avg' \| 'min' \| 'max' \| 'count' \| ((params) => unknown)` | Aggregation used by `pinnedBottomSummary`. |
+| `aggFunc` | `'sum' \| 'avg' \| 'min' \| 'max' \| 'count' \| ((params) => unknown)` | Aggregation used by `pinnedBottomSummary`. Built-in functions skip blank (`null`, `undefined`, empty) and non-numeric cells; `count` counts non-blank cells. Without a `valueFormatter`/`summaryFormatter`, `avg` is shown with at most two decimals. |
 | `summaryFormatter` | `({ value, colDef, api }) => string` | Formats the aggregated value in the pinned summary row. |
 
 ---
@@ -146,7 +146,7 @@ Returned by `createGrid(...)` and passed on `(gridReady)` (Angular) / `onGridRea
 ### Data & Live Transactions
 - `setRowData(rows)` — Replaces all client-side rows.
 - `applyTransaction({ add?, addIndex?, update?, remove? })` — Incrementally mutates rows with surgical in-place cell patching and change flashing; returns `{ add, update, remove }` affected `RowNode`s.
-- `setColumnDefs(columnDefs)` / `updateOptions(partial)` — Dynamically updates columns or options.
+- `setColumnDefs(columnDefs)` / `updateOptions(partial)` — Dynamically updates columns or options. Column changes the user (or the API) made — width, order, pinning, visibility — are kept for columns that still exist; `resetState()` clears them.
 - `getRowNode(id)` / `getDisplayedRows()` / `getFilteredRowCount()` / `getTotalRowCount()`
 
 ### Search, Filters & Sorting
@@ -157,7 +157,7 @@ Returned by `createGrid(...)` and passed on `(gridReady)` (Angular) / `onGridRea
 ### Columns, Selection & Pagination
 - `getColumns()` / `setColumnWidth(colId, width, finished?)` / `setColumnPinned(colId, pinned)` / `moveColumn(colId, toIndex, targetPinned?)` / `setColumnVisible(colId, visible)`
 - `sizeColumnsToFit()` / `autoSizeColumn(colId)` / `autoSizeAllColumns()`
-- `selectRow(rowId, selected?)` / `selectAll(scope?)` / `deselectAll()` / `getSelectedNodes()` / `getSelectedRows()`
+- `selectRow(rowId, selected?)` / `selectAll(scope?)` / `deselectAll()` / `getSelectedNodes()` / `getSelectedRows()` — in the server-side row model, selection is kept across page, sort and filter changes, and these return selected rows from other pages too (as last loaded). `selectionChanged` also fires when selected rows disappear from client-side data.
 - `goToPage(index)` / `goToNextPage()` / `goToPreviousPage()` / `goToFirstPage()` / `goToLastPage()` / `setPageSize(size)` / `getPaginationState()`
 
 ### Inline Editing & Undo/Redo
@@ -166,7 +166,7 @@ Returned by `createGrid(...)` and passed on `(gridReady)` (Angular) / `onGridRea
 
 ### State Persistence & CSV Export
 - `getState()` / `applyState(partialState)` / `resetState()`
-- `getDataAsCsv(params?)` / `exportDataAsCsv(params?)`
+- `getDataAsCsv(params?)` / `exportDataAsCsv(params?)` — columns in on-screen order. `CsvExportParams`: `{ fileName?, onlySelected?, includeHiddenColumns?, columnSeparator?, columnIds?, skipHeader?, sanitizeFormulas? }`. `sanitizeFormulas` (default `true`) prefixes text cells starting with `=`, `+`, `-`, `@`, tab or carriage return with `'` so spreadsheet apps do not run them as formulas; numbers such as `-5` are unchanged.
 
 ### Master–Detail, Pinned Summary & Server-Side
 - `setRowExpanded(rowId, expanded)` / `toggleRowExpanded(rowId)` / `expandAllRows()` / `collapseAllRows()` / `getExpandedRowIds()`

@@ -198,6 +198,7 @@
   }
 
   .ya-grid [hidden] {
+    /* biome-ignore lint/complexity/noImportantStyles: `hidden` must win over component display rules */
     display: none !important;
   }
 
@@ -666,6 +667,7 @@
 
   .ya-header-cell:hover .ya-header-actions,
   .ya-header-cell:focus-within .ya-header-actions,
+  /* biome-ignore lint/style/noDescendingSpecificity: state rule; specificity, not order, decides */
   .ya-header-actions:has(.ya-active) {
     opacity: 1;
     pointer-events: auto;
@@ -1034,6 +1036,7 @@
   }
 
   .ya-cell-editor-invalid {
+    /* biome-ignore lint/complexity/noImportantStyles: overrides the editor's focus border color */
     border-color: #dc2626 !important;
   }
 
@@ -1110,6 +1113,7 @@
     text-align: center;
   }
 
+  /* biome-ignore lint/style/noDescendingSpecificity: base cell value rule; specificity, not order, decides */
   .ya-cell-value {
     display: block;
     min-inline-size: 0;
@@ -1359,6 +1363,7 @@
     color: var(--ya-accent);
   }
 
+  /* biome-ignore lint/style/noDescendingSpecificity: state rule; specificity, not order, decides */
   .ya-page-btn:disabled {
     opacity: 0.4;
     cursor: not-allowed;

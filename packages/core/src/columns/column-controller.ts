@@ -374,7 +374,7 @@ export class ColumnController<TData = Record<string, unknown>> {
 
   setColumnWidth(colId: string, requestedWidth: number): number | null {
     const col = this.getColumn(colId);
-    if (!col || !col.resizable) return null;
+    if (!col?.resizable) return null;
     const clamped = Math.round(Math.min(col.maxWidth, Math.max(col.minWidth, requestedWidth)));
     col.width = clamped;
     this.manualWidths.add(colId);
@@ -405,7 +405,7 @@ export class ColumnController<TData = Record<string, unknown>> {
 
   moveColumn(colId: string, toDisplayedIndex: number, targetPinned?: PinnedDirection): boolean {
     const col = this.getColumn(colId);
-    if (!col || !col.movable || this.isSystemColumn(col)) return false;
+    if (!col?.movable || this.isSystemColumn(col)) return false;
 
     const currentIdx = this.columns.indexOf(col);
     if (currentIdx === -1) return false;

@@ -55,7 +55,7 @@ export function sortRowNodes<TData>(
       colDef: columns.find((c) => c.colId === item.colId),
     }))
     .filter((entry): entry is { item: SortModelItem; colDef: ResolvedColDef<TData, unknown> } =>
-      Boolean(entry.colDef && entry.colDef.sortable),
+      Boolean(entry.colDef?.sortable),
     );
 
   if (activeSorts.length === 0) {

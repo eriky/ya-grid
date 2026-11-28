@@ -1251,7 +1251,7 @@ export class YaGridCore<TData = Record<string, unknown>> {
 
       toggleColumnSort: (colId: string, multiSort = false) => {
         const col = this.columnController.getColumn(colId);
-        if (!col || !col.sortable) return;
+        if (!col?.sortable) return;
 
         const existingIdx = this.sortModel.findIndex((s) => s.colId === colId);
         const existing = existingIdx >= 0 ? this.sortModel[existingIdx] : undefined;
@@ -1394,7 +1394,7 @@ export class YaGridCore<TData = Record<string, unknown>> {
 
       autoSizeColumn: (colId: string) => {
         const col = this.columnController.getColumn(colId);
-        if (!col || !col.resizable) return;
+        if (!col?.resizable) return;
         const measured = this.renderer.measureColumnContentWidth(colId);
         if (measured > 0) {
           this.api.setColumnWidth(colId, measured, true);
