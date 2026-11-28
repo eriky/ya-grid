@@ -4,14 +4,15 @@
 [![Live Demo](https://img.shields.io/badge/Live%20Demo-GitHub%20Pages-2563eb.svg)](https://eriky.github.io/ya-grid/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
 
-A modern, framework-agnostic TypeScript data grid built with a **zero-dependency core engine** and built-in virtualized DOM renderer, with first-class **Angular (v18+, Signals, zoneless)** and **React (18/19)** adapters.
+A modern, framework-agnostic TypeScript data grid built with a **zero-dependency core engine** and built-in virtualized DOM renderer, with first-class **Angular (v18+, Signals, zoneless)**, **React (18/19)**, and **Vue 3** adapters.
 
 ### Live Playgrounds
 
-Try all three identical interactive playgrounds directly on GitHub Pages:
+Try all four identical interactive playgrounds directly on GitHub Pages:
 
 - **[Angular 19 Playground (Signals + Zoneless)](https://eriky.github.io/ya-grid/angular/)**
 - **[React 19 Playground (Portals)](https://eriky.github.io/ya-grid/react/)**
+- **[Vue 3 Playground (Teleport + Scoped Slots)](https://eriky.github.io/ya-grid/vue/)**
 - **[Vanilla TypeScript Playground](https://eriky.github.io/ya-grid/vanilla/)**
 
 [![YA-Grid interactive playground screenshot showing multi-level column headers, Master-Detail row expansion, wrapped text, custom cell renderers, and live pinned bottom summary](./docs/demo-screenshot.png)](https://eriky.github.io/ya-grid/)
@@ -23,6 +24,7 @@ Try all three identical interactive playgrounds directly on GitHub Pages:
 | [`@ya-grid/core`](./packages/core) | Zero-dependency data grid engine, virtualized DOM renderer, and CSS-variable light/dark theme system |
 | [`@ya-grid/angular`](./packages/angular) | Modern Angular standalone `<ya-grid>` component, Signal inputs/outputs, zoneless-ready, `<ng-template yaCell>`, `<ng-template yaDetail>`, and custom Angular component renderers |
 | [`@ya-grid/react`](./packages/react) | React 18/19 `<YaGrid>` component with Portal-based custom React cell and Master–Detail renderers |
+| [`@ya-grid/vue`](./packages/vue) | Vue 3 `<YaGrid>` component with `<Teleport>`-based scoped slots (`#cell-<colId>`, `#detail`) and Vue component renderers |
 
 ## Features
 
@@ -51,11 +53,12 @@ pnpm test
 
 ### Run the Playgrounds
 
-All three playgrounds (`apps/demo-angular`, `apps/demo-react`, `apps/demo-vanilla`) implement the exact same feature set for side-by-side parity:
+All four playgrounds (`apps/demo-angular`, `apps/demo-react`, `apps/demo-vue`, `apps/demo-vanilla`) implement the exact same feature set for side-by-side parity:
 
 ```bash
 pnpm dev:angular   # Angular 19 (Signals + Zoneless) demo on http://localhost:4200
 pnpm dev:react     # React 19 demo on http://localhost:5173
+pnpm dev:vue       # Vue 3 demo on http://localhost:5174
 pnpm dev:vanilla   # Vanilla TypeScript demo
 ```
 
@@ -160,6 +163,43 @@ export function EmployeesTable({ rows }: { rows: Employee[] }) {
     </div>
   );
 }
+```
+
+### Vue 3 (Composition API + Scoped Slots)
+
+```vue
+<script setup lang="ts">
+import '@ya-grid/core/styles.css';
+import { YaGrid, type ColumnDefItem } from '@ya-grid/vue';
+
+const props = defineProps<{ rows: Employee[] }>();
+const columnDefs: ColumnDefItem<Employee>[] = [
+  { field: 'name', pinned: 'left', filter: 'text', floatingFilter: true, editable: true },
+  { field: 'status', filter: 'set' },
+  { field: 'salary', dataType: 'number', aggFunc: 'avg' },
+];
+</script>
+
+<template>
+  <div style="height: 640px">
+    <YaGrid
+      :row-data="props.rows"
+      :column-defs="columnDefs"
+      :master-detail="true"
+      :pinned-bottom-summary="{ labelColId: 'name', label: 'Summary' }"
+      :global-search="true"
+      :pagination="true"
+      row-selection="multiple"
+    >
+      <template #cell-status="{ value }">
+        <span class="badge">{{ value }}</span>
+      </template>
+      <template #detail="{ data }">
+        <div>{{ data.notes }}</div>
+      </template>
+    </YaGrid>
+  </div>
+</template>
 ```
 
 ### Vanilla TypeScript

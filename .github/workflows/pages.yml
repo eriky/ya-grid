@@ -42,14 +42,18 @@ jobs:
       - name: Build React demo for GitHub Pages
         run: pnpm --filter demo-react exec vite build --base=/ya-grid/react/
 
+      - name: Build Vue demo for GitHub Pages
+        run: pnpm --filter demo-vue exec vite build --base=/ya-grid/vue/
+
       - name: Build Vanilla demo for GitHub Pages
         run: pnpm --filter demo-vanilla exec vite build --base=/ya-grid/vanilla/
 
       - name: Assemble GitHub Pages site
         run: |
-          mkdir -p _site/angular _site/react _site/vanilla
+          mkdir -p _site/angular _site/react _site/vue _site/vanilla
           cp -r apps/demo-angular/dist/demo-angular/browser/* _site/angular/
           cp -r apps/demo-react/dist/* _site/react/
+          cp -r apps/demo-vue/dist/* _site/vue/
           cp -r apps/demo-vanilla/dist/* _site/vanilla/
           touch _site/.nojekyll
           cat <<'EOF' > _site/index.html
@@ -73,6 +77,7 @@ jobs:
               <ul>
                 <li><a href="./angular/">Angular 19 Playground (Signals + Zoneless)</a></li>
                 <li><a href="./react/">React 19 Playground (Portals)</a></li>
+                <li><a href="./vue/">Vue 3 Playground (Teleport + Scoped Slots)</a></li>
                 <li><a href="./vanilla/">Vanilla TypeScript Playground</a></li>
               </ul>
             </body>

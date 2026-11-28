@@ -1,0 +1,489 @@
+<script setup lang="ts">
+import {
+  type ColDef,
+  type ColumnDefItem,
+  type GridApi,
+  type GridDensity,
+  type GridThemeMode,
+  type SelectionChangedEvent,
+  type StateChangedEvent,
+  YaGrid,
+} from '@ya-grid/vue';
+import { computed, onBeforeUnmount, ref } from 'vue';
+import {
+  applyRandomLiveTick,
+  createMockServerDatasource,
+  type DatasetMode,
+  DEPARTMENTS,
+  type Employee,
+  formatSalary,
+  generateLargeEmployees,
+  LOCATIONS,
+  loadSavedGridState,
+  SAMPLE_EMPLOYEES,
+  STATUSES,
+  saveGridState,
+} from './demo-data';
+import SalaryBar from './SalaryBar.vue';
+
+const STATE_KEY = 'ya-grid-demo-state-v2';
+
+const DEFAULT_COL_DEF: Partial<ColDef<Employee>> = {
+  sortable: true,
+  resizable: true,
+  movable: true,
+};
+
+const GLOBAL_SEARCH_CONFIG = {
+  enabled: true,
+  placeholder: 'Search name, role, city, department, notes...',
+  showResultCount: true,
+};
+
+const CSV_EXPORT_CONFIG = { fileName: 'employees.csv' };
+const PAGE_SIZE_SELECTOR = [10, 25, 50];
+const PINNED_SUMMARY_CONFIG = {
+  enabled: true,
+  label: 'Summary',
+  labelColId: 'name',
+  scope: 'filtered' as const,
+};
+
+const datasetMode = ref<DatasetMode>('standard');
+const employees = ref<Employee[]>(SAMPLE_EMPLOYEES.map((e) => ({ ...e })));
+const theme = ref<GridThemeMode>('auto');
+const density = ref<GridDensity>('default');
+const selectedCount = ref(0);
+const liveUpdates = ref(false);
+const wrapText = ref(true);
+
+const savedState = loadSavedGridState(STATE_KEY);
+const serverDatasource = createMockServerDatasource(50000);
+
+let gridApi: GridApi<Employee> | null = null;
+let liveTimer: ReturnType<typeof setInterval> | null = null;
+
+const rowModelType = computed(() =>
+  datasetMode.value === 'serverSide' ? 'serverSide' : 'clientSide',
+);
+const paginationEnabled = computed(() => datasetMode.value !== 'virtual10k');
+
+const getRowId = ({ data }: { data: Employee }) => String(data.id);
+
+const columnDefs = computed<ColumnDefItem<Employee>[]>(() => {
+  const wrap = wrapText.value;
+  return [
+    {
+      groupId: 'identity',
+      headerName: 'Identity',
+      children: [
+        {
+          field: 'id',
+          headerName: 'ID',
+          width: 82,
+          pinned: 'left',
+          dataType: 'number',
+          filter: 'number',
+          aggFunc: 'count',
+          summaryFormatter: ({ value }) => `${value} rows`,
+        },
+        {
+          field: 'name',
+          headerName: 'Employee',
+          width: 170,
+          pinned: 'left',
+          filter: 'text',
+          floatingFilter: true,
+          editable: true,
+          validator: ({ value }) => (!String(value ?? '').trim() ? 'Name is required' : null),
+        },
+      ],
+    },
+    {
+      groupId: 'organization',
+      headerName: 'Organization',
+      children: [
+        {
+          field: 'department',
+          headerName: 'Department',
+          width: 135,
+          filter: 'set',
+          floatingFilter: true,
+          editable: true,
+          cellEditor: 'select',
+          cellEditorParams: { values: DEPARTMENTS },
+        },
+        {
+          field: 'role',
+          headerName: 'Role',
+          width: 195,
+          filter: 'text',
+          floatingFilter: true,
+          editable: true,
+        },
+        {
+          field: 'location',
+          headerName: 'Location',
+          width: 128,
+          filter: 'set',
+          floatingFilter: true,
+          editable: true,
+          cellEditor: 'select',
+          cellEditorParams: { values: LOCATIONS },
+        },
+        {
+          field: 'status',
+          headerName: 'Status',
+          width: 118,
+          filter: 'set',
+          floatingFilter: true,
+          editable: true,
+          cellEditor: 'select',
+          cellEditorParams: { values: STATUSES },
+        },
+      ],
+    },
+    {
+      groupId: 'compensation',
+      headerName: 'Compensation & Notes',
+      children: [
+        {
+          field: 'salary',
+          headerName: 'Salary',
+          width: 155,
+          dataType: 'number',
+          filter: 'number',
+          editable: true,
+          cellEditor: 'number',
+          cellEditorParams: { min: 40000, max: 300000, step: 1000 },
+          validator: ({ value }) => {
+            const n = Number(value);
+            if (Number.isNaN(n) || n < 40000 || n > 300000) {
+              return 'Salary must be $40,000–$300,000';
+            }
+            return null;
+          },
+          aggFunc: 'avg',
+          summaryFormatter: ({ value }) => `Avg ${formatSalary(value)}`,
+          cellRenderer: SalaryBar as never,
+          valueFormatter: ({ value }) => formatSalary(value),
+        },
+        {
+          field: 'hiredAt',
+          headerName: 'Hired',
+          width: 118,
+          dataType: 'date',
+          filter: 'date',
+          editable: true,
+          cellEditor: 'date',
+        },
+        {
+          field: 'notes',
+          headerName: 'Notes',
+          width: 260,
+          minWidth: 240,
+          flex: 1,
+          wrapText: wrap,
+          autoHeight: wrap,
+          editable: true,
+        },
+      ],
+    },
+  ];
+});
+
+function stopLiveUpdates(): void {
+  if (liveTimer !== null) {
+    clearInterval(liveTimer);
+    liveTimer = null;
+  }
+  liveUpdates.value = false;
+}
+
+function toggleLiveUpdates(): void {
+  if (liveUpdates.value) {
+    stopLiveUpdates();
+    return;
+  }
+  liveUpdates.value = true;
+  liveTimer = setInterval(() => {
+    const tick = applyRandomLiveTick(employees.value);
+    employees.value = tick.nextRows;
+    gridApi?.applyTransaction({ update: tick.updated });
+  }, 2500);
+}
+
+function onDatasetChange(e: Event): void {
+  const mode = (e.target as HTMLSelectElement).value as DatasetMode;
+  stopLiveUpdates();
+  datasetMode.value = mode;
+  if (mode === 'standard') {
+    employees.value = SAMPLE_EMPLOYEES.map((emp) => ({ ...emp }));
+  } else if (mode === 'virtual10k') {
+    employees.value = generateLargeEmployees(10000);
+  }
+}
+
+function onGridReady(e: { api: GridApi<Employee> }): void {
+  gridApi = e.api;
+}
+
+function onSelectionChanged(e: SelectionChangedEvent<Employee>): void {
+  selectedCount.value = e.selectedRows.length;
+}
+
+function onStateChanged(e: StateChangedEvent<Employee>): void {
+  saveGridState(STATE_KEY, e.state);
+}
+
+onBeforeUnmount(() => {
+  stopLiveUpdates();
+});
+</script>
+
+<template>
+  <main class="page">
+    <header class="header">
+      <div>
+        <h1>YA-Grid — Vue Playground</h1>
+        <p>
+          Multi-level headers · Master–Detail · Pinned summary · Text wrap · Virtual 10k ·
+          Server-side 50k · Inline editing · CSV export
+        </p>
+      </div>
+
+      <div class="controls">
+        <select :value="datasetMode" aria-label="Dataset mode" @change="onDatasetChange">
+          <option value="standard">Data: 24 rows (Paginated)</option>
+          <option value="virtual10k">Data: 10,000 rows (Virtualized)</option>
+          <option value="serverSide">Data: Server-Side (50k async)</option>
+        </select>
+
+        <button
+          type="button"
+          class="toggle-btn"
+          :class="{ active: wrapText }"
+          @click="wrapText = !wrapText"
+        >
+          {{ wrapText ? 'Wrap Text: On' : 'Wrap Text: Off' }}
+        </button>
+
+        <button
+          type="button"
+          class="toggle-btn"
+          :class="{ active: liveUpdates }"
+          :disabled="datasetMode === 'serverSide'"
+          @click="toggleLiveUpdates"
+        >
+          {{ liveUpdates ? '⏸ Pause Live' : '▶ Live Updates' }}
+        </button>
+
+        <select v-model="theme" aria-label="Grid theme">
+          <option value="auto">Theme: Auto</option>
+          <option value="light">Theme: Light</option>
+          <option value="dark">Theme: Dark</option>
+        </select>
+
+        <select v-model="density" aria-label="Grid density">
+          <option value="default">Density: Default</option>
+          <option value="compact">Density: Compact</option>
+        </select>
+
+        <span class="badge">{{ selectedCount }} selected</span>
+      </div>
+    </header>
+
+    <section class="grid-container">
+      <YaGrid
+        :row-data="employees"
+        :column-defs="columnDefs"
+        :default-col-def="DEFAULT_COL_DEF"
+        :get-row-id="getRowId"
+        :row-model-type="rowModelType"
+        :server-side-datasource="serverDatasource"
+        :master-detail="true"
+        :pinned-bottom-summary="PINNED_SUMMARY_CONFIG"
+        :global-search="GLOBAL_SEARCH_CONFIG"
+        :column-chooser="true"
+        :csv-export="CSV_EXPORT_CONFIG"
+        row-selection="multiple"
+        :pagination="paginationEnabled"
+        :pagination-page-size="10"
+        :pagination-page-size-selector="PAGE_SIZE_SELECTOR"
+        :initial-state="savedState"
+        :enable-cell-change-flash="true"
+        :theme="theme"
+        :density="density"
+        @grid-ready="onGridReady"
+        @selection-changed="onSelectionChanged"
+        @state-changed="onStateChanged"
+      >
+        <template #cell-status="{ value }">
+          <span class="status-pill" :data-status="String(value)">{{ value }}</span>
+        </template>
+
+        <template #detail="{ data }">
+          <div class="detail-card">
+            <div class="detail-header">
+              <div>
+                <strong>{{ data.name }}</strong>
+                <span class="detail-sub"> · {{ data.role }} ({{ data.department }})</span>
+              </div>
+              <span class="status-pill" :data-status="data.status">{{ data.status }}</span>
+            </div>
+            <p class="detail-notes">{{ data.notes }}</p>
+            <div class="detail-metrics">
+              <div>
+                <span class="metric-label">Base Salary</span>
+                <span class="metric-val">{{ formatSalary(data.salary) }}</span>
+              </div>
+              <div>
+                <span class="metric-label">Est. 15% Bonus</span>
+                <span class="metric-val">{{ formatSalary(data.salary * 0.15) }}</span>
+              </div>
+              <div>
+                <span class="metric-label">Total Comp</span>
+                <span class="metric-val">{{ formatSalary(data.salary * 1.15) }}</span>
+              </div>
+              <div>
+                <span class="metric-label">Location</span>
+                <span class="metric-val">{{ data.location }}</span>
+              </div>
+              <div>
+                <span class="metric-label">Hired</span>
+                <span class="metric-val">{{ data.hiredAt }}</span>
+              </div>
+            </div>
+          </div>
+        </template>
+      </YaGrid>
+    </section>
+  </main>
+</template>
+
+<style scoped>
+.page {
+  max-width: 1460px;
+  margin: clamp(12px, 2.5vw, 24px) auto;
+  padding: 0 clamp(12px, 2.5vw, 20px);
+}
+.header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+.header h1 {
+  margin: 0;
+  font-size: 22px;
+}
+.header p {
+  margin: 4px 0 0;
+  font-size: 13.5px;
+  color: #64748b;
+}
+.controls {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.controls select {
+  height: 32px;
+  padding: 0 8px;
+  border-radius: 6px;
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+  color: #0f172a;
+  font-size: 13px;
+}
+.toggle-btn {
+  height: 32px;
+  padding: 0 11px;
+  border-radius: 6px;
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+  color: #0f172a;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.toggle-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.toggle-btn.active {
+  background: #2563eb;
+  border-color: #2563eb;
+  color: #ffffff;
+}
+.badge {
+  font-size: 13px;
+  font-weight: 600;
+  color: #2563eb;
+}
+.grid-container {
+  height: clamp(520px, calc(100dvh - 165px), 960px);
+}
+.status-pill {
+  display: inline-flex;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+}
+.status-pill[data-status='Active'] {
+  background: #dcfce7;
+  color: #166534;
+}
+.status-pill[data-status='Remote'] {
+  background: #dbeafe;
+  color: #1e40af;
+}
+.status-pill[data-status='On Leave'] {
+  background: #fef3c7;
+  color: #92400e;
+}
+.detail-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.detail-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.detail-sub {
+  color: var(--ya-text-secondary);
+  font-size: 12.5px;
+}
+.detail-notes {
+  margin: 0;
+  font-size: 13px;
+  color: var(--ya-text-secondary);
+  line-height: 1.5;
+}
+.detail-metrics {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 20px;
+  padding-top: 8px;
+  border-top: 1px solid var(--ya-border-color);
+}
+.metric-label {
+  display: block;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--ya-text-secondary);
+}
+.metric-val {
+  font-weight: 600;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+</style>

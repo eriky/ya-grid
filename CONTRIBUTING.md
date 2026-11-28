@@ -20,14 +20,15 @@ pnpm test
 
 | Command | Description |
 | --- | --- |
-| `pnpm build` | Build `@ya-grid/core`, `@ya-grid/angular`, and `@ya-grid/react` |
-| `pnpm build:demos` | Production-build all three playground apps |
+| `pnpm build` | Build `@ya-grid/core`, `@ya-grid/angular`, `@ya-grid/react`, and `@ya-grid/vue` |
+| `pnpm build:demos` | Production-build all four playground apps |
 | `pnpm test` | Run Vitest unit & integration test suites |
 | `pnpm typecheck` | Run TypeScript checks across all packages and demos |
 | `pnpm lint` | Run Biome linter and formatter checks |
 | `pnpm lint:fix` | Auto-fix safe Biome lint and formatting issues |
 | `pnpm dev:angular` | Start the Angular 19 playground (`http://localhost:4200`) |
 | `pnpm dev:react` | Start the React 19 playground (`http://localhost:5173`) |
+| `pnpm dev:vue` | Start the Vue 3 playground (`http://localhost:5174`) |
 | `pnpm dev:vanilla` | Start the Vanilla TypeScript playground |
 
 ## Architecture Guidelines

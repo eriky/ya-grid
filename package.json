@@ -18,11 +18,12 @@
   },
   "packageManager": "pnpm@10.33.0",
   "scripts": {
-    "build": "pnpm --filter @ya-grid/core build && pnpm --filter @ya-grid/angular build && pnpm --filter @ya-grid/react build",
+    "build": "pnpm --filter @ya-grid/core build && pnpm --filter @ya-grid/angular build && pnpm --filter @ya-grid/react build && pnpm --filter @ya-grid/vue build",
     "build:core": "pnpm --filter @ya-grid/core build",
     "build:angular": "pnpm --filter @ya-grid/angular build",
     "build:react": "pnpm --filter @ya-grid/react build",
-    "build:demos": "pnpm --filter demo-vanilla build && pnpm --filter demo-react build && pnpm --filter demo-angular build",
+    "build:vue": "pnpm --filter @ya-grid/vue build",
+    "build:demos": "pnpm --filter demo-vanilla build && pnpm --filter demo-react build && pnpm --filter demo-vue build && pnpm --filter demo-angular build",
     "test": "vitest run",
     "test:watch": "vitest",
     "typecheck": "pnpm -r typecheck",
@@ -30,6 +31,7 @@
     "lint:fix": "biome check --write .",
     "dev:vanilla": "pnpm --filter demo-vanilla dev",
     "dev:react": "pnpm --filter demo-react dev",
+    "dev:vue": "pnpm --filter demo-vue dev",
     "dev:angular": "pnpm --filter demo-angular start"
   },
   "devDependencies": {

@@ -133,6 +133,19 @@ Pass your rows signal/array to `[yaDetail]` for strict Angular template type inf
 />
 ```
 
+### Vue 3 (`#detail` Scoped Slot — preserves Pinia, Router & `provide`/`inject`)
+
+```vue
+<YaGrid :row-data="employees" :column-defs="columnDefs" :master-detail="true">
+  <template #detail="{ data }">
+    <div class="detail-card">
+      <strong>{{ data.name }}</strong> — {{ data.role }}
+      <p>{{ data.notes }}</p>
+    </div>
+  </template>
+</YaGrid>
+```
+
 ### Vanilla TypeScript
 
 ```ts
