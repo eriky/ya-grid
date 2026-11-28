@@ -5,11 +5,15 @@ All notable changes to **YA-Grid** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.2.0] - 2026-11-28
 
 ### Added
 - **Keyed row pool during virtual scrolling (#2):** `DomRenderer` now keeps rendered rows keyed by `rowId` across left, center, and right zones. Virtual scroll steps, Master–Detail toggles, and live transactions only mount entering rows and evict leaving rows, preserving DOM nodes, `aria-owns` links, and local React/Angular cell component state (`useState`, component fields) while rows remain in the window.
 - **Variable-height virtualization (#3):** Grids with `autoHeight` columns and/or expanded Master–Detail rows stay virtualized via a Fenwick-tree `VirtualHeightIndex` (`O(log n)` prefix sums, height updates, and offset lookups), per-row measured height caching, targeted cache invalidation on resize/data/collapse, and scroll-anchor correction when rows above the viewport change height.
+- **Responsive small-screen & touch support:**
+  - `responsivePinning` (enabled by default, `minCenterWidth: 220`) automatically collapses pinned left/right columns into the center horizontal scroll zone on narrow viewports and restores pinning automatically via `ResizeObserver` when widened, without losing saved column state.
+  - `@media (hover: none)` keeps column filter/menu actions visible and tappable on touch devices.
+  - `@container ya-grid (max-width: 600px)` adapts toolbar, search input, pagination, and detail panel spacing inside narrow containers, and popovers clamp to `min(300px, calc(100vw - 24px))`.
 
 ### Fixed
 - **React:** custom cell renderers no longer crash the whole React tree when a cell value changes or a cell is edited; event callbacks always see the latest props; changing one prop no longer re-applies all others (which undid `applyTransaction`, cleared the user's search and reset theme/density set via the API).
