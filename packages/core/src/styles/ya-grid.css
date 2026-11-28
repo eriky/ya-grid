@@ -177,6 +177,8 @@
 @layer ya-grid.base {
   .ya-grid {
     box-sizing: border-box;
+    container-type: inline-size;
+    container-name: ya-grid;
     display: flex;
     flex-direction: column;
     position: relative;
@@ -1161,7 +1163,7 @@
   /* ================= Popovers (Filter & Column Menu) ================= */
   .ya-popover {
     min-width: 220px;
-    max-width: 300px;
+    max-width: min(300px, calc(100vw - 24px));
     padding: 10px;
     border: 1px solid var(--ya-border-strong);
     border-radius: 9px;
@@ -1376,5 +1378,41 @@
   .ya-page-btn:disabled {
     opacity: 0.4;
     cursor: not-allowed;
+  }
+
+  /* ================= Touch & Narrow Container Responsiveness ================= */
+  @media (hover: none) {
+    /* On touch devices there is no hover; keep header filter & menu controls discoverable */
+    .ya-header-actions {
+      opacity: 1;
+      pointer-events: auto;
+    }
+  }
+
+  @container ya-grid (max-width: 600px) {
+    .ya-toolbar {
+      padding: 8px 10px;
+      gap: 8px;
+    }
+
+    .ya-search-box {
+      flex: 1 1 100%;
+      max-width: none;
+    }
+
+    .ya-toolbar-meta {
+      width: 100%;
+      margin-left: 0;
+      justify-content: space-between;
+    }
+
+    .ya-pagination {
+      padding: 8px 10px;
+      gap: 8px;
+    }
+
+    .ya-detail-row {
+      padding: 12px 14px;
+    }
   }
 }

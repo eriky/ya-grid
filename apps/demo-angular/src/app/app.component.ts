@@ -164,8 +164,8 @@ const STATE_KEY = 'ya-grid-demo-state-v2';
   styles: `
     .page {
       max-width: 1460px;
-      margin: 24px auto;
-      padding: 0 20px;
+      margin: clamp(12px, 2.5vw, 24px) auto;
+      padding: 0 clamp(12px, 2.5vw, 20px);
     }
     .header {
       display: flex;
@@ -225,7 +225,7 @@ const STATE_KEY = 'ya-grid-demo-state-v2';
       color: #2563eb;
     }
     .grid-container {
-      height: clamp(720px, calc(100vh - 155px), 960px);
+      height: clamp(520px, calc(100dvh - 165px), 960px);
     }
     .status-pill {
       display: inline-flex;

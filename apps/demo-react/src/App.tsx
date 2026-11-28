@@ -344,7 +344,13 @@ export function App() {
   });
 
   return (
-    <main style={{ maxWidth: 1460, margin: '24px auto', padding: '0 20px' }}>
+    <main
+      style={{
+        maxWidth: 1460,
+        margin: 'clamp(12px, 2.5vw, 24px) auto',
+        padding: '0 clamp(12px, 2.5vw, 20px)',
+      }}
+    >
       <header
         style={{
           display: 'flex',
@@ -419,7 +425,7 @@ export function App() {
         </div>
       </header>
 
-      <section style={{ height: 'clamp(720px, calc(100vh - 155px), 960px)' }}>
+      <section style={{ height: 'clamp(520px, calc(100dvh - 165px), 960px)' }}>
         <YaGrid
           rowData={employees}
           columnDefs={columnDefs}

@@ -6,6 +6,7 @@ import {
   isColGroupDef,
   type PinnedDirection,
   type ResolvedColDef,
+  type ResponsivePinningConfig,
   type RowSelectionConfig,
 } from '../api/types.js';
 
@@ -51,6 +52,11 @@ export class ColumnController<TData = Record<string, unknown>> {
   private columns: ResolvedColDef<TData, unknown>[] = [];
   private manualWidths = new Set<string>();
   private viewportWidth = 0;
+  private responsivePinning: Required<ResponsivePinningConfig> = {
+    enabled: true,
+    minCenterWidth: 220,
+  };
+  private pinningCollapsed = false;
   /**
    * Column changes made by the user or through the API (resize, pin, hide, move, applyState).
    * They are re-applied when column definitions are replaced, so passing a new columnDefs
@@ -224,6 +230,56 @@ export class ColumnController<TData = Record<string, unknown>> {
     if (this.viewportWidth > 0) {
       this.applyFlexWidths(this.viewportWidth);
     }
+    this.updatePinningCollapse();
+  }
+
+  /**
+   * Configures automatic unpinning on narrow viewports. Returns true if the effective
+   * collapsed state changed (requiring a zone re-render).
+   */
+  setResponsivePinning(config?: boolean | ResponsivePinningConfig): boolean {
+    if (config === false) {
+      this.responsivePinning = { enabled: false, minCenterWidth: 220 };
+    } else if (config === true || config === undefined) {
+      this.responsivePinning = { enabled: true, minCenterWidth: 220 };
+    } else {
+      this.responsivePinning = {
+        enabled: config.enabled ?? true,
+        minCenterWidth: Math.max(0, config.minCenterWidth ?? 220),
+      };
+    }
+    return this.updatePinningCollapse();
+  }
+
+  isPinningCollapsed(): boolean {
+    return this.pinningCollapsed;
+  }
+
+  /**
+   * Re-evaluates whether pinned left/right zones should collapse into the center scroll zone
+   * to keep at least `minCenterWidth` available. Returns true if the state changed.
+   */
+  updatePinningCollapse(): boolean {
+    const next = this.computePinningCollapsed();
+    if (next === this.pinningCollapsed) return false;
+    this.pinningCollapsed = next;
+    return true;
+  }
+
+  private computePinningCollapsed(): boolean {
+    if (!this.responsivePinning.enabled || this.viewportWidth <= 0) return false;
+    let pinnedWidth = 0;
+    let hasCenter = false;
+    for (const col of this.columns) {
+      if (col.hide) continue;
+      if (col.pinned === 'left' || col.pinned === 'right') {
+        pinnedWidth += col.width;
+      } else {
+        hasCenter = true;
+      }
+    }
+    if (pinnedWidth === 0 || !hasCenter) return false;
+    return this.viewportWidth - pinnedWidth < this.responsivePinning.minCenterWidth;
   }
 
   private isSystemColumn(col: ResolvedColDef<TData, unknown>): boolean {
@@ -272,6 +328,10 @@ export class ColumnController<TData = Record<string, unknown>> {
       } else {
         center.push(col);
       }
+    }
+
+    if (this.pinningCollapsed) {
+      return { left: [], center: [...left, ...center, ...right], right: [] };
     }
 
     return { left, center, right };
@@ -337,12 +397,14 @@ export class ColumnController<TData = Record<string, unknown>> {
     return rows;
   }
 
-  setViewportWidth(width: number): boolean {
+  setViewportWidth(width: number): { widthsChanged: boolean; zonesChanged: boolean } {
     if (width <= 0 || Math.abs(width - this.viewportWidth) < 1) {
-      return false;
+      return { widthsChanged: false, zonesChanged: false };
     }
     this.viewportWidth = width;
-    return this.applyFlexWidths(width);
+    const widthsChanged = this.applyFlexWidths(width);
+    const zonesChanged = this.updatePinningCollapse();
+    return { widthsChanged, zonesChanged };
   }
 
   applyFlexWidths(availableWidth: number): boolean {
@@ -387,6 +449,7 @@ export class ColumnController<TData = Record<string, unknown>> {
     if (!col || this.isSystemColumn(col) || col.pinned === pinned) return false;
     col.pinned = pinned;
     this.setOverride(colId, { pinned });
+    this.updatePinningCollapse();
     return true;
   }
 
@@ -400,6 +463,7 @@ export class ColumnController<TData = Record<string, unknown>> {
     if (this.viewportWidth > 0) {
       this.applyFlexWidths(this.viewportWidth);
     }
+    this.updatePinningCollapse();
     return true;
   }
 
@@ -463,6 +527,7 @@ export class ColumnController<TData = Record<string, unknown>> {
       this.setOverride(col.colId, { width: clamped });
     });
 
+    this.updatePinningCollapse();
     return true;
   }
 

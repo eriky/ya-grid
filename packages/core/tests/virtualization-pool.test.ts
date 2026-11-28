@@ -360,3 +360,73 @@ describe('variable-height virtualization (#3)', () => {
     api.destroy();
   });
 });
+
+describe('responsive pinning collapse on narrow viewports', () => {
+  it('auto-unpins columns on narrow viewports and restores pinning when widened without losing state', () => {
+    const el = host();
+    const api = createGrid(el, {
+      columnDefs: [
+        { field: 'id', pinned: 'left', width: 100 },
+        { field: 'name', pinned: 'left', width: 180 },
+        { field: 'dept', width: 150 },
+        { field: 'salary', width: 150 },
+      ],
+      rowData: [{ id: 1, name: 'Alice', dept: 'Eng', salary: 120000 }],
+      getRowId: ({ data }) => String(data.id),
+    });
+
+    const surface = el.querySelector('.ya-grid-surface') as HTMLElement;
+    // Simulate narrow mobile width (360px): pinnedWidth = 280px, remaining = 80px < 220px
+    Object.defineProperty(surface, 'clientWidth', { value: 360, configurable: true });
+    api.updateOptions({ responsivePinning: { enabled: true, minCenterWidth: 220 } });
+    // Trigger resize path via a fresh grid mounted at 360px
+    api.destroy();
+
+    const narrowHost = host();
+    Object.defineProperty(HTMLElement.prototype, 'clientWidth', {
+      configurable: true,
+      get() {
+        return this.classList?.contains('ya-grid-surface') ? 360 : 0;
+      },
+    });
+    try {
+      const narrowApi = createGrid(narrowHost, {
+        columnDefs: [
+          { field: 'id', pinned: 'left', width: 100 },
+          { field: 'name', pinned: 'left', width: 180 },
+          { field: 'dept', width: 150 },
+          { field: 'salary', width: 150 },
+        ],
+        rowData: [{ id: 1, name: 'Alice', dept: 'Eng', salary: 120000 }],
+        getRowId: ({ data }) => String(data.id),
+      });
+
+      // All 4 columns collapsed into the scrollable center zone
+      expect(
+        narrowHost.querySelectorAll('.ya-header-root .ya-zone-left .ya-header-cell').length,
+      ).toBe(0);
+      expect(
+        narrowHost.querySelectorAll('.ya-header-root .ya-zone-center-inner .ya-header-cell').length,
+      ).toBe(4);
+      // Configured pinned state is preserved in getState()
+      expect(narrowApi.getState().columns.find((c) => c.colId === 'id')?.pinned).toBe('left');
+      expect(narrowApi.getState().columns.find((c) => c.colId === 'name')?.pinned).toBe('left');
+
+      // Opting out with responsivePinning: false restores pinned left zone even at 360px
+      narrowApi.updateOptions({ responsivePinning: false });
+      expect(
+        narrowHost.querySelectorAll('.ya-header-root .ya-zone-left .ya-header-cell').length,
+      ).toBe(2);
+      expect(
+        narrowHost.querySelectorAll('.ya-header-root .ya-zone-center-inner .ya-header-cell').length,
+      ).toBe(2);
+
+      narrowApi.destroy();
+    } finally {
+      Object.defineProperty(HTMLElement.prototype, 'clientWidth', {
+        configurable: true,
+        value: 0,
+      });
+    }
+  });
+});

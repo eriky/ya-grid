@@ -39,6 +39,7 @@ export type {
   PinnedDirection,
   PinnedSummaryConfig,
   ResolvedColDef,
+  ResponsivePinningConfig,
   RowClickedEvent,
   RowDataTransaction,
   RowDataTransactionResult,

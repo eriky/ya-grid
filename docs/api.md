@@ -61,6 +61,7 @@ Passed as the second argument to `createGrid(container, options)`, as Signal inp
 | `paginationPageSize` | `number` | `25` | Rows per page. |
 | `paginationPageSizeSelector` | `number[] \| false` | `[10, 25, 50, 100]` | Page size dropdown options, or `false` to hide. |
 | `virtualization` | `boolean \| VirtualizationConfig` | `true` (auto) | Windowed vertical row rendering. Config: `{ enabled?, overscan?, threshold? }`. |
+| `responsivePinning` | `boolean \| ResponsivePinningConfig` | `true` (`minCenterWidth: 220`) | Automatically unpins left/right columns into the center horizontal scroll zone when the viewport is too narrow to keep `minCenterWidth` available. Restores pinning automatically when widened without losing column state. |
 
 ### Inline Editing & State Persistence
 

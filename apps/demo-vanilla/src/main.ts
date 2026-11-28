@@ -27,7 +27,7 @@ document.body.style.cssText =
 
 const app = document.getElementById('app')!;
 app.innerHTML = `
-  <main style="max-width: 1460px; margin: 24px auto; padding: 0 20px;">
+  <main style="max-width: 1460px; margin: clamp(12px, 2.5vw, 24px) auto; padding: 0 clamp(12px, 2.5vw, 20px);">
     <header style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:12px; margin-bottom:16px;">
       <div>
         <h1 style="margin:0; font-size:22px;">YA-Grid — Vanilla TypeScript Playground</h1>
@@ -55,7 +55,7 @@ app.innerHTML = `
         <span id="selectedBadge" style="font-size:13px; color:#2563eb; font-weight:600;">0 selected</span>
       </div>
     </header>
-    <section id="grid" style="height: clamp(720px, calc(100vh - 155px), 960px);"></section>
+    <section id="grid" style="height: clamp(520px, calc(100dvh - 165px), 960px);"></section>
   </main>
 `;
 

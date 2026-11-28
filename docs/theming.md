@@ -74,7 +74,7 @@ Override any `--ya-*` token on `.ya-grid` (or a wrapper class) to match your bra
 | `--ya-border-radius` | `10px` | Outer grid border radius |
 | `--ya-focus-ring` | `2px solid var(--ya-accent)` | Keyboard focus outline |
 
-### Custom Brand Example
+## Custom Brand Example
 
 ```css
 .my-brand-grid .ya-grid {
@@ -84,6 +84,14 @@ Override any `--ya-*` token on `.ya-grid` (or a wrapper class) to match your bra
   --ya-font-family: 'Inter', system-ui, sans-serif;
 }
 ```
+
+---
+
+## Responsive & Touch Support
+
+- **Automatic pinned-column collapse (`responsivePinning`):** On narrow viewports where pinned columns would leave less than `220px` for the scrollable center zone, left/right pinned columns temporarily fold into the center scroll area so every column remains reachable. Widening the container restores pinning automatically via `ResizeObserver` without altering saved column state. Opt out with `responsivePinning: false` or tune `responsivePinning: { minCenterWidth: 260 }`.
+- **Container queries (`@container ya-grid (max-width: 600px)`):** Compact toolbar, full-width search box, wrapped toolbar controls, tighter pagination, and tighter detail panel padding activate automatically inside narrow containers or mobile viewports.
+- **Touch devices (`@media (hover: none)`):** Column header filter and menu buttons remain visible and tappable without requiring pointer hover, and popovers clamp to `min(300px, calc(100vw - 24px))`.
 
 ---
 

@@ -199,6 +199,7 @@ export class YaGridCore<TData = Record<string, unknown>> {
     this.api = this.createApi();
 
     this.selectionController.setConfig(normalizeSelectionConfig(options.rowSelection));
+    this.columnController.setResponsivePinning(options.responsivePinning);
     this.columnController.setColumnDefs(
       options.columnDefs,
       options.defaultColDef,
@@ -311,7 +312,10 @@ export class YaGridCore<TData = Record<string, unknown>> {
       onGoToPage: (page) => this.api.goToPage(page),
       onSetPageSize: (size) => this.api.setPageSize(size),
       onViewportResize: (width) => {
-        if (this.columnController.setViewportWidth(width)) {
+        const { widthsChanged, zonesChanged } = this.columnController.setViewportWidth(width);
+        if (zonesChanged) {
+          this.renderer.renderAll();
+        } else if (widthsChanged) {
           this.renderer.updateColumnWidthsOnly();
         }
       },
@@ -980,6 +984,7 @@ export class YaGridCore<TData = Record<string, unknown>> {
         const prevPinnedTop = this.options.pinnedTopRowData;
         const prevPinnedBottom = this.options.pinnedBottomRowData;
         const prevPinnedSummary = this.options.pinnedBottomSummary;
+        const prevResponsivePinning = this.options.responsivePinning;
         const prevGetRowId = this.options.getRowId;
         const prevRenderOnly = RENDER_ONLY_OPTION_KEYS.map((key) => this.options[key]);
 
@@ -1012,6 +1017,15 @@ export class YaGridCore<TData = Record<string, unknown>> {
           !shallowEqual(partial.pinnedBottomSummary, prevPinnedSummary)
         ) {
           pinnedChanged = true;
+        }
+
+        if (
+          'responsivePinning' in partial &&
+          !shallowEqual(partial.responsivePinning, prevResponsivePinning)
+        ) {
+          if (this.columnController.setResponsivePinning(this.options.responsivePinning)) {
+            structuralChange = true;
+          }
         }
 
         if (partial.undoRedoCellEditingLimit !== undefined) {
@@ -1351,7 +1365,11 @@ export class YaGridCore<TData = Record<string, unknown>> {
       setColumnWidth: (colId: string, width: number, finished = true) => {
         const clamped = this.columnController.setColumnWidth(colId, width);
         if (clamped === null) return;
-        this.renderer.updateColumnWidthsOnly(finished);
+        if (finished && this.columnController.updatePinningCollapse()) {
+          this.renderer.renderAll();
+        } else {
+          this.renderer.updateColumnWidthsOnly(finished);
+        }
         const payload = { api: this.api, colId, width: clamped, finished };
         this.options.onColumnResized?.(payload);
         this.eventBus.emit('columnResized', payload);

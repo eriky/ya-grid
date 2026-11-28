@@ -39,6 +39,7 @@ import {
   type GridThemeMode,
   type PaginationChangedEvent,
   type PinnedSummaryConfig,
+  type ResponsivePinningConfig,
   type RowClickedEvent,
   type RowDetailToggledEvent,
   type RowModelType,
@@ -110,6 +111,7 @@ export class YaGridComponent<TData = Record<string, unknown>> {
   readonly paginationPageSize = input<number | undefined>(undefined);
   readonly paginationPageSizeSelector = input<number[] | false | undefined>(undefined);
   readonly virtualization = input<boolean | VirtualizationConfig | undefined>(undefined);
+  readonly responsivePinning = input<boolean | ResponsivePinningConfig | undefined>(undefined);
   readonly undoRedoCellEditing = input<boolean | undefined>(undefined);
   readonly undoRedoCellEditingLimit = input<number | undefined>(undefined);
   readonly initialState = input<Partial<GridState> | undefined>(undefined);
@@ -268,6 +270,7 @@ export class YaGridComponent<TData = Record<string, unknown>> {
       paginationPageSize: this.paginationPageSize(),
       paginationPageSizeSelector: this.paginationPageSizeSelector(),
       virtualization: this.virtualization(),
+      responsivePinning: this.responsivePinning(),
       undoRedoCellEditing: this.undoRedoCellEditing(),
       undoRedoCellEditingLimit: this.undoRedoCellEditingLimit(),
       initialState: this.initialState(),

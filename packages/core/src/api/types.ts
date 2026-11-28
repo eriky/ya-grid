@@ -321,6 +321,17 @@ export interface VirtualizationConfig {
   threshold?: number;
 }
 
+/**
+ * Automatically unpins left/right columns into the horizontally scrollable center zone when
+ * the viewport is too narrow to keep a usable center scroll area.
+ */
+export interface ResponsivePinningConfig {
+  /** Enable automatic unpinning on narrow viewports. Defaults to `true`. */
+  enabled?: boolean;
+  /** Minimum center viewport width (px) required to keep pinned zones active. Defaults to `220`. */
+  minCenterWidth?: number;
+}
+
 export type RowModelType = 'clientSide' | 'serverSide';
 
 export interface ServerSideGetRowsRequest {
@@ -578,6 +589,8 @@ export interface GridOptions<TData = Record<string, unknown>> {
   paginationPageSize?: number;
   paginationPageSizeSelector?: number[] | false;
   virtualization?: boolean | VirtualizationConfig;
+  /** Auto-unpins columns on narrow viewports so center columns stay reachable. Defaults to `true` (`minCenterWidth: 220`). */
+  responsivePinning?: boolean | ResponsivePinningConfig;
 
   // Inline Editing & Undo/Redo
   undoRedoCellEditing?: boolean;
