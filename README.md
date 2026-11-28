@@ -63,8 +63,13 @@ pnpm dev:vanilla   # Vanilla TypeScript demo
 
 ### Angular (v18+, Signals & Zoneless)
 
+Add the stylesheet once in your global `styles.css`:
+
+```css
+@import "@ya-grid/core/styles.css";
+```
+
 ```ts
-import '@ya-grid/core/styles.css';
 import { Component, signal } from '@angular/core';
 import {
   YaGridComponent,
