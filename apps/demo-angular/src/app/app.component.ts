@@ -1,4 +1,11 @@
-import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  DestroyRef,
+  inject,
+  signal,
+} from '@angular/core';
 import {
   type ColDef,
   type ColumnDefItem,
@@ -20,11 +27,11 @@ import {
   type Employee,
   formatSalary,
   generateLargeEmployees,
-  loadSavedGridState,
   LOCATIONS,
+  loadSavedGridState,
   SAMPLE_EMPLOYEES,
-  saveGridState,
   STATUSES,
+  saveGridState,
 } from './demo-data';
 import { SalaryBarComponent } from './salary-bar.component';
 

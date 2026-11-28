@@ -307,6 +307,12 @@ export interface CsvExportParams {
   columnSeparator?: string;
   columnIds?: string[];
   skipHeader?: boolean;
+  /**
+   * Prefix text cells that start with `=`, `+`, `-`, `@`, tab or carriage return with a `'`
+   * so spreadsheet apps show them as text instead of running them as formulas (CSV
+   * injection). Numeric values such as `-5` are left untouched. Default: `true`.
+   */
+  sanitizeFormulas?: boolean;
 }
 
 export interface VirtualizationConfig {

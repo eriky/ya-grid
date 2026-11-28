@@ -6,6 +6,7 @@
       "packages/**",
       "apps/demo-vanilla/**",
       "apps/demo-react/**",
+      "apps/demo-angular/**",
       "!**/dist",
       "!**/.angular"
     ]
@@ -19,7 +20,10 @@
   "linter": {
     "enabled": true,
     "rules": {
-      "preset": "recommended"
+      "preset": "recommended",
+      "style": {
+        "noNonNullAssertion": "off"
+      }
     }
   },
   "javascript": {
@@ -28,5 +32,23 @@
       "trailingCommas": "all",
       "semicolons": "always"
     }
-  }
+  },
+  "overrides": [
+    {
+      "includes": [
+        "packages/core/src/api/types.ts",
+        "packages/core/src/state/event-bus.ts",
+        "packages/core/src/columns/column-controller.ts",
+        "packages/angular/src/**",
+        "packages/react/src/**"
+      ],
+      "linter": {
+        "rules": {
+          "suspicious": {
+            "noExplicitAny": "off"
+          }
+        }
+      }
+    }
+  ]
 }

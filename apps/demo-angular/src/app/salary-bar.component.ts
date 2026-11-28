@@ -39,7 +39,7 @@ import type { CellRendererParams } from '@ya-grid/angular';
   `,
 })
 export class SalaryBarComponent {
-  readonly params = input.required<CellRendererParams<any, number>>();
+  readonly params = input.required<CellRendererParams<unknown, number>>();
 
   readonly formatted = computed(() => this.params().formattedValue);
   readonly percent = computed(() => {

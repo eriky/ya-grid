@@ -51,6 +51,58 @@ export class ColumnController<TData = Record<string, unknown>> {
   private columns: ResolvedColDef<TData, unknown>[] = [];
   private manualWidths = new Set<string>();
   private viewportWidth = 0;
+  /**
+   * Column changes made by the user or through the API (resize, pin, hide, move, applyState).
+   * They are re-applied when column definitions are replaced, so passing a new columnDefs
+   * array with the same columns does not reset the layout. Cleared by resetUserState().
+   */
+  private userOverrides = new Map<
+    string,
+    { width?: number; pinned?: PinnedDirection; hide?: boolean }
+  >();
+  private userOrder: string[] | null = null;
+
+  /** Forget user column changes; the next setColumnDefs uses the definitions as written. */
+  resetUserState(): void {
+    this.userOverrides.clear();
+    this.userOrder = null;
+  }
+
+  private setOverride(
+    colId: string,
+    patch: { width?: number; pinned?: PinnedDirection; hide?: boolean },
+  ): void {
+    this.userOverrides.set(colId, { ...this.userOverrides.get(colId), ...patch });
+  }
+
+  private recordUserOrder(): void {
+    this.userOrder = this.columns.filter((c) => !this.isSystemColumn(c)).map((c) => c.colId);
+  }
+
+  private applyUserState(): void {
+    for (const col of this.columns) {
+      const o = this.userOverrides.get(col.colId);
+      if (!o || this.isSystemColumn(col)) continue;
+      if (o.pinned !== undefined) col.pinned = o.pinned;
+      if (o.hide !== undefined) col.hide = o.hide;
+      if (o.width !== undefined) {
+        col.width = Math.round(Math.min(col.maxWidth, Math.max(col.minWidth, o.width)));
+        this.manualWidths.add(col.colId);
+      }
+    }
+    if (!this.userOrder) return;
+    const rank = new Map(this.userOrder.map((id, i) => [id, i]));
+    const system = this.columns.filter((c) => this.isSystemColumn(c));
+    const data = this.columns.filter((c) => !this.isSystemColumn(c));
+    const known = data.filter((c) => rank.has(c.colId));
+    known.sort((a, b) => rank.get(a.colId)! - rank.get(b.colId)!);
+    // Columns that are new since the order was recorded keep their definition position
+    const ordered = [...known];
+    data.forEach((col, defIdx) => {
+      if (!rank.has(col.colId)) ordered.splice(Math.min(defIdx, ordered.length), 0, col);
+    });
+    this.columns = [...system, ...ordered];
+  }
 
   setColumnDefs(
     columnDefs: ColumnDefItem<TData>[],
@@ -168,6 +220,7 @@ export class ColumnController<TData = Record<string, unknown>> {
 
     this.columns = resolved;
     this.manualWidths.clear();
+    this.applyUserState();
     if (this.viewportWidth > 0) {
       this.applyFlexWidths(this.viewportWidth);
     }
@@ -179,6 +232,14 @@ export class ColumnController<TData = Record<string, unknown>> {
 
   getAllColumns(): ResolvedColDef<TData, unknown>[] {
     return this.columns;
+  }
+
+  /** All columns (hidden ones included) in on-screen order: left-pinned, center, right-pinned. */
+  getAllColumnsInDisplayOrder(): ResolvedColDef<TData, unknown>[] {
+    const left = this.columns.filter((c) => c.pinned === 'left');
+    const center = this.columns.filter((c) => c.pinned !== 'left' && c.pinned !== 'right');
+    const right = this.columns.filter((c) => c.pinned === 'right');
+    return [...left, ...center, ...right];
   }
 
   getDataColumns(): ResolvedColDef<TData, unknown>[] {
@@ -313,10 +374,11 @@ export class ColumnController<TData = Record<string, unknown>> {
 
   setColumnWidth(colId: string, requestedWidth: number): number | null {
     const col = this.getColumn(colId);
-    if (!col || !col.resizable) return null;
+    if (!col?.resizable) return null;
     const clamped = Math.round(Math.min(col.maxWidth, Math.max(col.minWidth, requestedWidth)));
     col.width = clamped;
     this.manualWidths.add(colId);
+    this.setOverride(colId, { width: clamped });
     return clamped;
   }
 
@@ -324,6 +386,7 @@ export class ColumnController<TData = Record<string, unknown>> {
     const col = this.getColumn(colId);
     if (!col || this.isSystemColumn(col) || col.pinned === pinned) return false;
     col.pinned = pinned;
+    this.setOverride(colId, { pinned });
     return true;
   }
 
@@ -333,6 +396,7 @@ export class ColumnController<TData = Record<string, unknown>> {
     const nextHide = !visible;
     if (col.hide === nextHide) return false;
     col.hide = nextHide;
+    this.setOverride(colId, { hide: nextHide });
     if (this.viewportWidth > 0) {
       this.applyFlexWidths(this.viewportWidth);
     }
@@ -341,13 +405,14 @@ export class ColumnController<TData = Record<string, unknown>> {
 
   moveColumn(colId: string, toDisplayedIndex: number, targetPinned?: PinnedDirection): boolean {
     const col = this.getColumn(colId);
-    if (!col || !col.movable || this.isSystemColumn(col)) return false;
+    if (!col?.movable || this.isSystemColumn(col)) return false;
 
     const currentIdx = this.columns.indexOf(col);
     if (currentIdx === -1) return false;
 
     if (targetPinned !== undefined) {
       col.pinned = targetPinned;
+      this.setOverride(colId, { pinned: targetPinned });
     }
 
     const flatWithout = this.getDisplayedColumnsFlat().filter((c) => c.colId !== colId);
@@ -367,6 +432,7 @@ export class ColumnController<TData = Record<string, unknown>> {
       this.columns.push(col);
     }
 
+    this.recordUserOrder();
     return true;
   }
 
@@ -394,6 +460,7 @@ export class ColumnController<TData = Record<string, unknown>> {
       col.width = clamped;
       allocated += clamped;
       this.manualWidths.add(col.colId);
+      this.setOverride(col.colId, { width: clamped });
     });
 
     return true;
@@ -426,9 +493,11 @@ export class ColumnController<TData = Record<string, unknown>> {
       seen.add(item.colId);
       col.pinned = item.pinned ?? null;
       col.hide = Boolean(item.hide);
+      this.setOverride(col.colId, { pinned: col.pinned, hide: col.hide });
       if (typeof item.width === 'number' && Number.isFinite(item.width)) {
         col.width = Math.round(Math.min(col.maxWidth, Math.max(col.minWidth, item.width)));
         this.manualWidths.add(col.colId);
+        this.setOverride(col.colId, { width: col.width });
       }
       ordered.push(col);
     }
@@ -440,6 +509,7 @@ export class ColumnController<TData = Record<string, unknown>> {
     }
 
     this.columns = ordered;
+    this.recordUserOrder();
     return true;
   }
 }

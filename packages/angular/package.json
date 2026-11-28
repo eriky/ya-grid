@@ -27,9 +27,8 @@
     "directory": "dist"
   },
   "type": "module",
-  "main": "./dist/fesm2022/ya-grid-angular.mjs",
   "module": "./dist/fesm2022/ya-grid-angular.mjs",
-  "types": "./dist/index.d.ts",
+  "typings": "./dist/index.d.ts",
   "dependencies": {
     "@ya-grid/core": "workspace:*"
   },
@@ -42,6 +41,7 @@
     "@angular/compiler": "^19.2.0",
     "@angular/compiler-cli": "^19.2.0",
     "@angular/core": "^19.2.0",
+    "@angular/platform-browser": "^19.2.25",
     "ng-packagr": "^19.2.0",
     "rxjs": "^7.8.1",
     "tslib": "^2.8.1"

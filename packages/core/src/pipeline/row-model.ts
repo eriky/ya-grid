@@ -25,6 +25,15 @@ export class RowModel<TData = Record<string, unknown>> {
   private pageSize = 25;
   private paginationEnabled = false;
 
+  /**
+   * Default row ids (no getRowId) are tied to the row object, so they survive removals and
+   * re-orderings. The first load still yields "0".."n-1", matching the row positions.
+   */
+  private autoIds = new WeakMap<object, string>();
+  /** Distinct values per column (set filters, select editors); reset whenever data changes. */
+  private distinctCache = new Map<string, string[]>();
+  private nextAutoId = 0;
+
   setMode(mode: RowModelType): void {
     this.mode = mode;
   }
@@ -40,9 +49,14 @@ export class RowModel<TData = Record<string, unknown>> {
   ): void {
     const nextNodes: RowNode<TData>[] = [];
     const nextMap = new Map<string, RowNode<TData>>();
+    const prevNodes = this.allNodes;
+    const prevObjects = getRowId ? null : new Set<unknown>(prevNodes.map((n) => n.data));
+    const nextObjects = getRowId ? null : new Set<unknown>(rowData);
 
     rowData.forEach((data, index) => {
-      const id = getRowId ? String(getRowId({ data, index })) : String(index);
+      const id = getRowId
+        ? String(getRowId({ data, index }))
+        : this.autoRowId(data, index, prevNodes, prevObjects!, nextObjects!, nextMap);
       const node: RowNode<TData> = {
         id,
         data,
@@ -56,6 +70,40 @@ export class RowModel<TData = Record<string, unknown>> {
 
     this.allNodes = nextNodes;
     this.nodeById = nextMap;
+    this.distinctCache.clear();
+  }
+
+  /**
+   * Default id for a row: an object keeps the id it was first given while it stays in the
+   * data (so removals and re-orderings do not move selection onto other rows). A new
+   * object that takes the place of an object that left the data inherits that position's
+   * id, so replacing rows with updated copies (immutable data) keeps ids stable too.
+   */
+  private autoRowId(
+    data: TData,
+    index: number,
+    prevNodes: RowNode<TData>[],
+    prevObjects: Set<unknown>,
+    nextObjects: Set<unknown>,
+    used: Map<string, unknown>,
+  ): string {
+    const isObject = typeof data === 'object' && data !== null;
+    const existing = isObject ? this.autoIds.get(data) : undefined;
+    // The same object listed twice still needs two distinct ids
+    if (existing !== undefined && !used.has(existing) && prevObjects.has(data)) {
+      return existing;
+    }
+    const prev = prevNodes[index];
+    let id: string;
+    if (prev && !nextObjects.has(prev.data) && !used.has(prev.id)) {
+      id = prev.id;
+    } else {
+      id = String(this.nextAutoId++);
+      // Never hand out an id that an earlier load used for a different row
+      while (used.has(id)) id = String(this.nextAutoId++);
+    }
+    if (isObject) this.autoIds.set(data as object, id);
+    return id;
   }
 
   setServerPageData(
@@ -89,6 +137,7 @@ export class RowModel<TData = Record<string, unknown>> {
 
     this.allNodes = nextNodes;
     this.nodeById = nextMap;
+    this.distinctCache.clear();
     this.filteredNodes = nextNodes;
     this.sortedNodes = nextNodes;
     this.displayedNodes = nextNodes;
@@ -133,6 +182,8 @@ export class RowModel<TData = Record<string, unknown>> {
     sortModel: SortModelItem[],
     api: GridApi<TData>,
   ): void {
+    // Recompute runs after every data change, including in-place cell edits
+    this.distinctCache.clear();
     if (this.mode === 'serverSide') {
       this.displayedNodes.forEach((node, idx) => {
         node.rowIndex = idx;
@@ -228,6 +279,8 @@ export class RowModel<TData = Record<string, unknown>> {
     if (this.mode === 'serverSide' && this.serverDistinctValues[colDef.colId]) {
       return [...this.serverDistinctValues[colDef.colId]!];
     }
+    const cached = this.distinctCache.get(colDef.colId);
+    if (cached) return [...cached];
     const values = new Set<string>();
     for (const node of this.allNodes) {
       const raw = getRawCellValue(node, colDef, api);
@@ -235,6 +288,8 @@ export class RowModel<TData = Record<string, unknown>> {
       values.add(formatted || (raw == null ? '(Blank)' : String(raw)));
     }
     const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
-    return [...values].sort((a, b) => collator.compare(a, b));
+    const sorted = [...values].sort((a, b) => collator.compare(a, b));
+    this.distinctCache.set(colDef.colId, sorted);
+    return [...sorted];
   }
 }

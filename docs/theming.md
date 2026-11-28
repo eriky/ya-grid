@@ -23,7 +23,7 @@ Because unlayered author CSS always takes precedence over `@layer` rules, any cu
 Set `theme` and `density` via options/props/inputs or imperatively via `api.setTheme(...)` and `api.setDensity(...)`:
 
 - **`theme`**: `'auto'` (default — follows OS `prefers-color-scheme`), `'light'`, or `'dark'`
-- **`density`**: `'default'` (`40px` rows) or `'compact'` (`32px` rows, tighter padding)
+- **`density`**: `'default'` (`40px` rows) or `'compact'` (`30px` rows, tighter padding)
 
 ```html
 <!-- Angular -->
@@ -67,7 +67,7 @@ Override any `--ya-*` token on `.ya-grid` (or a wrapper class) to match your bra
 | `--ya-font-family` | `system-ui, -apple-system, ...` | Base grid font stack |
 | `--ya-font-size` | `13.5px` | Cell text size |
 | `--ya-header-font-size` | `12.5px` | Header text size |
-| `--ya-row-height` | `40px` | Default row height (`32px` in compact density) |
+| `--ya-row-height` | `40px` | Default row height (`30px` in compact density). Virtual scrolling reads the effective value, so overriding it in a theme is safe. |
 | `--ya-header-height` | `42px` | Leaf header row height |
 | `--ya-floating-filter-height` | `36px` | Floating filter row height |
 | `--ya-cell-padding-x` | `12px` | Horizontal cell padding |

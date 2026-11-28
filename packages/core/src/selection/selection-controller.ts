@@ -29,16 +29,36 @@ export class SelectionController<TData = Record<string, unknown>> {
   private config: RowSelectionConfig<TData> | null = null;
   private selectedIds = new Set<string>();
   private lastAnchorId: string | null = null;
+  /**
+   * When true (server-side row model), selected ids that are not part of the currently
+   * loaded rows are kept, together with the last node seen for them, instead of being pruned.
+   */
+  private retainMissing = false;
+  private readonly retainedNodes = new Map<string, RowNode<TData>>();
 
   setConfig(config: RowSelectionConfig<TData> | null): void {
     this.config = config;
     if (!config) {
       this.selectedIds.clear();
+      this.retainedNodes.clear();
       this.lastAnchorId = null;
     } else if (config.mode === 'single' && this.selectedIds.size > 1) {
       const first = this.selectedIds.values().next().value;
       this.selectedIds.clear();
       if (first !== undefined) this.selectedIds.add(first);
+      this.pruneRetained();
+    }
+  }
+
+  /** Keep selection of rows that are not loaded (server-side pages) instead of pruning it. */
+  setRetainMissing(retain: boolean): void {
+    this.retainMissing = retain;
+    if (!retain) this.retainedNodes.clear();
+  }
+
+  private pruneRetained(): void {
+    for (const id of [...this.retainedNodes.keys()]) {
+      if (!this.selectedIds.has(id)) this.retainedNodes.delete(id);
     }
   }
 
@@ -55,17 +75,29 @@ export class SelectionController<TData = Record<string, unknown>> {
     return this.config.isRowSelectable ? this.config.isRowSelectable(node) : true;
   }
 
-  syncNodes(allNodes: RowNode<TData>[]): void {
+  /**
+   * Writes `selected` onto the given nodes and drops selected ids that no longer exist
+   * (unless missing rows are retained). Returns true when selected ids were dropped.
+   */
+  syncNodes(allNodes: RowNode<TData>[]): boolean {
     const validIds = new Set<string>();
     for (const node of allNodes) {
       validIds.add(node.id);
       node.selected = this.selectedIds.has(node.id);
+      if (node.selected && this.retainMissing) this.retainedNodes.set(node.id, node);
     }
+    if (this.retainMissing) {
+      this.pruneRetained();
+      return false;
+    }
+    let pruned = false;
     for (const id of [...this.selectedIds]) {
       if (!validIds.has(id)) {
         this.selectedIds.delete(id);
+        pruned = true;
       }
     }
+    return pruned;
   }
 
   selectRow(node: RowNode<TData>, allNodes: RowNode<TData>[], selected?: boolean): boolean {
@@ -89,6 +121,7 @@ export class SelectionController<TData = Record<string, unknown>> {
     }
 
     this.lastAnchorId = node.id;
+    this.pruneRetained();
     this.syncNodes(allNodes);
     return true;
   }
@@ -98,7 +131,7 @@ export class SelectionController<TData = Record<string, unknown>> {
     displayedNodes: RowNode<TData>[],
     allNodes: RowNode<TData>[],
   ): boolean {
-    if (!this.config || this.config.mode !== 'multiple') {
+    if (this.config?.mode !== 'multiple') {
       return this.selectRow(targetNode, allNodes);
     }
     if (!this.lastAnchorId) {
@@ -130,7 +163,7 @@ export class SelectionController<TData = Record<string, unknown>> {
   }
 
   selectAll(targetNodes: RowNode<TData>[], allNodes: RowNode<TData>[]): boolean {
-    if (!this.config || this.config.mode !== 'multiple') return false;
+    if (this.config?.mode !== 'multiple') return false;
     let changed = false;
     for (const node of targetNodes) {
       if (this.isSelectable(node) && !this.selectedIds.has(node.id)) {
@@ -153,6 +186,7 @@ export class SelectionController<TData = Record<string, unknown>> {
       }
     }
     if (changed) {
+      this.pruneRetained();
       this.syncNodes(allNodes);
     }
     return changed;
@@ -161,6 +195,7 @@ export class SelectionController<TData = Record<string, unknown>> {
   deselectAll(allNodes: RowNode<TData>[]): boolean {
     if (this.selectedIds.size === 0) return false;
     this.selectedIds.clear();
+    this.retainedNodes.clear();
     this.lastAnchorId = null;
     this.syncNodes(allNodes);
     return true;
@@ -179,6 +214,14 @@ export class SelectionController<TData = Record<string, unknown>> {
   }
 
   getSelectedNodes(allNodes: RowNode<TData>[]): RowNode<TData>[] {
-    return allNodes.filter((n) => this.selectedIds.has(n.id));
+    if (!this.retainMissing) return allNodes.filter((n) => this.selectedIds.has(n.id));
+    // Server-side: include selected rows from other pages, in the order they were selected
+    const loaded = new Map(allNodes.map((n) => [n.id, n]));
+    const out: RowNode<TData>[] = [];
+    for (const id of this.selectedIds) {
+      const node = loaded.get(id) ?? this.retainedNodes.get(id);
+      if (node) out.push(node);
+    }
+    return out;
   }
 }

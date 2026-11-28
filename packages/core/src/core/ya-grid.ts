@@ -1,6 +1,5 @@
 import type {
   CellValueChangedEvent,
-  ColDef,
   ColumnDefItem,
   ColumnFilterModel,
   CsvExportParams,
@@ -12,7 +11,6 @@ import type {
   GridOptions,
   GridState,
   GridThemeMode,
-  PaginationState,
   PinnedDirection,
   PinnedSummaryConfig,
   ResolvedColDef,
@@ -26,7 +24,11 @@ import type {
 import { ColumnController } from '../columns/column-controller.js';
 import { UndoRedoStack } from '../editing/undo-redo-stack.js';
 import { buildCsvString, buildTsvString, downloadCsvFile } from '../export/csv-exporter.js';
-import { getFormattedCellValue, getRawCellValue } from '../pipeline/filter-engine.js';
+import {
+  getFormattedCellValue,
+  getRawCellValue,
+  parseLocalDate,
+} from '../pipeline/filter-engine.js';
 import { RowModel } from '../pipeline/row-model.js';
 import {
   type CellChangePatch,
@@ -68,6 +70,40 @@ function setFieldValue(target: Record<string, unknown>, field: string, value: un
   }
   current[parts[parts.length - 1]!] = value;
 }
+
+/**
+ * Numeric values for the built-in aggregations. Blank cells (null, undefined, empty or
+ * whitespace-only strings) and non-numeric values are skipped rather than coerced to 0.
+ */
+function toAggregatableNumbers(values: unknown[]): number[] {
+  const out: number[] = [];
+  for (const v of values) {
+    if (typeof v === 'number') {
+      if (Number.isFinite(v)) out.push(v);
+    } else if (typeof v === 'string' && v.trim() !== '') {
+      const n = Number(v);
+      if (Number.isFinite(n)) out.push(n);
+    }
+  }
+  return out;
+}
+
+/**
+ * Options the renderer reads lazily on every render. Changing one through updateOptions
+ * needs a re-render but no data recomputation.
+ */
+const RENDER_ONLY_OPTION_KEYS = [
+  'globalSearch',
+  'columnChooser',
+  'csvExport',
+  'virtualization',
+  'detailRowHeight',
+  'detailCellRenderer',
+  'isRowMaster',
+  'noRowsMessage',
+  'noMatchingRowsMessage',
+  'paginationPageSizeSelector',
+] as const satisfies readonly (keyof GridOptions)[];
 
 function normalizeVirtualization(
   input?: boolean | VirtualizationConfig,
@@ -174,6 +210,7 @@ export class YaGridCore<TData = Record<string, unknown>> {
     }
 
     this.rowModel.setMode(options.rowModelType ?? 'clientSide');
+    this.selectionController.setRetainMissing(this.rowModel.getMode() === 'serverSide');
     this.rowModel.configurePagination(
       Boolean(options.pagination),
       options.initialState?.pagination?.pageSize ?? options.paginationPageSize ?? 25,
@@ -280,13 +317,7 @@ export class YaGridCore<TData = Record<string, unknown>> {
       },
     });
 
-    this.renderer.applyAppearance({
-      theme: this.theme,
-      density: this.density,
-      rowHeight: this.options.rowHeight,
-      headerHeight: this.options.headerHeight,
-      ariaLabel: this.options.ariaLabel,
-    });
+    this.applyAppearance();
 
     const initialWidth = this.renderer.getViewportWidth();
     if (initialWidth > 0) {
@@ -302,6 +333,16 @@ export class YaGridCore<TData = Record<string, unknown>> {
     const readyPayload = { api: this.api };
     this.options.onGridReady?.(readyPayload);
     this.eventBus.emit('gridReady', readyPayload);
+  }
+
+  private applyAppearance(): void {
+    this.renderer.applyAppearance({
+      theme: this.theme,
+      density: this.density,
+      rowHeight: this.options.rowHeight,
+      headerHeight: this.options.headerHeight,
+      ariaLabel: this.options.ariaLabel,
+    });
   }
 
   private isCellEditable(node: RowNode<TData>, colDef: ResolvedColDef<TData, unknown>): boolean {
@@ -383,9 +424,7 @@ export class YaGridCore<TData = Record<string, unknown>> {
       if (typeof col.aggFunc === 'function') {
         aggValue = col.aggFunc({ values, nodes, colDef: col, api: this.api });
       } else {
-        const nums = values
-          .map((v) => (typeof v === 'number' ? v : Number(v)))
-          .filter((n) => !Number.isNaN(n));
+        const nums = toAggregatableNumbers(values);
         switch (col.aggFunc) {
           case 'count':
             aggValue = values.filter((v) => v !== null && v !== undefined && v !== '').length;
@@ -394,14 +433,14 @@ export class YaGridCore<TData = Record<string, unknown>> {
             aggValue = nums.reduce((acc, n) => acc + n, 0);
             break;
           case 'avg':
-            aggValue =
-              nums.length > 0 ? Math.round(nums.reduce((a, b) => a + b, 0) / nums.length) : 0;
+            // 0 for an empty set, as in 0.1.0, so existing formatters never receive null
+            aggValue = nums.length > 0 ? nums.reduce((a, b) => a + b, 0) / nums.length : 0;
             break;
           case 'min':
-            aggValue = nums.length > 0 ? Math.min(...nums) : null;
+            aggValue = nums.length > 0 ? nums.reduce((a, b) => Math.min(a, b)) : null;
             break;
           case 'max':
-            aggValue = nums.length > 0 ? Math.max(...nums) : null;
+            aggValue = nums.length > 0 ? nums.reduce((a, b) => Math.max(a, b)) : null;
             break;
         }
       }
@@ -414,6 +453,9 @@ export class YaGridCore<TData = Record<string, unknown>> {
         });
       } else if (col.aggFunc === 'count') {
         formattedCells[col.colId] = String(aggValue ?? 0);
+      } else if (col.aggFunc === 'avg' && typeof aggValue === 'number' && !col.valueFormatter) {
+        // Without a formatter, show averages with at most two decimals instead of 0.333333…
+        formattedCells[col.colId] = String(Math.round(aggValue * 100) / 100);
       } else {
         formattedCells[col.colId] = getFormattedCellValue(dummyNode, col, aggValue, this.api);
       }
@@ -446,6 +488,12 @@ export class YaGridCore<TData = Record<string, unknown>> {
       if (rawInputValue.trim() === '') return null;
       const num = Number(rawInputValue);
       return Number.isNaN(num) ? rawInputValue : num;
+    }
+    if (colDef.dataType === 'date' || colDef.cellEditor === 'date') {
+      if (rawInputValue.trim() === '') return null;
+      // Keep Date-typed data as Date objects instead of replacing them with strings
+      if (oldValue instanceof Date) return parseLocalDate(rawInputValue) ?? rawInputValue;
+      return rawInputValue;
     }
     return rawInputValue;
   }
@@ -559,9 +607,10 @@ export class YaGridCore<TData = Record<string, unknown>> {
     if (!text) return;
 
     if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
-      void navigator.clipboard.writeText(text).then(() => {
-        this.renderer.announce('Copied to clipboard');
-      });
+      navigator.clipboard.writeText(text).then(
+        () => this.renderer.announce('Copied to clipboard'),
+        () => this.renderer.announce('Copy to clipboard failed'),
+      );
     }
   }
 
@@ -615,7 +664,7 @@ export class YaGridCore<TData = Record<string, unknown>> {
         this.selectionController.getSelectedIds(),
         res.distinctValues,
       );
-      this.selectionController.syncNodes(this.rowModel.getAllNodes());
+      this.syncSelectionAndExpansion();
       this.renderer.renderDataUpdate();
     } catch (err) {
       if (this.destroyed || seq !== this.serverRequestSeq || controller.signal.aborted) {
@@ -643,8 +692,24 @@ export class YaGridCore<TData = Record<string, unknown>> {
       this.sortModel,
       this.api,
     );
-    this.selectionController.syncNodes(this.rowModel.getAllNodes());
+    const selectionPruned = this.syncSelectionAndExpansion();
     this.renderer.renderAll();
+    if (selectionPruned) this.emitSelectionChanged();
+  }
+
+  /**
+   * Re-applies selection flags to the current nodes and forgets expanded rows that no longer
+   * exist. Returns true when selected rows were dropped because they left the data set.
+   */
+  private syncSelectionAndExpansion(): boolean {
+    const allNodes = this.rowModel.getAllNodes();
+    const pruned = this.selectionController.syncNodes(allNodes);
+    if (this.rowModel.getMode() === 'clientSide' && this.expandedRowIds.size > 0) {
+      for (const id of [...this.expandedRowIds]) {
+        if (!this.rowModel.getNodeById(id)) this.expandedRowIds.delete(id);
+      }
+    }
+    return pruned;
   }
 
   private snapshotCellValues(): Map<string, Map<string, unknown>> {
@@ -701,8 +766,9 @@ export class YaGridCore<TData = Record<string, unknown>> {
       this.sortModel,
       this.api,
     );
-    this.selectionController.syncNodes(this.rowModel.getAllNodes());
+    const selectionPruned = this.syncSelectionAndExpansion();
     this.renderer.renderDataUpdate(cellChanges);
+    if (selectionPruned) this.emitSelectionChanged();
   }
 
   private handleRowClick(node: RowNode<TData>, event: MouseEvent): void {
@@ -808,7 +874,7 @@ export class YaGridCore<TData = Record<string, unknown>> {
           getRowId ? String(getRowId({ data, index: fallbackIdx })) : null;
 
         const currentNodes = this.rowModel.getAllNodes();
-        const nextRows = currentNodes.map((n) => n.data);
+        let nextRows = currentNodes.map((n) => n.data);
         const idToIndex = new Map<string, number>();
         currentNodes.forEach((node, idx) => {
           idToIndex.set(node.id, idx);
@@ -830,12 +896,7 @@ export class YaGridCore<TData = Record<string, unknown>> {
             }
           });
           if (removeIndices.size > 0) {
-            const kept: TData[] = [];
-            nextRows.forEach((row, idx) => {
-              if (!removeIndices.has(idx)) kept.push(row);
-            });
-            nextRows.length = 0;
-            nextRows.push(...kept);
+            nextRows = nextRows.filter((_, idx) => !removeIndices.has(idx));
           }
         }
 
@@ -865,7 +926,8 @@ export class YaGridCore<TData = Record<string, unknown>> {
             tx.addIndex !== undefined
               ? Math.max(0, Math.min(nextRows.length, tx.addIndex))
               : nextRows.length;
-          nextRows.splice(insertIdx, 0, ...addedData);
+          // Avoid spreading large arrays into call arguments (stack overflow on big batches)
+          nextRows = [...nextRows.slice(0, insertIdx), ...addedData, ...nextRows.slice(insertIdx)];
         }
 
         this.options.rowData = nextRows;
@@ -911,12 +973,15 @@ export class YaGridCore<TData = Record<string, unknown>> {
         const prevQuickFilter = this.quickFilterText;
         const prevTheme = this.theme;
         const prevDensity = this.density;
+        const prevRowHeight = this.options.rowHeight;
         const prevLoading = this.loading;
         const prevRowModelType = this.rowModel.getMode();
         const prevDatasource = this.serverDatasource;
         const prevPinnedTop = this.options.pinnedTopRowData;
         const prevPinnedBottom = this.options.pinnedBottomRowData;
         const prevPinnedSummary = this.options.pinnedBottomSummary;
+        const prevGetRowId = this.options.getRowId;
+        const prevRenderOnly = RENDER_ONLY_OPTION_KEYS.map((key) => this.options[key]);
 
         const prevSnapshot =
           this.rowModel.getMode() === 'clientSide' &&
@@ -955,6 +1020,7 @@ export class YaGridCore<TData = Record<string, unknown>> {
 
         if (partial.rowModelType !== undefined && partial.rowModelType !== prevRowModelType) {
           this.rowModel.setMode(partial.rowModelType);
+          this.selectionController.setRetainMissing(partial.rowModelType === 'serverSide');
           this.rowModel.resetPage();
           this.errorMessage = null;
           structuralChange = true;
@@ -1029,32 +1095,34 @@ export class YaGridCore<TData = Record<string, unknown>> {
         if (partial.density !== undefined) this.density = partial.density;
         if (partial.loading !== undefined) this.loading = partial.loading;
 
+        const getRowIdChanged = 'getRowId' in partial && partial.getRowId !== prevGetRowId;
         const rowDataChanged =
           this.rowModel.getMode() === 'clientSide' &&
-          partial.rowData !== undefined &&
-          (partial.rowData !== prevRowData || prevRowModelType !== 'clientSide');
-        if (rowDataChanged && partial.rowData) {
+          ((partial.rowData !== undefined &&
+            (partial.rowData !== prevRowData || prevRowModelType !== 'clientSide')) ||
+            getRowIdChanged);
+        if (rowDataChanged) {
           this.rowModel.setRowData(
-            partial.rowData,
+            this.options.rowData ?? [],
             this.options.getRowId,
             this.selectionController.getSelectedIds(),
           );
         }
 
+        const renderOnlyChanged = RENDER_ONLY_OPTION_KEYS.some(
+          (key, i) => key in partial && !shallowEqual(this.options[key], prevRenderOnly[i]),
+        );
+
+        const rowSizingChanged =
+          this.density !== prevDensity ||
+          ('rowHeight' in partial && partial.rowHeight !== prevRowHeight);
         if (
           this.theme !== prevTheme ||
-          this.density !== prevDensity ||
-          partial.rowHeight !== undefined ||
+          rowSizingChanged ||
           partial.headerHeight !== undefined ||
           partial.ariaLabel !== undefined
         ) {
-          this.renderer.applyAppearance({
-            theme: this.theme,
-            density: this.density,
-            rowHeight: this.options.rowHeight,
-            headerHeight: this.options.headerHeight,
-            ariaLabel: this.options.ariaLabel,
-          });
+          this.applyAppearance();
         }
 
         if (needsServerFetch) {
@@ -1062,13 +1130,21 @@ export class YaGridCore<TData = Record<string, unknown>> {
           void this.fetchServerSideRows();
         } else if (structuralChange) {
           this.recomputeAndRender();
-        } else if (rowDataChanged) {
-          const changes = prevSnapshot ? this.computeCellChanges(prevSnapshot) : undefined;
-          this.recomputeDataOnly(changes);
-        } else if (pinnedChanged) {
-          this.renderer.renderPinnedRows();
-        } else if (this.loading !== prevLoading) {
-          this.renderer.setLoadingState(this.loading);
+        } else {
+          if (rowDataChanged) {
+            const changes = prevSnapshot ? this.computeCellChanges(prevSnapshot) : undefined;
+            this.recomputeDataOnly(changes);
+          }
+          if (renderOnlyChanged) {
+            this.renderer.renderAll();
+          } else {
+            if (pinnedChanged && !rowDataChanged) this.renderer.renderPinnedRows();
+            // The virtual window depends on the row height, so re-window the body
+            if (rowSizingChanged && !rowDataChanged) this.renderer.renderBody();
+          }
+          if (this.loading !== prevLoading) {
+            this.renderer.setLoadingState(this.loading);
+          }
         }
       },
 
@@ -1176,7 +1252,7 @@ export class YaGridCore<TData = Record<string, unknown>> {
 
       toggleColumnSort: (colId: string, multiSort = false) => {
         const col = this.columnController.getColumn(colId);
-        if (!col || !col.sortable) return;
+        if (!col?.sortable) return;
 
         const existingIdx = this.sortModel.findIndex((s) => s.colId === colId);
         const existing = existingIdx >= 0 ? this.sortModel[existingIdx] : undefined;
@@ -1275,7 +1351,7 @@ export class YaGridCore<TData = Record<string, unknown>> {
       setColumnWidth: (colId: string, width: number, finished = true) => {
         const clamped = this.columnController.setColumnWidth(colId, width);
         if (clamped === null) return;
-        this.renderer.updateColumnWidthsOnly();
+        this.renderer.updateColumnWidthsOnly(finished);
         const payload = { api: this.api, colId, width: clamped, finished };
         this.options.onColumnResized?.(payload);
         this.eventBus.emit('columnResized', payload);
@@ -1319,7 +1395,7 @@ export class YaGridCore<TData = Record<string, unknown>> {
 
       autoSizeColumn: (colId: string) => {
         const col = this.columnController.getColumn(colId);
-        if (!col || !col.resizable) return;
+        if (!col?.resizable) return;
         const measured = this.renderer.measureColumnContentWidth(colId);
         if (measured > 0) {
           this.api.setColumnWidth(colId, measured, true);
@@ -1444,6 +1520,7 @@ export class YaGridCore<TData = Record<string, unknown>> {
       },
 
       resetState: () => {
+        this.columnController.resetUserState();
         this.columnController.setColumnDefs(
           this.options.columnDefs,
           this.options.defaultColDef,
@@ -1470,7 +1547,12 @@ export class YaGridCore<TData = Record<string, unknown>> {
           this.rowModel.getMode() === 'serverSide'
             ? this.rowModel.getDisplayedNodes()
             : this.rowModel.getSortedNodes();
-        return buildCsvString(rows, this.columnController.getAllColumns(), this.api, params);
+        return buildCsvString(
+          rows,
+          this.columnController.getAllColumnsInDisplayOrder(),
+          this.api,
+          params,
+        );
       },
 
       exportDataAsCsv: (params?: CsvExportParams) => {
@@ -1485,6 +1567,7 @@ export class YaGridCore<TData = Record<string, unknown>> {
         this.rowModel.resetPage();
         if (datasource) {
           this.rowModel.setMode('serverSide');
+          this.selectionController.setRetainMissing(true);
           this.options.rowModelType = 'serverSide';
           void this.fetchServerSideRows();
         }
@@ -1551,28 +1634,21 @@ export class YaGridCore<TData = Record<string, unknown>> {
 
       setTheme: (theme: GridThemeMode) => {
         this.theme = theme;
-        this.renderer.applyAppearance({
-          theme: this.theme,
-          density: this.density,
-          rowHeight: this.options.rowHeight,
-          headerHeight: this.options.headerHeight,
-          ariaLabel: this.options.ariaLabel,
-        });
+        this.options.theme = theme;
+        this.applyAppearance();
       },
 
       setDensity: (density: GridDensity) => {
+        if (density === this.density) return;
         this.density = density;
-        this.renderer.applyAppearance({
-          theme: this.theme,
-          density: this.density,
-          rowHeight: this.options.rowHeight,
-          headerHeight: this.options.headerHeight,
-          ariaLabel: this.options.ariaLabel,
-        });
+        this.options.density = density;
+        this.applyAppearance();
+        this.renderer.renderBody();
       },
 
       setLoading: (loading: boolean) => {
         this.loading = loading;
+        this.options.loading = loading;
         this.renderer.setLoadingState(loading);
       },
 

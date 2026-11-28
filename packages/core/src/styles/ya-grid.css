@@ -198,6 +198,7 @@
   }
 
   .ya-grid [hidden] {
+    /* biome-ignore lint/complexity/noImportantStyles: `hidden` must win over component display rules */
     display: none !important;
   }
 
@@ -310,6 +311,11 @@
     font-size: 12.5px;
     color: var(--ya-text-secondary);
     margin-left: auto;
+  }
+
+  .ya-result-count {
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
   }
 
   .ya-toolbar-btn,
@@ -436,6 +442,24 @@
     flex-shrink: 0;
     background-color: var(--ya-surface);
     border-bottom: 1px solid var(--ya-border-color);
+  }
+
+  .ya-header-root,
+  .ya-floating-root,
+  .ya-header-groups-root,
+  .ya-pinned-top-root,
+  .ya-pinned-bottom-root {
+    /* Both axes: overflow-y alone would make overflow-x compute to auto (scrollable) */
+    overflow: hidden;
+    scrollbar-gutter: stable;
+  }
+
+  .ya-row-height-probe {
+    position: absolute;
+    visibility: hidden;
+    pointer-events: none;
+    width: 0;
+    height: var(--ya-row-height);
   }
 
   .ya-header-root {
@@ -652,6 +676,7 @@
 
   .ya-header-cell:hover .ya-header-actions,
   .ya-header-cell:focus-within .ya-header-actions,
+  /* biome-ignore lint/style/noDescendingSpecificity: state rule; specificity, not order, decides */
   .ya-header-actions:has(.ya-active) {
     opacity: 1;
     pointer-events: auto;
@@ -756,6 +781,9 @@
     min-height: 0;
     overflow-y: auto;
     overflow-x: hidden;
+    /* Always reserve the vertical scrollbar's space; the header, filter, pinned and
+       scrollbar rows reserve the same gutter so right-pinned columns stay aligned */
+    scrollbar-gutter: stable;
     display: flex;
     align-items: flex-start;
     background-color: var(--ya-bg);
@@ -782,6 +810,39 @@
     min-width: 0;
     overflow-x: auto;
     overflow-y: hidden;
+    /* Scrolled through .ya-hscroll at the bottom of the grid (and trackpad/wheel) */
+    scrollbar-width: none;
+  }
+
+  .ya-body-center::-webkit-scrollbar {
+    display: none;
+  }
+
+  /* ================= Bottom Horizontal Scrollbar ================= */
+  .ya-hscroll {
+    display: flex;
+    flex-shrink: 0;
+    background-color: var(--ya-bg);
+    border-top: 1px solid var(--ya-border-color);
+    overflow: hidden;
+    scrollbar-gutter: stable;
+  }
+
+  .ya-hscroll-spacer {
+    flex-shrink: 0;
+  }
+
+  .ya-hscroll-viewport {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow-x: auto;
+    overflow-y: hidden;
+    /* Room for overlay scrollbars (macOS), which take no layout space of their own */
+    min-height: 10px;
+  }
+
+  .ya-hscroll-inner {
+    height: 1px;
   }
 
   .ya-body-center-inner {
@@ -984,6 +1045,7 @@
   }
 
   .ya-cell-editor-invalid {
+    /* biome-ignore lint/complexity/noImportantStyles: overrides the editor's focus border color */
     border-color: #dc2626 !important;
   }
 
@@ -1060,6 +1122,7 @@
     text-align: center;
   }
 
+  /* biome-ignore lint/style/noDescendingSpecificity: base cell value rule; specificity, not order, decides */
   .ya-cell-value {
     display: block;
     min-inline-size: 0;
@@ -1309,6 +1372,7 @@
     color: var(--ya-accent);
   }
 
+  /* biome-ignore lint/style/noDescendingSpecificity: state rule; specificity, not order, decides */
   .ya-page-btn:disabled {
     opacity: 0.4;
     cursor: not-allowed;

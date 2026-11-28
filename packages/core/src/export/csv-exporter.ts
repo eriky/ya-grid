@@ -11,6 +11,18 @@ function escapeCsvField(value: string, separator: string): string {
   return `"${value.replace(/"/g, '""')}"`;
 }
 
+const FORMULA_TRIGGER = /^[=+\-@\t\r]/;
+
+/**
+ * Neutralises values a spreadsheet would evaluate as a formula. Plain numbers (including
+ * negative or explicitly signed ones) are exported unchanged.
+ */
+function neutraliseFormula(value: string): string {
+  if (!FORMULA_TRIGGER.test(value)) return value;
+  if (value.trim() !== '' && Number.isFinite(Number(value))) return value;
+  return `'${value}`;
+}
+
 export function buildCsvString<TData>(
   rows: RowNode<TData>[],
   allColumns: ResolvedColDef<TData, unknown>[],
@@ -18,6 +30,9 @@ export function buildCsvString<TData>(
   params: CsvExportParams = {},
 ): string {
   const separator = params.columnSeparator ?? ',';
+  const sanitize = params.sanitizeFormulas ?? true;
+  const toField = (value: string) =>
+    escapeCsvField(sanitize ? neutraliseFormula(value) : value, separator);
   const targetRows = params.onlySelected ? rows.filter((r) => r.selected) : rows;
 
   let cols = allColumns.filter((c) => !c.isSelectionColumn && !c.isDetailColumn);
@@ -31,7 +46,7 @@ export function buildCsvString<TData>(
   const lines: string[] = [];
 
   if (!params.skipHeader) {
-    lines.push(cols.map((c) => escapeCsvField(c.headerName, separator)).join(separator));
+    lines.push(cols.map((c) => toField(c.headerName)).join(separator));
   }
 
   for (const node of targetRows) {
@@ -39,7 +54,7 @@ export function buildCsvString<TData>(
       .map((col) => {
         const raw = getRawCellValue(node, col, api);
         const formatted = getFormattedCellValue(node, col, raw, api);
-        return escapeCsvField(formatted, separator);
+        return toField(formatted);
       })
       .join(separator);
     lines.push(line);
