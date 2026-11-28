@@ -355,6 +355,9 @@ export interface ServerSideDatasource<TData = Record<string, unknown>> {
   getRows: (request: ServerSideGetRowsRequest) => Promise<ServerSideGetRowsResult<TData>>;
 }
 
+/** Reusable column preset merged between `defaultColDef` and an individual `ColDef`. */
+export type ColumnTypeDef<TData = Record<string, unknown>> = Partial<ColDef<TData, any>>;
+
 /** Leaf column definition configuring rendering, editing, sizing, sorting, filtering, and aggregation. */
 export interface ColDef<TData = Record<string, unknown>, TValue = unknown> {
   /** Unique column ID (defaults to `field`). */
@@ -363,6 +366,11 @@ export interface ColDef<TData = Record<string, unknown>, TValue = unknown> {
   field?: Extract<keyof TData, string> | string;
   /** Header title (auto-formatted from `field` if omitted). */
   headerName?: string;
+  /**
+   * One or more named column types defined in `GridOptions.columnTypes`.
+   * Applied in order after `defaultColDef` and before properties on this `ColDef`.
+   */
+  type?: string | string[];
 
   // Data access & formatting
   valueGetter?: (params: ValueGetterParams<TData>) => TValue;
@@ -557,6 +565,11 @@ export interface GridOptions<TData = Record<string, unknown>> {
   rowData: TData[];
   columnDefs: ColumnDefItem<TData>[];
   defaultColDef?: Partial<ColDef<TData, any>>;
+  /**
+   * Named reusable column presets referenced by `ColDef.type`.
+   * Precedence: `defaultColDef` -> `columnTypes` (left-to-right) -> `colDef`.
+   */
+  columnTypes?: Record<string, ColumnTypeDef<TData>>;
   /** Stable unique row ID extractor. Required for `applyTransaction` and preserving selection/expansion across updates. */
   getRowId?: (params: { data: TData; index: number }) => string;
 

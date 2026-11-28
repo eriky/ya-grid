@@ -24,6 +24,7 @@ import {
   type ColumnMovedEvent,
   type ColumnPinnedEvent,
   type ColumnResizedEvent,
+  type ColumnTypeDef,
   type ColumnVisibilityChangedEvent,
   type CsvExportParams,
   createGrid,
@@ -86,6 +87,7 @@ export class YaGridComponent<TData = Record<string, unknown>> {
   readonly rowData = input<TData[]>([]);
   readonly columnDefs = input<ColumnDefItem<TData>[]>([]);
   readonly defaultColDef = input<Partial<ColDef<TData, any>> | undefined>(undefined);
+  readonly columnTypes = input<Record<string, ColumnTypeDef<TData>> | undefined>(undefined);
   readonly getRowId = input<((params: { data: TData; index: number }) => string) | undefined>(
     undefined,
   );
@@ -251,6 +253,7 @@ export class YaGridComponent<TData = Record<string, unknown>> {
       rowData: this.rowData(),
       columnDefs: this.columnDefs(),
       defaultColDef: this.defaultColDef(),
+      columnTypes: this.columnTypes(),
       getRowId: this.getRowId(),
       rowModelType: this.rowModelType(),
       serverSideDatasource: this.serverSideDatasource(),

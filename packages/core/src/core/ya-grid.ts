@@ -205,6 +205,7 @@ export class YaGridCore<TData = Record<string, unknown>> {
       options.defaultColDef,
       this.selectionController.getConfig(),
       Boolean(options.masterDetail),
+      options.columnTypes,
     );
     if (options.initialState?.columns) {
       this.columnController.applyColumnState(options.initialState.columns);
@@ -960,6 +961,7 @@ export class YaGridCore<TData = Record<string, unknown>> {
           this.options.defaultColDef,
           this.selectionController.getConfig(),
           Boolean(this.options.masterDetail),
+          this.options.columnTypes,
         );
         const w = this.renderer.getViewportWidth();
         if (w > 0) this.columnController.setViewportWidth(w);
@@ -970,6 +972,7 @@ export class YaGridCore<TData = Record<string, unknown>> {
         const prevRowData = this.options.rowData;
         const prevColDefs = this.options.columnDefs;
         const prevDefaultColDef = this.options.defaultColDef;
+        const prevColumnTypes = this.options.columnTypes;
         const prevSelection = this.options.rowSelection;
         const prevMasterDetail = this.options.masterDetail;
         const prevPagination = this.options.pagination;
@@ -1067,6 +1070,8 @@ export class YaGridCore<TData = Record<string, unknown>> {
           (partial.columnDefs !== undefined && partial.columnDefs !== prevColDefs) ||
           (partial.defaultColDef !== undefined &&
             !shallowEqual(partial.defaultColDef, prevDefaultColDef)) ||
+          (partial.columnTypes !== undefined &&
+            !shallowEqual(partial.columnTypes, prevColumnTypes)) ||
           (partial.rowSelection !== undefined &&
             !shallowEqual(partial.rowSelection, prevSelection)) ||
           (partial.masterDetail !== undefined && partial.masterDetail !== prevMasterDetail)
@@ -1076,6 +1081,7 @@ export class YaGridCore<TData = Record<string, unknown>> {
             this.options.defaultColDef,
             this.selectionController.getConfig(),
             Boolean(this.options.masterDetail),
+            this.options.columnTypes,
           );
           const w = this.renderer.getViewportWidth();
           if (w > 0) this.columnController.setViewportWidth(w);
@@ -1544,6 +1550,7 @@ export class YaGridCore<TData = Record<string, unknown>> {
           this.options.defaultColDef,
           this.selectionController.getConfig(),
           Boolean(this.options.masterDetail),
+          this.options.columnTypes,
         );
         const w = this.renderer.getViewportWidth();
         if (w > 0) this.columnController.setViewportWidth(w);

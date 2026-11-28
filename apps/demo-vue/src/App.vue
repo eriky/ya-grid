@@ -1,12 +1,19 @@
 <script setup lang="ts">
 import {
+  badgeColumn,
+  barColumn,
+  booleanColumn,
   type ColDef,
   type ColumnDefItem,
+  type ColumnTypeDef,
+  createBuiltInColumnTypes,
+  currencyColumn,
   type GridApi,
   type GridDensity,
   type GridThemeMode,
   type SelectionChangedEvent,
   type StateChangedEvent,
+  sparklineColumn,
   YaGrid,
 } from '@ya-grid/vue';
 import { computed, onBeforeUnmount, ref } from 'vue';
@@ -33,12 +40,41 @@ import {
 } from './demo-data';
 import SalaryBar from './SalaryBar.vue';
 
-const STATE_KEY = 'ya-grid-demo-state-v3';
+const STATE_KEY = 'ya-grid-demo-state-v4';
 
 const DEFAULT_COL_DEF: Partial<ColDef<Employee>> = {
   sortable: true,
   resizable: true,
   movable: true,
+};
+
+const COLUMN_TYPES: Record<string, ColumnTypeDef<Employee>> = {
+  ...createBuiltInColumnTypes<Employee>(),
+  workModeBadge: badgeColumn<Employee>({
+    dot: true,
+    map: { Remote: 'info', Hybrid: 'purple', 'On-site': 'neutral' },
+  }),
+  capacityBar: barColumn<Employee>({
+    min: 0,
+    max: 100,
+    thresholds: { warn: 85, danger: 95 },
+  }),
+  yoyAccounting: currencyColumn<Employee>({
+    currencySign: 'accounting',
+    signDisplay: 'exceptZero',
+    colorizeSign: true,
+  }),
+  trendSparkline: sparklineColumn<Employee>({
+    variant: 'area',
+    width: 84,
+    height: 22,
+    trendColor: true,
+    showLastValue: true,
+  }),
+  certifiedBool: booleanColumn<Employee>({
+    trueLabel: 'Certified',
+    falseLabel: 'Pending',
+  }),
 };
 
 const GLOBAL_SEARCH_CONFIG = {
@@ -197,8 +233,8 @@ const columnDefs = computed<ColumnDefItem<Employee>[]>(() => {
         {
           field: 'workMode',
           headerName: 'Work Mode',
-          width: 112,
-          filter: 'set',
+          type: 'workModeBadge',
+          width: 118,
           floatingFilter: true,
           editable: true,
           cellEditor: 'select',
@@ -213,7 +249,7 @@ const columnDefs = computed<ColumnDefItem<Employee>[]>(() => {
         {
           field: 'performance',
           headerName: 'Rating',
-          width: 112,
+          width: 108,
           dataType: 'number',
           filter: 'number',
           editable: true,
@@ -226,20 +262,23 @@ const columnDefs = computed<ColumnDefItem<Employee>[]>(() => {
         {
           field: 'utilization',
           headerName: 'Capacity',
-          width: 110,
-          dataType: 'number',
-          filter: 'number',
+          type: 'capacityBar',
+          width: 146,
           editable: true,
-          cellEditor: 'number',
           cellEditorParams: { min: 0, max: 100, step: 5 },
           aggFunc: 'avg',
-          valueFormatter: ({ value }) => formatPercent(value),
           summaryFormatter: ({ value }) => `Avg ${formatPercent(value)}`,
+        },
+        {
+          field: 'quarterlyTrend',
+          headerName: '8Q Trend',
+          type: 'trendSparkline',
+          width: 146,
         },
         {
           field: 'projects',
           headerName: 'Projects',
-          width: 100,
+          width: 96,
           dataType: 'number',
           filter: 'number',
           editable: true,
@@ -247,6 +286,13 @@ const columnDefs = computed<ColumnDefItem<Employee>[]>(() => {
           cellEditorParams: { min: 0, max: 15, step: 1 },
           aggFunc: 'sum',
           summaryFormatter: ({ value }) => `${value} active`,
+        },
+        {
+          field: 'certified',
+          headerName: 'SOC 2',
+          type: 'certifiedBool',
+          width: 90,
+          editable: true,
         },
       ],
     },
@@ -278,15 +324,22 @@ const columnDefs = computed<ColumnDefItem<Employee>[]>(() => {
         {
           field: 'bonusPct',
           headerName: 'Bonus %',
+          type: 'percent',
           width: 102,
-          dataType: 'number',
-          filter: 'number',
           editable: true,
-          cellEditor: 'number',
           cellEditorParams: { min: 0, max: 40, step: 1 },
           aggFunc: 'avg',
-          valueFormatter: ({ value }) => formatPercent(value),
           summaryFormatter: ({ value }) => `Avg ${formatPercent(value)}`,
+        },
+        {
+          field: 'yoyDelta',
+          headerName: 'YoY Delta',
+          type: 'yoyAccounting',
+          width: 122,
+          editable: true,
+          cellEditorParams: { step: 500 },
+          aggFunc: 'avg',
+          summaryFormatter: ({ value }) => `Avg ${formatSalary(Math.round(Number(value ?? 0)))}`,
         },
         {
           field: 'hiredAt',
@@ -323,12 +376,10 @@ const columnDefs = computed<ColumnDefItem<Employee>[]>(() => {
         {
           field: 'totalComp',
           headerName: 'Annual Total',
+          type: 'currency',
           width: 142,
           pinned: 'right',
-          dataType: 'number',
-          filter: 'number',
           valueGetter: ({ data }) => Math.round(data.salary * (1 + data.bonusPct / 100)),
-          valueFormatter: ({ value }) => formatSalary(value),
           aggFunc: 'sum',
           summaryFormatter: ({ value }) => `Sum ${formatCompactSalary(value)}`,
         },
@@ -394,8 +445,8 @@ onBeforeUnmount(() => {
       <div>
         <h1>YA-Grid — Vue Playground</h1>
         <p>
-          20 columns · 500–50k rows · Server-side 100k · Pinned L/R · Master–Detail · Inline
-          editing · CSV export
+          23 columns · Sparklines · Bars · Accounting currency · 500–50k rows · Server-side 100k ·
+          Master–Detail
         </p>
       </div>
 
@@ -446,6 +497,7 @@ onBeforeUnmount(() => {
         :row-data="employees"
         :column-defs="columnDefs"
         :default-col-def="DEFAULT_COL_DEF"
+        :column-types="COLUMN_TYPES"
         :get-row-id="getRowId"
         :row-model-type="rowModelType"
         :server-side-datasource="serverDatasource"

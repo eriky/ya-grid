@@ -30,8 +30,11 @@ export interface Employee {
   performance: number;
   utilization: number;
   projects: number;
+  quarterlyTrend: number[];
+  certified: boolean;
   salary: number;
   bonusPct: number;
+  yoyDelta: number;
   totalComp: number;
   hiredAt: string;
   notes: string;
@@ -300,10 +303,21 @@ export function generateLargeEmployees(count: number, startId = 1001): Employee[
     const salary = Math.round((band.minSalary + rand() * band.spread) / 1000) * 1000;
     const bonusPct = band.bonusMin + Math.floor(rand() * (band.bonusMax - band.bonusMin + 1));
     const totalComp = Math.round(salary * (1 + bonusPct / 100));
+    const yoyDelta = Math.round(((rand() - 0.34) * 28000) / 500) * 500;
 
     const performance = Math.round((2.9 + rand() * 2.1) * 10) / 10;
     const utilization = 55 + Math.floor(rand() * 10) * 5;
     const projects = 1 + Math.floor(rand() * 7);
+    const certified = rand() < 0.74;
+
+    // 8-quarter delivery/impact index series for sparkline rendering
+    const trendSlope = (rand() - 0.42) * 5.2;
+    let cursor = 55 + rand() * 28;
+    const quarterlyTrend: number[] = [];
+    for (let q = 0; q < 8; q++) {
+      cursor = Math.max(20, Math.min(99, cursor + trendSlope + (rand() - 0.5) * 9));
+      quarterlyTrend.push(Math.round(cursor));
+    }
 
     const year = 2018 + Math.floor(rand() * 9);
     const month = String(1 + Math.floor(rand() * 12)).padStart(2, '0');
@@ -325,8 +339,11 @@ export function generateLargeEmployees(count: number, startId = 1001): Employee[
       performance,
       utilization,
       projects,
+      quarterlyTrend,
+      certified,
       salary,
       bonusPct,
+      yoyDelta,
       totalComp,
       hiredAt: `${year}-${month}-${day}`,
       notes: SAMPLE_NOTES[Math.floor(rand() * SAMPLE_NOTES.length)]!,
@@ -485,8 +502,15 @@ export function applyRandomLiveTick(rows: Employee[]): {
     const delta = (Math.random() > 0.48 ? 1 : -1) * (1500 + Math.floor(Math.random() * 5500));
     const nextSalary = Math.max(78000, Math.min(260000, emp.salary + delta));
     const nextTotalComp = Math.round(nextSalary * (1 + emp.bonusPct / 100));
+    const nextYoyDelta = emp.yoyDelta + Math.round(delta / 500) * 500;
     const utilDelta = Math.random() > 0.5 ? 5 : -5;
     const nextUtilization = Math.max(50, Math.min(100, emp.utilization + utilDelta));
+    const lastTrend = emp.quarterlyTrend[emp.quarterlyTrend.length - 1] ?? 70;
+    const nextTrendPoint = Math.max(
+      20,
+      Math.min(99, lastTrend + Math.round((Math.random() - 0.45) * 10)),
+    );
+    const nextTrend = [...emp.quarterlyTrend.slice(1), nextTrendPoint];
     const nextStatus =
       first && Math.random() > 0.55
         ? STATUSES[(STATUSES.indexOf(emp.status) + 1) % STATUSES.length]!
@@ -496,8 +520,10 @@ export function applyRandomLiveTick(rows: Employee[]): {
     const nextEmp: Employee = {
       ...emp,
       salary: nextSalary,
+      yoyDelta: nextYoyDelta,
       totalComp: nextTotalComp,
       utilization: nextUtilization,
+      quarterlyTrend: nextTrend,
       status: nextStatus,
     };
     nextRows[idx] = nextEmp;

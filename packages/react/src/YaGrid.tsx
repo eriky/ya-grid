@@ -5,6 +5,8 @@ import {
   type DetailCellRendererParams,
   type GridApi,
   type GridOptions,
+  markVanillaRenderer,
+  VANILLA_RENDERER_SYMBOL,
   type VanillaCellRendererFn,
 } from '@ya-grid/core';
 import {
@@ -20,7 +22,7 @@ import {
 } from 'react';
 import { createPortal, flushSync } from 'react-dom';
 
-const VANILLA_RENDERER_BRAND = Symbol('ya-grid.vanilla-renderer');
+const VANILLA_RENDERER_BRAND = VANILLA_RENDERER_SYMBOL;
 
 /**
  * Marks a function as a plain DOM cell renderer (returns an HTMLElement or string), so the
@@ -29,8 +31,7 @@ const VANILLA_RENDERER_BRAND = Symbol('ya-grid.vanilla-renderer');
 export function vanillaRenderer<TData = Record<string, unknown>, TValue = unknown>(
   fn: VanillaCellRendererFn<TData, TValue>,
 ): VanillaCellRendererFn<TData, TValue> {
-  Object.defineProperty(fn, VANILLA_RENDERER_BRAND, { value: true });
-  return fn;
+  return markVanillaRenderer(fn);
 }
 
 type AnyParams = CellRendererParams<any, any> | DetailCellRendererParams<any>;

@@ -18,6 +18,7 @@ export type {
   ColumnPinnedEvent,
   ColumnResizedEvent,
   ColumnStateItem,
+  ColumnTypeDef,
   ColumnVisibilityChangedEvent,
   ComponentMountAdapter,
   CsvExportParams,
@@ -76,6 +77,26 @@ export type {
 } from './api/types.js';
 export { isColGroupDef } from './api/types.js';
 export { ColumnController, DETAIL_COL_ID, SELECTION_COL_ID } from './columns/column-controller.js';
+export {
+  type BadgeColumnOptions,
+  type BadgeStyleConfig,
+  type BadgeTone,
+  type BarColumnOptions,
+  type BarColumnThresholds,
+  type BooleanColumnOptions,
+  badgeColumn,
+  barColumn,
+  booleanColumn,
+  type CurrencyColumnOptions,
+  createBuiltInColumnTypes,
+  currencyColumn,
+  markVanillaRenderer,
+  type PercentColumnOptions,
+  percentColumn,
+  type SparklineColumnOptions,
+  sparklineColumn,
+  VANILLA_RENDERER_SYMBOL,
+} from './columns/column-types.js';
 export { createGrid, YaGridCore } from './core/ya-grid.js';
 export { UndoRedoStack } from './editing/undo-redo-stack.js';
 export { buildCsvString, buildTsvString, downloadCsvFile } from './export/csv-exporter.js';

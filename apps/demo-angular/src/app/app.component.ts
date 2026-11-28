@@ -7,14 +7,21 @@ import {
   signal,
 } from '@angular/core';
 import {
+  badgeColumn,
+  barColumn,
+  booleanColumn,
   type ColDef,
   type ColumnDefItem,
+  type ColumnTypeDef,
+  createBuiltInColumnTypes,
+  currencyColumn,
   type GridApi,
   type GridDensity,
   type GridState,
   type GridThemeMode,
   type SelectionChangedEvent,
   type StateChangedEvent,
+  sparklineColumn,
   YaCellDirective,
   YaDetailDirective,
   YaGridComponent,
@@ -42,7 +49,36 @@ import {
 } from './demo-data';
 import { SalaryBarComponent } from './salary-bar.component';
 
-const STATE_KEY = 'ya-grid-demo-state-v3';
+const STATE_KEY = 'ya-grid-demo-state-v4';
+
+const COLUMN_TYPES: Record<string, ColumnTypeDef<Employee>> = {
+  ...createBuiltInColumnTypes<Employee>(),
+  workModeBadge: badgeColumn<Employee>({
+    dot: true,
+    map: { Remote: 'info', Hybrid: 'purple', 'On-site': 'neutral' },
+  }),
+  capacityBar: barColumn<Employee>({
+    min: 0,
+    max: 100,
+    thresholds: { warn: 85, danger: 95 },
+  }),
+  yoyAccounting: currencyColumn<Employee>({
+    currencySign: 'accounting',
+    signDisplay: 'exceptZero',
+    colorizeSign: true,
+  }),
+  trendSparkline: sparklineColumn<Employee>({
+    variant: 'area',
+    width: 84,
+    height: 22,
+    trendColor: true,
+    showLastValue: true,
+  }),
+  certifiedBool: booleanColumn<Employee>({
+    trueLabel: 'Certified',
+    falseLabel: 'Pending',
+  }),
+};
 
 @Component({
   selector: 'app-root',
@@ -55,8 +91,8 @@ const STATE_KEY = 'ya-grid-demo-state-v3';
         <div>
           <h1>YA-Grid — Angular Playground</h1>
           <p>
-            20 columns · 500–50k rows · Server-side 100k · Pinned L/R · Master–Detail · Inline
-            editing · CSV export
+            23 columns · Sparklines · Bars · Accounting currency · 500–50k rows · Server-side 100k ·
+            Master–Detail
           </p>
         </div>
 
@@ -107,6 +143,7 @@ const STATE_KEY = 'ya-grid-demo-state-v3';
           [rowData]="employees()"
           [columnDefs]="columnDefs()"
           [defaultColDef]="defaultColDef"
+          [columnTypes]="columnTypes"
           [getRowId]="getRowId"
           [rowModelType]="rowModelType()"
           [serverSideDatasource]="serverDatasource"
@@ -430,6 +467,7 @@ export class AppComponent {
     resizable: true,
     movable: true,
   };
+  readonly columnTypes = COLUMN_TYPES;
 
   readonly getRowId = ({ data }: { data: Employee }) => String(data.id);
 
@@ -551,8 +589,8 @@ export class AppComponent {
           {
             field: 'workMode',
             headerName: 'Work Mode',
-            width: 112,
-            filter: 'set',
+            type: 'workModeBadge',
+            width: 118,
             floatingFilter: true,
             editable: true,
             cellEditor: 'select',
@@ -567,7 +605,7 @@ export class AppComponent {
           {
             field: 'performance',
             headerName: 'Rating',
-            width: 112,
+            width: 108,
             dataType: 'number',
             filter: 'number',
             editable: true,
@@ -580,20 +618,23 @@ export class AppComponent {
           {
             field: 'utilization',
             headerName: 'Capacity',
-            width: 110,
-            dataType: 'number',
-            filter: 'number',
+            type: 'capacityBar',
+            width: 146,
             editable: true,
-            cellEditor: 'number',
             cellEditorParams: { min: 0, max: 100, step: 5 },
             aggFunc: 'avg',
-            valueFormatter: ({ value }) => formatPercent(value),
             summaryFormatter: ({ value }) => `Avg ${formatPercent(value)}`,
+          },
+          {
+            field: 'quarterlyTrend',
+            headerName: '8Q Trend',
+            type: 'trendSparkline',
+            width: 146,
           },
           {
             field: 'projects',
             headerName: 'Projects',
-            width: 100,
+            width: 96,
             dataType: 'number',
             filter: 'number',
             editable: true,
@@ -601,6 +642,13 @@ export class AppComponent {
             cellEditorParams: { min: 0, max: 15, step: 1 },
             aggFunc: 'sum',
             summaryFormatter: ({ value }) => `${value} active`,
+          },
+          {
+            field: 'certified',
+            headerName: 'SOC 2',
+            type: 'certifiedBool',
+            width: 90,
+            editable: true,
           },
         ],
       },
@@ -632,15 +680,22 @@ export class AppComponent {
           {
             field: 'bonusPct',
             headerName: 'Bonus %',
+            type: 'percent',
             width: 102,
-            dataType: 'number',
-            filter: 'number',
             editable: true,
-            cellEditor: 'number',
             cellEditorParams: { min: 0, max: 40, step: 1 },
             aggFunc: 'avg',
-            valueFormatter: ({ value }) => formatPercent(value),
             summaryFormatter: ({ value }) => `Avg ${formatPercent(value)}`,
+          },
+          {
+            field: 'yoyDelta',
+            headerName: 'YoY Delta',
+            type: 'yoyAccounting',
+            width: 122,
+            editable: true,
+            cellEditorParams: { step: 500 },
+            aggFunc: 'avg',
+            summaryFormatter: ({ value }) => `Avg ${formatSalary(Math.round(Number(value ?? 0)))}`,
           },
           {
             field: 'hiredAt',
@@ -677,12 +732,10 @@ export class AppComponent {
           {
             field: 'totalComp',
             headerName: 'Annual Total',
+            type: 'currency',
             width: 142,
             pinned: 'right',
-            dataType: 'number',
-            filter: 'number',
             valueGetter: ({ data }) => Math.round(data.salary * (1 + data.bonusPct / 100)),
-            valueFormatter: ({ value }) => formatSalary(value),
             aggFunc: 'sum',
             summaryFormatter: ({ value }) => `Sum ${formatCompactSalary(value)}`,
           },

@@ -115,6 +115,7 @@ export class ColumnController<TData = Record<string, unknown>> {
     defaultColDef?: Partial<ColDef<TData, any>>,
     selectionConfig?: RowSelectionConfig<TData> | null,
     masterDetail = false,
+    columnTypes?: Record<string, Partial<ColDef<TData, any>>>,
   ): void {
     const usedIds = new Set<string>();
     const resolved: ResolvedColDef<TData, unknown>[] = [];
@@ -166,6 +167,26 @@ export class ColumnController<TData = Record<string, unknown>> {
     let leafIdx = 0;
     let groupCounter = 0;
 
+    const resolveTypeDefs = (
+      typeSpec: string | string[] | undefined,
+      visited = new Set<string>(),
+    ): Partial<ColDef<TData, any>> => {
+      if (!typeSpec || !columnTypes) return {};
+      const names = Array.isArray(typeSpec) ? typeSpec : [typeSpec];
+      let acc: Partial<ColDef<TData, any>> = {};
+      for (const name of names) {
+        if (visited.has(name)) continue;
+        const preset = columnTypes[name];
+        if (!preset) continue;
+        visited.add(name);
+        if (preset.type) {
+          acc = { ...acc, ...resolveTypeDefs(preset.type, visited) };
+        }
+        acc = { ...acc, ...preset };
+      }
+      return acc;
+    };
+
     const visit = (items: ColumnDefItem<TData>[], groupPath: HeaderGroupMeta[]) => {
       for (const item of items) {
         if (isColGroupDef(item)) {
@@ -178,8 +199,10 @@ export class ColumnController<TData = Record<string, unknown>> {
           continue;
         }
 
+        const typeDef = resolveTypeDefs(item.type ?? defaultColDef?.type);
         const merged: ColDef<TData, any> = {
           ...defaultColDef,
+          ...typeDef,
           ...item,
         };
 

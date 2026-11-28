@@ -7,6 +7,7 @@ import {
   type ColumnMovedEvent,
   type ColumnPinnedEvent,
   type ColumnResizedEvent,
+  type ColumnTypeDef,
   type ColumnVisibilityChangedEvent,
   type ComponentMountAdapter,
   type CsvExportParams,
@@ -22,6 +23,7 @@ import {
   type GridReadyEvent,
   type GridState,
   type GridThemeMode,
+  markVanillaRenderer,
   type PaginationChangedEvent,
   type PinnedSummaryConfig,
   type ResponsivePinningConfig,
@@ -35,6 +37,7 @@ import {
   type SortChangedEvent,
   type SortModelItem,
   type StateChangedEvent,
+  VANILLA_RENDERER_SYMBOL,
   type VanillaCellRendererFn,
   type VirtualizationConfig,
 } from '@ya-grid/core';
@@ -55,7 +58,7 @@ import {
   watchEffect,
 } from 'vue';
 
-const VANILLA_RENDERER_BRAND = Symbol('ya-grid.vanilla-renderer');
+const VANILLA_RENDERER_BRAND = VANILLA_RENDERER_SYMBOL;
 
 /**
  * Marks a function as a plain DOM cell renderer (returns an HTMLElement or string), so the
@@ -64,8 +67,7 @@ const VANILLA_RENDERER_BRAND = Symbol('ya-grid.vanilla-renderer');
 export function vanillaRenderer<TData = Record<string, unknown>, TValue = unknown>(
   fn: VanillaCellRendererFn<TData, TValue>,
 ): VanillaCellRendererFn<TData, TValue> {
-  (fn as unknown as Record<symbol, boolean>)[VANILLA_RENDERER_BRAND] = true;
-  return fn;
+  return markVanillaRenderer(fn);
 }
 
 type AnyParams = CellRendererParams<any, any> | DetailCellRendererParams<any>;
@@ -167,6 +169,7 @@ const OPTION_KEYS = [
   'rowData',
   'columnDefs',
   'defaultColDef',
+  'columnTypes',
   'rowModelType',
   'serverSideDatasource',
   'masterDetail',
@@ -207,6 +210,10 @@ export const YaGrid = defineComponent({
     rowData: { type: Array as PropType<any[]>, default: () => [] },
     columnDefs: { type: Array as PropType<ColumnDefItem<any>[]>, default: () => [] },
     defaultColDef: { type: Object as PropType<Partial<ColDef<any, any>>>, default: undefined },
+    columnTypes: {
+      type: Object as PropType<Record<string, ColumnTypeDef<any>>>,
+      default: undefined,
+    },
     getRowId: {
       type: Function as PropType<(params: { data: any; index: number }) => string>,
       default: undefined,
