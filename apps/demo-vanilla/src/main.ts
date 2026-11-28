@@ -1,4 +1,5 @@
 import '@ya-grid/core/styles.css';
+import './styles.css';
 import {
   type ColumnDefItem,
   createGrid,
@@ -36,19 +37,19 @@ app.innerHTML = `
         </p>
       </div>
       <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
-        <select id="datasetSelect" aria-label="Dataset mode" style="height:32px; padding:0 8px; border-radius:6px; border:1px solid #cbd5e1; background:#fff; color:#0f172a; font-size:13px;">
+        <select id="datasetSelect" class="demo-select" aria-label="Dataset mode">
           <option value="standard">Data: 24 rows (Paginated)</option>
           <option value="virtual10k">Data: 10,000 rows (Virtualized)</option>
           <option value="serverSide">Data: Server-Side (50k async)</option>
         </select>
         <button id="wrapBtn" type="button" style="height:32px; padding:0 11px; border-radius:6px; border:1px solid #2563eb; background:#2563eb; color:#fff; font-size:13px; font-weight:600; cursor:pointer;">Wrap Text: On</button>
         <button id="liveBtn" type="button" style="height:32px; padding:0 11px; border-radius:6px; border:1px solid #cbd5e1; background:#fff; color:#0f172a; font-size:13px; font-weight:600; cursor:pointer;">▶ Live Updates</button>
-        <select id="themeSelect" aria-label="Grid theme" style="height:32px; padding:0 8px; border-radius:6px; border:1px solid #cbd5e1; background:#fff; color:#0f172a; font-size:13px;">
+        <select id="themeSelect" class="demo-select" aria-label="Grid theme">
           <option value="auto">Theme: Auto</option>
           <option value="light">Theme: Light</option>
           <option value="dark">Theme: Dark</option>
         </select>
-        <select id="densitySelect" aria-label="Grid density" style="height:32px; padding:0 8px; border-radius:6px; border:1px solid #cbd5e1; background:#fff; color:#0f172a; font-size:13px;">
+        <select id="densitySelect" class="demo-select" aria-label="Grid density">
           <option value="default">Density: Default</option>
           <option value="compact">Density: Compact</option>
         </select>

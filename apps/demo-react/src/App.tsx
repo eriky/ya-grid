@@ -320,16 +320,6 @@ export function App() {
     ];
   }, [wrapText]);
 
-  const selectStyle = {
-    height: 32,
-    padding: '0 8px',
-    borderRadius: 6,
-    border: '1px solid #cbd5e1',
-    background: '#ffffff',
-    color: '#0f172a',
-    fontSize: 13,
-  };
-
   const toggleBtnStyle = (active: boolean, disabled = false) => ({
     height: 32,
     padding: '0 11px',
@@ -371,7 +361,7 @@ export function App() {
 
         <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
           <select
-            style={selectStyle}
+            className="demo-select"
             aria-label="Dataset mode"
             value={datasetMode}
             onChange={(e) => handleDatasetChange(e.target.value as DatasetMode)}
@@ -399,7 +389,7 @@ export function App() {
           </button>
 
           <select
-            style={selectStyle}
+            className="demo-select"
             aria-label="Grid theme"
             value={theme}
             onChange={(e) => setTheme(e.target.value as GridThemeMode)}
@@ -410,7 +400,7 @@ export function App() {
           </select>
 
           <select
-            style={selectStyle}
+            className="demo-select"
             aria-label="Grid density"
             value={density}
             onChange={(e) => setDensity(e.target.value as GridDensity)}

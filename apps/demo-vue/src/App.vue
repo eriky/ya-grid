@@ -391,13 +391,87 @@ onBeforeUnmount(() => {
   flex-wrap: wrap;
 }
 .controls select {
+  appearance: none;
   height: 32px;
-  padding: 0 8px;
-  border-radius: 6px;
+  padding: 0 30px 0 10px;
+  border-radius: 7px;
   border: 1px solid #cbd5e1;
-  background: #ffffff;
+  background-color: #ffffff;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 16 16' fill='none'%3E%3Cpath d='M4 6.25 8 10.25 12 6.25' stroke='%2364748b' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 9px center;
+  background-size: 14px 14px;
   color: #0f172a;
+  font-family: inherit;
   font-size: 13px;
+  font-weight: 500;
+  line-height: 1;
+  cursor: pointer;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+  transition:
+    border-color 120ms ease,
+    box-shadow 120ms ease,
+    background-color 120ms ease;
+}
+.controls select:hover {
+  border-color: #94a3b8;
+  background-color: #f8fafc;
+}
+.controls select:focus-visible {
+  outline: none;
+  border-color: #2563eb;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.14);
+}
+@media (hover: hover) {
+  @supports (appearance: base-select) {
+    .controls select,
+    .controls select::picker(select) {
+      appearance: base-select;
+    }
+    .controls select {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 0 10px;
+      background-image: none;
+    }
+    .controls select::picker-icon {
+      color: #64748b;
+      font-size: 11px;
+      margin-inline-start: auto;
+      transition: transform 140ms ease;
+    }
+    .controls select:open::picker-icon {
+      transform: rotate(180deg);
+    }
+    .controls select::picker(select) {
+      margin-top: 4px;
+      padding: 4px;
+      border: 1px solid #cbd5e1;
+      border-radius: 9px;
+      background: #ffffff;
+      color: #0f172a;
+      box-shadow: 0 10px 28px rgba(15, 23, 42, 0.12);
+    }
+    .controls select option {
+      padding: 6px 10px;
+      border-radius: 6px;
+      font-size: 13px;
+      font-weight: 500;
+      color: #0f172a;
+      cursor: pointer;
+    }
+    .controls select option:hover {
+      background: #f1f5f9;
+    }
+    .controls select option:checked {
+      color: #2563eb;
+      background: #eff6ff;
+    }
+    .controls select option::checkmark {
+      color: #2563eb;
+    }
+  }
 }
 .toggle-btn {
   height: 32px;
