@@ -64,7 +64,6 @@ const STATE_KEY = 'ya-grid-demo-state-v2';
             type="button"
             class="toggle-btn"
             [class.active]="wrapText()"
-            [disabled]="datasetMode() === 'virtual10k'"
             (click)="toggleWrapText()"
           >
             {{ wrapText() ? 'Wrap Text: On' : 'Wrap Text: Off' }}
@@ -327,7 +326,7 @@ export class AppComponent {
   readonly getRowId = ({ data }: { data: Employee }) => String(data.id);
 
   readonly columnDefs = computed<ColumnDefItem<Employee>[]>(() => {
-    const wrap = this.wrapText() && this.datasetMode() !== 'virtual10k';
+    const wrap = this.wrapText();
     return [
       {
         groupId: 'identity',

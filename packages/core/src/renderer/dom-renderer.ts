@@ -30,6 +30,9 @@ import {
   resolveColumnFilterType,
 } from '../pipeline/filter-engine.js';
 import type { HeaderCheckboxState } from '../selection/selection-controller.js';
+import { VirtualHeightIndex } from './virtual-height-index.js';
+
+export type RenderBodyMode = 'full' | 'scroll' | 'expand' | 'data';
 
 export type CellFlashDirection = 'up' | 'down' | 'change';
 
@@ -182,6 +185,24 @@ interface SuspendedEdit {
   focused: boolean;
 }
 
+interface PooledRowEntry<TData> {
+  rowId: string;
+  node: RowNode<TData>;
+  rowIdx: number;
+  leftEl: HTMLDivElement | null;
+  centerEl: HTMLDivElement | null;
+  rightEl: HTMLDivElement | null;
+  linkedRows: HTMLElement[];
+  cellElsByColId: Map<string, HTMLDivElement>;
+  cellHandleKeys: string[];
+  expanded: boolean;
+  detailEl: HTMLDivElement | null;
+  detailHandle: MountedComponentHandle | null;
+  leftSpacerEl: HTMLDivElement | null;
+  centerSpacerEl: HTMLDivElement | null;
+  rightSpacerEl: HTMLDivElement | null;
+}
+
 /** Value shown for empty cells in set filters; never a real editor option. */
 const BLANK_SET_VALUE = '(Blank)';
 
@@ -238,11 +259,16 @@ export class DomRenderer<TData = Record<string, unknown>> {
   private resizeObserver: ResizeObserver | null = null;
   private detailResizeObserver: ResizeObserver | null = null;
   private mountedHandleMap = new Map<string, MountedComponentHandle>();
-  private mountedDetailHandles: MountedComponentHandle[] = [];
+  private mountedDetailHandles = new Set<MountedComponentHandle>();
   private renderedDetailEls: HTMLDivElement[] = [];
   private linkedBodyRows: HTMLElement[][] = [];
   private renderedRowIds: string[] = [];
   private renderedZoneColSig = '';
+  private readonly rowPool = new Map<string, PooledRowEntry<TData>>();
+  private readonly heightIndex = new VirtualHeightIndex();
+  private readonly measuredRowHeights = new Map<string, number>();
+  private readonly measuredDetailHeights = new Map<string, number>();
+  private lastMeasuredRowHeightPx = 40;
   private renderedVirtualRange: { start: number; end: number; virtualized: boolean } = {
     start: 0,
     end: 0,
@@ -575,6 +601,10 @@ export class DomRenderer<TData = Record<string, unknown>> {
     this.renderFloatingFilters();
     this.renderPinnedRows();
 
+    if (cellChanges && cellChanges.size > 0) {
+      this.invalidateMeasuredHeightsForChanges(cellChanges);
+    }
+
     if (cellChanges && this.tryPatchBodyInPlace(cellChanges)) {
       this.syncAutoRowHeightsAndDetails();
       this.renderPagination();
@@ -582,9 +612,18 @@ export class DomRenderer<TData = Record<string, unknown>> {
       return;
     }
 
-    this.renderBody(cellChanges);
+    this.renderBody(cellChanges, cellChanges ? 'data' : 'full');
     this.renderPagination();
     this.syncHorizontalScroll();
+  }
+
+  private invalidateMeasuredHeightsForChanges(cellChanges: Map<string, CellChangePatch>): void {
+    for (const key of cellChanges.keys()) {
+      const sep = key.indexOf('\u0001');
+      if (sep === -1) continue;
+      const rowId = key.slice(0, sep);
+      this.measuredRowHeights.delete(rowId);
+    }
   }
 
   renderHeaderGroups(): void {
@@ -801,33 +840,73 @@ export class DomRenderer<TData = Record<string, unknown>> {
     return Math.max(1, this.callbacks.getRowHeightPx());
   }
 
+  private getEstimatedDetailHeight(): number {
+    const configured = this.callbacks.getDetailRowHeight();
+    return configured && configured > 0 ? configured : 110;
+  }
+
+  private getEstimatedRowSlotHeight(rowId: string, hasAutoHeight: boolean): number {
+    const rowH = hasAutoHeight
+      ? (this.measuredRowHeights.get(rowId) ?? this.rowHeightPx)
+      : this.rowHeightPx;
+    const detailH = this.callbacks.isRowExpanded(rowId)
+      ? (this.measuredDetailHeights.get(rowId) ?? this.getEstimatedDetailHeight())
+      : 0;
+    return rowH + detailH;
+  }
+
+  private rebuildHeightIndex(rows: RowNode<TData>[]): void {
+    const hasAutoHeight = this.callbacks.hasAutoHeightColumns();
+    this.heightIndex.build(rows.length, (i) =>
+      this.getEstimatedRowSlotHeight(rows[i]!.id, hasAutoHeight),
+    );
+  }
+
   private computeVirtualWindow(
-    totalRows: number,
+    rows: RowNode<TData>[],
     scrollTop = this.bodyViewportEl.scrollTop,
+    reuseHeightIndex = false,
   ): {
     start: number;
     end: number;
     virtualized: boolean;
     rowHeight: number;
+    padTop: number;
+    padBottom: number;
+    clampedScrollTop: number;
   } {
     const cfg = this.callbacks.getVirtualizationConfig();
     const rowHeight = this.rowHeightPx;
-    if (
-      !cfg.enabled ||
-      totalRows <= cfg.threshold ||
-      this.callbacks.hasAutoHeightColumns() ||
-      this.callbacks.hasExpandedRows()
-    ) {
-      return { start: 0, end: totalRows, virtualized: false, rowHeight };
+    const totalRows = rows.length;
+    if (!cfg.enabled || totalRows <= cfg.threshold) {
+      if (!reuseHeightIndex) this.rebuildHeightIndex(rows);
+      return {
+        start: 0,
+        end: totalRows,
+        virtualized: false,
+        rowHeight,
+        padTop: 0,
+        padBottom: 0,
+        clampedScrollTop: Math.max(0, scrollTop),
+      };
     }
-    const { start, end } = computeVirtualRange({
+    if (!reuseHeightIndex || this.heightIndex.getCount() !== totalRows) {
+      this.rebuildHeightIndex(rows);
+    }
+    const range = this.heightIndex.computeRange(
       scrollTop,
-      viewportHeight: this.bodyViewportEl.clientHeight || 480,
+      this.bodyViewportEl.clientHeight || 480,
+      cfg.overscan,
+    );
+    return {
+      start: range.start,
+      end: range.end,
+      virtualized: true,
       rowHeight,
-      totalRows,
-      overscan: cfg.overscan,
-    });
-    return { start, end, virtualized: true, rowHeight };
+      padTop: range.padTop,
+      padBottom: range.padBottom,
+      clampedScrollTop: range.clampedScrollTop,
+    };
   }
 
   private handleVerticalScroll(): void {
@@ -840,13 +919,13 @@ export class DomRenderer<TData = Record<string, unknown>> {
     if (this.scrollRafId !== null) return;
     this.scrollRafId = requestAnimationFrame(() => {
       this.scrollRafId = null;
-      const total = this.callbacks.getDisplayedRows().length;
-      const next = this.computeVirtualWindow(total);
+      const rows = this.callbacks.getDisplayedRows();
+      const next = this.computeVirtualWindow(rows, this.bodyViewportEl.scrollTop, true);
       if (
         next.start !== this.renderedVirtualRange.start ||
         next.end !== this.renderedVirtualRange.end
       ) {
-        this.renderBody();
+        this.renderBody(undefined, 'scroll');
       }
     });
   }
@@ -861,7 +940,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
     const nextColSig = this.getZoneColumnSignature();
     if (nextColSig !== this.renderedZoneColSig) return false;
 
-    const win = this.computeVirtualWindow(rows.length);
+    const win = this.computeVirtualWindow(rows, this.bodyViewportEl.scrollTop, true);
     const visibleSlice = win.virtualized ? rows.slice(win.start, win.end) : rows;
     if (visibleSlice.length !== this.renderedRowIds.length) return false;
     for (let i = 0; i < visibleSlice.length; i++) {
@@ -874,8 +953,13 @@ export class DomRenderer<TData = Record<string, unknown>> {
       colById.set(col.colId, { col, flatIdx });
     });
 
-    // Sync row selection classes & aria-selected
-    visibleSlice.forEach((node) => {
+    // Keep pooled node references & row selection visuals in sync
+    visibleSlice.forEach((node, idx) => {
+      const entry = this.rowPool.get(node.id);
+      if (entry) {
+        entry.node = node;
+        entry.rowIdx = win.start + idx;
+      }
       const rowEls = this.bodyViewportEl.querySelectorAll<HTMLElement>(
         `.ya-row[data-ya-row-id="${escapeAttr(node.id)}"]`,
       );
@@ -917,36 +1001,48 @@ export class DomRenderer<TData = Record<string, unknown>> {
       const colInfo = colById.get(colId);
       if (!rowInfo || !colInfo) continue;
 
-      const cellEl = this.bodyViewportEl.querySelector<HTMLDivElement>(
-        `.ya-row[data-ya-row-id="${escapeAttr(rowId)}"] .ya-cell[data-ya-col-id="${escapeAttr(colId)}"]`,
-      );
+      const entry = this.rowPool.get(rowId);
+      const cellEl =
+        entry?.cellElsByColId.get(colId) ??
+        this.bodyViewportEl.querySelector<HTMLDivElement>(
+          `.ya-row[data-ya-row-id="${escapeAttr(rowId)}"] .ya-cell[data-ya-col-id="${escapeAttr(colId)}"]`,
+        );
       if (!cellEl) continue;
 
-      // Destroy previous custom component mounted in this specific cell
-      const prevHandle = this.mountedHandleMap.get(key);
-      if (prevHandle) {
-        try {
-          prevHandle.destroy();
-        } catch {
-          // ignore
-        }
-        this.mountedHandleMap.delete(key);
-      }
-
-      cellEl.innerHTML = '';
-      this.populateBodyCellContent(cellEl, rowInfo.node, colInfo.col, key);
-
-      // Re-trigger flash animation cleanly if enabled
-      cellEl.classList.remove('ya-cell-flash-up', 'ya-cell-flash-down', 'ya-cell-flash-change');
-      if (patch.flash) {
-        void cellEl.offsetWidth;
-        if (patch.flash === 'up') cellEl.classList.add('ya-cell-flash-up');
-        else if (patch.flash === 'down') cellEl.classList.add('ya-cell-flash-down');
-        else cellEl.classList.add('ya-cell-flash-change');
-      }
+      this.patchSingleCellElement(cellEl, rowInfo.node, colInfo.col, key, patch.flash);
     }
 
     return true;
+  }
+
+  private patchSingleCellElement(
+    cellEl: HTMLDivElement,
+    node: RowNode<TData>,
+    col: ResolvedColDef<TData, unknown>,
+    handleKey: string,
+    flash?: CellFlashDirection,
+  ): void {
+    const prevHandle = this.mountedHandleMap.get(handleKey);
+    if (prevHandle) {
+      try {
+        prevHandle.destroy();
+      } catch {
+        // ignore
+      }
+      this.mountedHandleMap.delete(handleKey);
+    }
+
+    cellEl.innerHTML = '';
+    this.populateBodyCellContent(cellEl, node, col, handleKey);
+
+    // Re-trigger flash animation cleanly if enabled
+    cellEl.classList.remove('ya-cell-flash-up', 'ya-cell-flash-down', 'ya-cell-flash-change');
+    if (flash) {
+      void cellEl.offsetWidth;
+      if (flash === 'up') cellEl.classList.add('ya-cell-flash-up');
+      else if (flash === 'down') cellEl.classList.add('ya-cell-flash-down');
+      else cellEl.classList.add('ya-cell-flash-change');
+    }
   }
 
   updateHeaderCheckboxState(): void {
@@ -1598,11 +1694,8 @@ export class DomRenderer<TData = Record<string, unknown>> {
     this.floatingCenterInnerEl.style.width = `${centerWidth}px`;
   }
 
-  renderBody(cellChanges?: Map<string, CellChangePatch>): void {
-    // Keep an in-progress edit alive across re-renders (virtual scroll steps, live data
-    // ticks): remember its value now and re-open the editor once the cell is rendered again.
-    const suspended = this.editingCell?.suspend() ?? null;
-    this.renderBodyContent(cellChanges);
+  renderBody(cellChanges?: Map<string, CellChangePatch>, mode: RenderBodyMode = 'full'): void {
+    const suspended = this.renderBodyContent(cellChanges, mode);
     if (suspended) this.resumeSuspendedEdit(suspended);
   }
 
@@ -1623,12 +1716,116 @@ export class DomRenderer<TData = Record<string, unknown>> {
   }
 
   private findBodyCell(rowId: string, colId: string): HTMLDivElement | null {
+    const entry = this.rowPool.get(rowId);
+    if (entry) {
+      const cell = entry.cellElsByColId.get(colId);
+      if (cell) return cell;
+    }
     return this.bodyViewportEl.querySelector<HTMLDivElement>(
       `.ya-row[data-ya-row-id="${escapeAttr(rowId)}"] .ya-cell[data-ya-col-id="${escapeAttr(colId)}"]`,
     );
   }
 
-  private renderBodyContent(cellChanges?: Map<string, CellChangePatch>): void {
+  private evictPooledRow(entry: PooledRowEntry<TData>): void {
+    for (const key of entry.cellHandleKeys) {
+      const handle = this.mountedHandleMap.get(key);
+      if (handle) {
+        try {
+          handle.destroy();
+        } catch {
+          // Ignore cleanup errors from user components
+        }
+        this.mountedHandleMap.delete(key);
+      }
+    }
+    this.teardownRowDetail(entry, false);
+    entry.leftEl?.remove();
+    entry.centerEl?.remove();
+    entry.rightEl?.remove();
+    this.rowPool.delete(entry.rowId);
+  }
+
+  private teardownRowDetail(entry: PooledRowEntry<TData>, clearMeasuredHeight: boolean): void {
+    if (entry.detailHandle) {
+      try {
+        entry.detailHandle.destroy();
+      } catch {
+        // Ignore cleanup errors from user detail components
+      }
+      this.mountedDetailHandles.delete(entry.detailHandle);
+      entry.detailHandle = null;
+    }
+    entry.detailEl?.remove();
+    entry.detailEl = null;
+    entry.leftSpacerEl?.remove();
+    entry.leftSpacerEl = null;
+    entry.centerSpacerEl?.remove();
+    entry.centerSpacerEl = null;
+    entry.rightSpacerEl?.remove();
+    entry.rightSpacerEl = null;
+    entry.expanded = false;
+    if (clearMeasuredHeight) {
+      this.measuredDetailHeights.delete(entry.rowId);
+    }
+  }
+
+  private mountRowDetail(entry: PooledRowEntry<TData>, zones: ColumnZones<TData>): HTMLDivElement {
+    const makeSpacer = (cols: ResolvedColDef<TData, unknown>[]) => {
+      if (cols.length === 0) return null;
+      const sp = document.createElement('div');
+      sp.className = 'ya-detail-spacer';
+      sp.dataset.yaDetailFor = entry.rowId;
+      return sp;
+    };
+    entry.leftSpacerEl = makeSpacer(zones.left);
+    entry.centerSpacerEl = makeSpacer(zones.center);
+    entry.rightSpacerEl = makeSpacer(zones.right);
+    const { detailEl, handle } = this.createDetailPanel(entry.node);
+    entry.detailEl = detailEl;
+    entry.detailHandle = handle;
+    entry.expanded = true;
+    return detailEl;
+  }
+
+  private reconcileZoneChildren(container: HTMLElement, desired: HTMLElement[]): void {
+    let cursor: ChildNode | null = container.firstChild;
+    for (const el of desired) {
+      if (el === cursor) {
+        cursor = cursor.nextSibling;
+      } else {
+        container.insertBefore(el, cursor);
+      }
+    }
+    while (cursor) {
+      const next = cursor.nextSibling;
+      container.removeChild(cursor);
+      cursor = next;
+    }
+  }
+
+  private setZoneVirtualPadding(padTop: number, padBottom: number): void {
+    const topStr = padTop > 0 ? `${padTop}px` : '';
+    const bottomStr = padBottom > 0 ? `${padBottom}px` : '';
+    if (this.bodyLeftEl.style.paddingTop !== topStr) this.bodyLeftEl.style.paddingTop = topStr;
+    if (this.bodyLeftEl.style.paddingBottom !== bottomStr) {
+      this.bodyLeftEl.style.paddingBottom = bottomStr;
+    }
+    if (this.bodyCenterInnerEl.style.paddingTop !== topStr) {
+      this.bodyCenterInnerEl.style.paddingTop = topStr;
+    }
+    if (this.bodyCenterInnerEl.style.paddingBottom !== bottomStr) {
+      this.bodyCenterInnerEl.style.paddingBottom = bottomStr;
+    }
+    if (this.bodyRightEl.style.paddingTop !== topStr) this.bodyRightEl.style.paddingTop = topStr;
+    if (this.bodyRightEl.style.paddingBottom !== bottomStr) {
+      this.bodyRightEl.style.paddingBottom = bottomStr;
+    }
+  }
+
+  private renderBodyContent(
+    cellChanges?: Map<string, CellChangePatch>,
+    mode: RenderBodyMode = 'full',
+  ): SuspendedEdit | null {
     // Capture scroll & focused body element before re-rendering so live updates stay seamless
     const prevScrollTop = this.pendingScrollTop ?? this.bodyViewportEl.scrollTop;
     const prevScrollLeft = this.bodyCenterEl.scrollLeft;
@@ -1646,13 +1843,12 @@ export class DomRenderer<TData = Record<string, unknown>> {
       }
     }
 
-    this.destroyMountedComponents();
-
     const zones = this.callbacks.getColumnsByZone();
     const rows = this.callbacks.getDisplayedRows();
     const totalRows = this.callbacks.getTotalRowCount();
     const loading = this.callbacks.getLoading();
     const errorMessage = this.callbacks.getErrorMessage();
+    const nextColSig = this.getZoneColumnSignature();
 
     this.updateAriaRowCount();
     // aria-rowindex of the first data row on this page: after the header rows, the pinned
@@ -1667,14 +1863,23 @@ export class DomRenderer<TData = Record<string, unknown>> {
     const centerWidth = zones.center.reduce((sum, c) => sum + c.width, 0);
     this.bodyCenterInnerEl.style.width = `${centerWidth}px`;
 
-    if (errorMessage) {
+    const clearToOverlay = (): SuspendedEdit | null => {
+      const suspended = this.editingCell?.suspend() ?? null;
+      this.destroyMountedComponents();
       this.bodyLeftEl.innerHTML = '';
       this.bodyCenterInnerEl.innerHTML = '';
       this.bodyRightEl.innerHTML = '';
       this.resetZoneVirtualPadding();
+      this.linkedBodyRows = [];
       this.renderedRowIds = [];
       this.renderedZoneColSig = '';
       this.renderedVirtualRange = { start: 0, end: 0, virtualized: false };
+      this.heightIndex.build(0, () => this.rowHeightPx);
+      return suspended;
+    };
+
+    if (errorMessage) {
+      const suspended = clearToOverlay();
       this.overlayEl.hidden = false;
       this.overlayEl.innerHTML = '';
       const msg = document.createElement('span');
@@ -1685,33 +1890,21 @@ export class DomRenderer<TData = Record<string, unknown>> {
       retryBtn.textContent = 'Retry';
       retryBtn.addEventListener('click', () => this.callbacks.onRetryServerSide());
       this.overlayEl.append(msg, retryBtn);
-      return;
+      return suspended;
     }
 
     if (loading && rows.length === 0) {
-      this.bodyLeftEl.innerHTML = '';
-      this.bodyCenterInnerEl.innerHTML = '';
-      this.bodyRightEl.innerHTML = '';
-      this.resetZoneVirtualPadding();
-      this.renderedRowIds = [];
-      this.renderedZoneColSig = '';
-      this.renderedVirtualRange = { start: 0, end: 0, virtualized: false };
+      const suspended = clearToOverlay();
       this.overlayEl.hidden = false;
       this.overlayEl.innerHTML = '';
       const msg = document.createElement('span');
       msg.textContent = 'Loading…';
       this.overlayEl.appendChild(msg);
-      return;
+      return suspended;
     }
 
     if (rows.length === 0) {
-      this.bodyLeftEl.innerHTML = '';
-      this.bodyCenterInnerEl.innerHTML = '';
-      this.bodyRightEl.innerHTML = '';
-      this.resetZoneVirtualPadding();
-      this.renderedRowIds = [];
-      this.renderedZoneColSig = '';
-      this.renderedVirtualRange = { start: 0, end: 0, virtualized: false };
+      const suspended = clearToOverlay();
       this.overlayEl.hidden = false;
       this.overlayEl.innerHTML = '';
       const msg = document.createElement('span');
@@ -1729,28 +1922,79 @@ export class DomRenderer<TData = Record<string, unknown>> {
         clearBtn.addEventListener('click', () => this.callbacks.onClearAllFilters());
         this.overlayEl.appendChild(clearBtn);
       }
-      return;
+      return suspended;
     }
 
-    // Compute the window from the scroll offset captured before the rows are removed:
-    // clearing them shrinks the scroll height and lets the browser clamp scrollTop.
+    // Resolve row height and invalidate cached row measurements if density/token/columns changed
     this.rowHeightPx = this.resolveRowHeightPx();
-    const win = this.computeVirtualWindow(rows.length, prevScrollTop);
+    if (this.rowHeightPx !== this.lastMeasuredRowHeightPx) {
+      this.measuredRowHeights.clear();
+      this.lastMeasuredRowHeightPx = this.rowHeightPx;
+    }
+    if (nextColSig !== this.renderedZoneColSig) {
+      this.measuredRowHeights.clear();
+    }
 
-    this.bodyLeftEl.innerHTML = '';
-    this.bodyCenterInnerEl.innerHTML = '';
-    this.bodyRightEl.innerHTML = '';
-    this.overlayEl.hidden = true;
+    // Preserve scroll anchor when expanding/collapsing rows strictly above the current viewport
+    let effectiveScrollTop = prevScrollTop;
+    let expandAnchor: { index: number; subOffset: number } | null = null;
+    if (
+      mode === 'expand' &&
+      prevScrollTop > 0 &&
+      this.pendingScrollTop === null &&
+      this.heightIndex.getCount() === rows.length
+    ) {
+      const anchorIndex = this.heightIndex.findRowAtOffset(prevScrollTop);
+      expandAnchor = {
+        index: anchorIndex,
+        subOffset: prevScrollTop - this.heightIndex.getRowOffset(anchorIndex),
+      };
+    }
+
+    const reuseHeightIndex = mode === 'scroll' && this.heightIndex.getCount() === rows.length;
+    if (!reuseHeightIndex) {
+      this.rebuildHeightIndex(rows);
+      if (expandAnchor) {
+        effectiveScrollTop = Math.max(
+          0,
+          this.heightIndex.getRowOffset(expandAnchor.index) + expandAnchor.subOffset,
+        );
+      }
+    }
+
+    const win = this.computeVirtualWindow(rows, effectiveScrollTop, true);
     const visibleRows = win.virtualized ? rows.slice(win.start, win.end) : rows;
-    const padTop = win.virtualized ? win.start * win.rowHeight : 0;
-    const padBottom = win.virtualized ? Math.max(0, rows.length - win.end) * win.rowHeight : 0;
+    const nextVisibleIdSet = new Set(visibleRows.map((r) => r.id));
 
-    this.bodyLeftEl.style.paddingTop = padTop > 0 ? `${padTop}px` : '';
-    this.bodyLeftEl.style.paddingBottom = padBottom > 0 ? `${padBottom}px` : '';
-    this.bodyCenterInnerEl.style.paddingTop = padTop > 0 ? `${padTop}px` : '';
-    this.bodyCenterInnerEl.style.paddingBottom = padBottom > 0 ? `${padBottom}px` : '';
-    this.bodyRightEl.style.paddingTop = padTop > 0 ? `${padTop}px` : '';
-    this.bodyRightEl.style.paddingBottom = padBottom > 0 ? `${padBottom}px` : '';
+    const canReusePool =
+      mode !== 'full' &&
+      this.rowPool.size > 0 &&
+      this.overlayEl.hidden &&
+      nextColSig === this.renderedZoneColSig;
+
+    let suspended: SuspendedEdit | null = null;
+    if (canReusePool) {
+      // Only suspend an open editor if its row is leaving the window; staying rows keep
+      // their editor DOM node and focus completely untouched.
+      if (this.editingCell && !nextVisibleIdSet.has(this.editingCell.rowId)) {
+        suspended = this.editingCell.suspend();
+      }
+      // Evict only rows that left the visible window
+      for (const [rowId, entry] of [...this.rowPool.entries()]) {
+        if (!nextVisibleIdSet.has(rowId)) {
+          this.evictPooledRow(entry);
+        }
+      }
+    } else {
+      suspended = this.editingCell?.suspend() ?? null;
+      this.destroyMountedComponents();
+      this.bodyLeftEl.innerHTML = '';
+      this.bodyCenterInnerEl.innerHTML = '';
+      this.bodyRightEl.innerHTML = '';
+    }
+
+    this.overlayEl.hidden = true;
+    this.setZoneVirtualPadding(win.padTop, win.padBottom);
 
     this.renderedVirtualRange = {
       start: win.start,
@@ -1758,117 +2002,169 @@ export class DomRenderer<TData = Record<string, unknown>> {
       virtualized: win.virtualized,
     };
     this.renderedRowIds = visibleRows.map((r) => r.id);
-    this.renderedZoneColSig = this.getZoneColumnSignature();
-
-    const leftFrag = document.createDocumentFragment();
-    const centerFrag = document.createDocumentFragment();
-    const rightFrag = document.createDocumentFragment();
-    const detailFrag = document.createDocumentFragment();
+    this.renderedZoneColSig = nextColSig;
 
     const leftOffset = 0;
     const centerOffset = zones.left.length;
     const rightOffset = zones.left.length + zones.center.length;
-
     const hasAutoHeight = this.callbacks.hasAutoHeightColumns();
+
+    const flatCols = this.callbacks.getDisplayedColumnsFlat();
+    const colById = new Map<string, ResolvedColDef<TData, unknown>>();
+    for (const col of flatCols) colById.set(col.colId, col);
+
+    const changesByRowId = new Map<string, Array<{ colId: string; patch: CellChangePatch }>>();
+    if (canReusePool && cellChanges && cellChanges.size > 0) {
+      for (const [key, patch] of cellChanges.entries()) {
+        const sep = key.indexOf('\u0001');
+        if (sep === -1) continue;
+        const rId = key.slice(0, sep);
+        const cId = key.slice(sep + 1);
+        let list = changesByRowId.get(rId);
+        if (!list) {
+          list = [];
+          changesByRowId.set(rId, list);
+        }
+        list.push({ colId: cId, patch });
+      }
+    }
+
+    const desiredLeft: HTMLElement[] = [];
+    const desiredCenter: HTMLElement[] = [];
+    const desiredRight: HTMLElement[] = [];
+    const newDetailEls: HTMLDivElement[] = [];
+
     this.linkedBodyRows = [];
-    const detailMounts: Array<{
-      rowId: string;
-      detailEl: HTMLDivElement;
-      spacers: HTMLDivElement[];
-    }> = [];
+    this.renderedDetailEls = [];
 
     visibleRows.forEach((node, localRowIdx) => {
       const rowIdx = win.start + localRowIdx;
-      const linkedRows: HTMLElement[] = [];
-      this.linkedBodyRows.push(linkedRows);
+      const shouldBeExpanded =
+        this.callbacks.isRowExpanded(node.id) && this.callbacks.isRowMaster(node);
 
-      const createZoneRow = (
-        cols: ResolvedColDef<TData, unknown>[],
-        colStartIndex: number,
-        fragment: DocumentFragment,
-      ) => {
-        if (cols.length === 0) return;
-        const rowEl = document.createElement('div');
-        rowEl.className = 'ya-row';
-        if (hasAutoHeight) rowEl.classList.add('ya-row-auto-height');
-        if (rowIdx % 2 === 1) rowEl.classList.add('ya-row-even');
-        if (node.selected) rowEl.classList.add('ya-row-selected');
-        rowEl.setAttribute('role', 'row');
-        rowEl.setAttribute('aria-rowindex', String(firstBodyAriaRow + rowIdx));
-        rowEl.setAttribute('aria-selected', node.selected ? 'true' : 'false');
-        rowEl.dataset.yaRowId = node.id;
+      let entry = canReusePool ? this.rowPool.get(node.id) : undefined;
+      if (entry) {
+        // Reuse existing pooled row in-place: keep DOM nodes & mounted framework components intact
+        entry.node = node;
+        entry.rowIdx = rowIdx;
+        for (const rowEl of entry.linkedRows) {
+          rowEl.classList.toggle('ya-row-auto-height', hasAutoHeight);
+          rowEl.classList.toggle('ya-row-even', rowIdx % 2 === 1);
+          rowEl.classList.toggle('ya-row-selected', node.selected);
+          if (rowEl.getAttribute('role') === 'row') {
+            rowEl.setAttribute('aria-rowindex', String(firstBodyAriaRow + rowIdx));
+            rowEl.setAttribute('aria-selected', node.selected ? 'true' : 'false');
+          }
+          const cb = rowEl.querySelector<HTMLInputElement>('.ya-checkbox');
+          if (cb) {
+            if (cb.checked !== node.selected) cb.checked = node.selected;
+            cb.setAttribute('aria-label', `Select row ${rowIdx + 1}`);
+          }
+          const toggleBtn = rowEl.querySelector<HTMLButtonElement>('.ya-detail-toggle-btn');
+          if (toggleBtn) {
+            toggleBtn.setAttribute('aria-expanded', shouldBeExpanded ? 'true' : 'false');
+            toggleBtn.setAttribute(
+              'aria-label',
+              shouldBeExpanded ? 'Collapse row details' : 'Expand row details',
+            );
+          }
+        }
+        for (const cellEl of entry.cellElsByColId.values()) {
+          cellEl.dataset.yaRowIndex = String(rowIdx);
+        }
 
-        rowEl.addEventListener('mouseenter', () => {
-          for (const el of linkedRows) el.classList.add('ya-row-hovered');
-        });
-        rowEl.addEventListener('mouseleave', () => {
-          for (const el of linkedRows) el.classList.remove('ya-row-hovered');
-        });
-        rowEl.addEventListener('click', (e) => {
-          this.callbacks.onRowClick(node, e);
-        });
+        // Patch only specifically changed cells on this reused row
+        const rowPatches = changesByRowId.get(node.id);
+        if (rowPatches) {
+          for (const { colId, patch } of rowPatches) {
+            if (
+              this.editingCell &&
+              this.editingCell.rowId === node.id &&
+              this.editingCell.colId === colId
+            ) {
+              continue;
+            }
+            const cellEl = entry.cellElsByColId.get(colId);
+            const col = colById.get(colId);
+            if (!cellEl || !col) continue;
+            const handleKey = `${node.id}\u0001${colId}`;
+            this.patchSingleCellElement(cellEl, node, col, handleKey, patch.flash);
+            if (this.mountedHandleMap.has(handleKey) && !entry.cellHandleKeys.includes(handleKey)) {
+              entry.cellHandleKeys.push(handleKey);
+            }
+          }
+        }
 
-        cols.forEach((col, localIdx) => {
-          const patch = cellChanges?.get(`${node.id}\u0001${col.colId}`);
-          const cellEl = this.createBodyCell(
-            node,
-            col,
-            rowIdx,
-            colStartIndex + localIdx,
-            patch?.flash,
-          );
-          rowEl.appendChild(cellEl);
-        });
-
-        linkedRows.push(rowEl);
-        fragment.appendChild(rowEl);
-      };
-
-      createZoneRow(zones.left, leftOffset, leftFrag);
-      createZoneRow(zones.center, centerOffset, centerFrag);
-      createZoneRow(zones.right, rightOffset, rightFrag);
-      this.linkZoneRowsForAria(linkedRows);
-
-      // Master-Detail expanded panel + 3-zone spacers
-      if (this.callbacks.isRowExpanded(node.id) && this.callbacks.isRowMaster(node)) {
-        const spacers: HTMLDivElement[] = [];
-        const addSpacer = (cols: ResolvedColDef<TData, unknown>[], frag: DocumentFragment) => {
-          if (cols.length === 0) return;
-          const sp = document.createElement('div');
-          sp.className = 'ya-detail-spacer';
-          sp.dataset.yaDetailFor = node.id;
-          spacers.push(sp);
-          frag.appendChild(sp);
-        };
-        addSpacer(zones.left, leftFrag);
-        addSpacer(zones.center, centerFrag);
-        addSpacer(zones.right, rightFrag);
-
-        const detailEl = this.createDetailPanel(node);
-        detailFrag.appendChild(detailEl);
-        this.renderedDetailEls.push(detailEl);
-        detailMounts.push({ rowId: node.id, detailEl, spacers });
+        // Reconcile Master-Detail expansion state on reused row
+        if (shouldBeExpanded && !entry.expanded) {
+          newDetailEls.push(this.mountRowDetail(entry, zones));
+        } else if (!shouldBeExpanded && entry.expanded) {
+          this.teardownRowDetail(entry, true);
+        }
+      } else {
+        // Create new pooled row for entering row
+        entry = this.createPooledRow(
+          node,
+          rowIdx,
+          firstBodyAriaRow,
+          zones,
+          leftOffset,
+          centerOffset,
+          rightOffset,
+          hasAutoHeight,
+          cellChanges,
+        );
+        this.rowPool.set(node.id, entry);
+        if (shouldBeExpanded) {
+          newDetailEls.push(this.mountRowDetail(entry, zones));
+        }
       }
+
+      this.linkedBodyRows.push(entry.linkedRows);
+      if (entry.leftEl) desiredLeft.push(entry.leftEl);
+      if (entry.leftSpacerEl) desiredLeft.push(entry.leftSpacerEl);
+      if (entry.centerEl) desiredCenter.push(entry.centerEl);
+      if (entry.centerSpacerEl) desiredCenter.push(entry.centerSpacerEl);
+      if (entry.rightEl) desiredRight.push(entry.rightEl);
+      if (entry.rightSpacerEl) desiredRight.push(entry.rightSpacerEl);
+      if (entry.detailEl) this.renderedDetailEls.push(entry.detailEl);
     });
 
-    this.bodyLeftEl.appendChild(leftFrag);
-    this.bodyCenterInnerEl.appendChild(centerFrag);
-    this.bodyRightEl.appendChild(rightFrag);
-    if (detailMounts.length > 0) {
-      this.bodyViewportEl.appendChild(detailFrag);
+    if (canReusePool) {
+      this.reconcileZoneChildren(this.bodyLeftEl, desiredLeft);
+      this.reconcileZoneChildren(this.bodyCenterInnerEl, desiredCenter);
+      this.reconcileZoneChildren(this.bodyRightEl, desiredRight);
+      if (newDetailEls.length > 0) {
+        const frag = document.createDocumentFragment();
+        for (const detailEl of newDetailEls) frag.appendChild(detailEl);
+        this.bodyViewportEl.appendChild(frag);
+      }
+    } else {
+      const appendAll = (container: HTMLElement, els: HTMLElement[]) => {
+        if (els.length === 0) return;
+        const frag = document.createDocumentFragment();
+        for (const el of els) frag.appendChild(el);
+        container.appendChild(frag);
+      };
+      appendAll(this.bodyLeftEl, desiredLeft);
+      appendAll(this.bodyCenterInnerEl, desiredCenter);
+      appendAll(this.bodyRightEl, desiredRight);
+      appendAll(this.bodyViewportEl, newDetailEls);
     }
 
-    this.syncAutoRowHeightsAndDetails();
-
-    this.bodyViewportEl.scrollTop = prevScrollTop;
+    const appliedScrollTop = win.virtualized ? win.clampedScrollTop : effectiveScrollTop;
+    this.bodyViewportEl.scrollTop = appliedScrollTop;
     this.bodyCenterEl.scrollLeft = prevScrollLeft;
 
-    // Restore previously focused body cell/checkbox if still rendered
-    let restored = false;
-    if (focusedCellKey) {
-      const targetCell = this.bodyViewportEl.querySelector<HTMLElement>(
-        `[data-ya-row-id="${escapeAttr(focusedCellKey.rowId)}"] [data-ya-col-id="${escapeAttr(focusedCellKey.colId)}"]`,
-      );
+    this.syncAutoRowHeightsAndDetails(appliedScrollTop);
+
+    // Restore previously focused body cell/checkbox when a full rebuild replaced its DOM node
+    const stillFocusedInBody =
+      document.activeElement instanceof HTMLElement &&
+      this.bodyViewportEl.contains(document.activeElement);
+    let restored = stillFocusedInBody;
+    if (!restored && focusedCellKey) {
+      const targetCell = this.findBodyCell(focusedCellKey.rowId, focusedCellKey.colId);
       if (targetCell) {
         if (focusedCellKey.isCheckbox) {
           const cb = targetCell.querySelector<HTMLInputElement>('.ya-checkbox');
@@ -1880,7 +2176,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
         restored = true;
       }
     }
-    if (!restored) {
+    if (!restored && !this.surfaceEl.querySelector('[tabindex="0"]')) {
       const firstCell = this.surfaceEl.querySelector<HTMLElement>(
         `[data-ya-row-index="${win.start}"][data-ya-col-index="0"]`,
       );
@@ -1888,6 +2184,88 @@ export class DomRenderer<TData = Record<string, unknown>> {
         firstCell.tabIndex = 0;
       }
     }
+
+    return suspended;
+  }
+
+  private createPooledRow(
+    node: RowNode<TData>,
+    rowIdx: number,
+    firstBodyAriaRow: number,
+    zones: ColumnZones<TData>,
+    leftOffset: number,
+    centerOffset: number,
+    rightOffset: number,
+    hasAutoHeight: boolean,
+    cellChanges?: Map<string, CellChangePatch>,
+  ): PooledRowEntry<TData> {
+    const linkedRows: HTMLElement[] = [];
+    const cellElsByColId = new Map<string, HTMLDivElement>();
+    const cellHandleKeys: string[] = [];
+
+    const entry: PooledRowEntry<TData> = {
+      rowId: node.id,
+      node,
+      rowIdx,
+      leftEl: null,
+      centerEl: null,
+      rightEl: null,
+      linkedRows,
+      cellElsByColId,
+      cellHandleKeys,
+      expanded: false,
+      detailEl: null,
+      detailHandle: null,
+      leftSpacerEl: null,
+      centerSpacerEl: null,
+      rightSpacerEl: null,
+    };
+
+    const createZoneRow = (
+      cols: ResolvedColDef<TData, unknown>[],
+      colStartIndex: number,
+    ): HTMLDivElement | null => {
+      if (cols.length === 0) return null;
+      const rowEl = document.createElement('div');
+      rowEl.className = 'ya-row';
+      if (hasAutoHeight) rowEl.classList.add('ya-row-auto-height');
+      if (rowIdx % 2 === 1) rowEl.classList.add('ya-row-even');
+      if (node.selected) rowEl.classList.add('ya-row-selected');
+      rowEl.setAttribute('role', 'row');
+      rowEl.setAttribute('aria-rowindex', String(firstBodyAriaRow + rowIdx));
+      rowEl.setAttribute('aria-selected', node.selected ? 'true' : 'false');
+      rowEl.dataset.yaRowId = node.id;
+
+      rowEl.addEventListener('mouseenter', () => {
+        for (const el of entry.linkedRows) el.classList.add('ya-row-hovered');
+      });
+      rowEl.addEventListener('mouseleave', () => {
+        for (const el of entry.linkedRows) el.classList.remove('ya-row-hovered');
+      });
+      rowEl.addEventListener('click', (e) => {
+        this.callbacks.onRowClick(entry.node, e);
+      });
+
+      cols.forEach((col, localIdx) => {
+        const handleKey = `${node.id}\u0001${col.colId}`;
+        const patch = cellChanges?.get(handleKey);
+        const cellEl = this.createBodyCell(entry, col, colStartIndex + localIdx, patch?.flash);
+        cellElsByColId.set(col.colId, cellEl);
+        if (this.mountedHandleMap.has(handleKey)) {
+          cellHandleKeys.push(handleKey);
+        }
+        rowEl.appendChild(cellEl);
+      });
+
+      linkedRows.push(rowEl);
+      return rowEl;
+    };
+
+    entry.leftEl = createZoneRow(zones.left, leftOffset);
+    entry.centerEl = createZoneRow(zones.center, centerOffset);
+    entry.rightEl = createZoneRow(zones.right, rightOffset);
+    this.linkZoneRowsForAria(linkedRows);
+    return entry;
   }
 
   /**
@@ -1922,7 +2300,10 @@ export class DomRenderer<TData = Record<string, unknown>> {
     this.bodyRightEl.style.paddingBottom = '';
   }
 
-  private createDetailPanel(node: RowNode<TData>): HTMLDivElement {
+  private createDetailPanel(node: RowNode<TData>): {
+    detailEl: HTMLDivElement;
+    handle: MountedComponentHandle | null;
+  } {
     const detailEl = document.createElement('div');
     detailEl.className = 'ya-detail-row';
     detailEl.dataset.yaDetailFor = node.id;
@@ -1952,8 +2333,8 @@ export class DomRenderer<TData = Record<string, unknown>> {
       mountAdapter.canMountDetail(renderer)
     ) {
       const handle = mountAdapter.mountDetail(detailEl, renderer, params);
-      this.mountedDetailHandles.push(handle);
-      return detailEl;
+      this.mountedDetailHandles.add(handle);
+      return { detailEl, handle };
     }
 
     if (typeof renderer === 'function') {
@@ -1963,7 +2344,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
       } else if (typeof result === 'string') {
         detailEl.textContent = result;
       }
-      return detailEl;
+      return { detailEl, handle: null };
     }
 
     // Clean default detail summary grid when no custom detailCellRenderer is provided
@@ -1984,26 +2365,41 @@ export class DomRenderer<TData = Record<string, unknown>> {
       grid.appendChild(item);
     }
     detailEl.appendChild(grid);
-    return detailEl;
+    return { detailEl, handle: null };
   }
 
-  private syncAutoRowHeightsAndDetails(): void {
+  private syncAutoRowHeightsAndDetails(anchorScrollTop = this.bodyViewportEl.scrollTop): void {
     const hasAutoHeight = this.callbacks.hasAutoHeightColumns();
     const minHeight = this.rowHeightPx;
 
-    if (hasAutoHeight && this.linkedBodyRows.length > 0) {
-      for (const linked of this.linkedBodyRows) {
-        if (linked.length <= 1) continue;
-        for (const rowEl of linked) {
+    if (hasAutoHeight && this.renderedRowIds.length > 0) {
+      // Batched clear -> read -> write across visible rows only (avoids per-row layout thrash)
+      const activeEntries: PooledRowEntry<TData>[] = [];
+      for (const rowId of this.renderedRowIds) {
+        const entry = this.rowPool.get(rowId);
+        if (!entry || entry.linkedRows.length === 0) continue;
+        activeEntries.push(entry);
+        for (const rowEl of entry.linkedRows) {
           rowEl.style.height = '';
         }
+      }
+      const measuredHeights: number[] = [];
+      for (const entry of activeEntries) {
         let maxH = minHeight;
-        for (const rowEl of linked) {
+        for (const rowEl of entry.linkedRows) {
           const h = Math.ceil(Math.max(rowEl.offsetHeight, rowEl.scrollHeight));
           if (h > maxH) maxH = h;
         }
-        for (const rowEl of linked) {
-          rowEl.style.height = `${maxH}px`;
+        measuredHeights.push(maxH);
+      }
+      for (let i = 0; i < activeEntries.length; i++) {
+        const entry = activeEntries[i]!;
+        const maxH = measuredHeights[i]!;
+        this.measuredRowHeights.set(entry.rowId, maxH);
+        if (entry.linkedRows.length > 1) {
+          for (const rowEl of entry.linkedRows) {
+            rowEl.style.height = `${maxH}px`;
+          }
         }
       }
     }
@@ -2014,13 +2410,19 @@ export class DomRenderer<TData = Record<string, unknown>> {
         this.detailResizeObserver?.disconnect();
         this.detailResizeObserver = new ResizeObserver(() => {
           this.positionDetailPanels();
+          this.syncMeasuredHeightsToIndex(this.bodyViewportEl.scrollTop);
         });
         for (const detailEl of this.renderedDetailEls) {
           this.detailResizeObserver.observe(detailEl);
         }
       }
       this.positionDetailPanels();
+    } else if (this.detailResizeObserver) {
+      this.detailResizeObserver.disconnect();
+      this.detailResizeObserver = null;
     }
+
+    this.syncMeasuredHeightsToIndex(anchorScrollTop);
   }
 
   private positionDetailPanels(): void {
@@ -2033,21 +2435,39 @@ export class DomRenderer<TData = Record<string, unknown>> {
         configuredHeight && configuredHeight > 0
           ? configuredHeight
           : Math.max(64, Math.ceil(detailEl.offsetHeight || detailEl.scrollHeight || 110));
-      const spacers = this.bodyViewportEl.querySelectorAll<HTMLElement>(
-        `.ya-detail-spacer[data-ya-detail-for="${escapeAttr(rowId)}"]`,
-      );
+      this.measuredDetailHeights.set(rowId, measured);
+      const entry = this.rowPool.get(rowId);
+      const spacers = entry
+        ? [entry.leftSpacerEl, entry.centerSpacerEl, entry.rightSpacerEl].filter(
+            (sp): sp is HTMLDivElement => sp !== null,
+          )
+        : Array.from(
+            this.bodyViewportEl.querySelectorAll<HTMLElement>(
+              `.ya-detail-spacer[data-ya-detail-for="${escapeAttr(rowId)}"]`,
+            ),
+          );
       for (const sp of spacers) {
         if (sp.style.height !== `${measured}px`) {
           sp.style.height = `${measured}px`;
         }
       }
     }
+    this.syncDetailPanelOffsets();
+  }
+
+  private syncDetailPanelOffsets(): void {
+    if (this.renderedDetailEls.length === 0) return;
     for (const detailEl of this.renderedDetailEls) {
       const rowId = detailEl.dataset.yaDetailFor;
       if (!rowId) continue;
-      const refSpacer = this.bodyViewportEl.querySelector<HTMLElement>(
-        `.ya-detail-spacer[data-ya-detail-for="${escapeAttr(rowId)}"]`,
-      );
+      const entry = this.rowPool.get(rowId);
+      const refSpacer =
+        entry?.leftSpacerEl ??
+        entry?.centerSpacerEl ??
+        entry?.rightSpacerEl ??
+        this.bodyViewportEl.querySelector<HTMLElement>(
+          `.ya-detail-spacer[data-ya-detail-for="${escapeAttr(rowId)}"]`,
+        );
       if (refSpacer) {
         const nextTop = `${refSpacer.offsetTop}px`;
         if (detailEl.style.top !== nextTop) {
@@ -2055,6 +2475,55 @@ export class DomRenderer<TData = Record<string, unknown>> {
         }
       }
     }
+  }
+
+  /**
+   * Feeds freshly measured row and detail heights back into the Fenwick tree, updates
+   * virtual padding, and compensates `scrollTop` if rows strictly above the viewport top
+   * changed size (preventing visible rows from jumping).
+   */
+  private syncMeasuredHeightsToIndex(anchorScrollTop: number): void {
+    if (!this.renderedVirtualRange.virtualized) return;
+    const hasAutoHeight = this.callbacks.hasAutoHeightColumns();
+    let scrollAnchorDelta = 0;
+    let anyChanged = false;
+
+    for (const rowId of this.renderedRowIds) {
+      const entry = this.rowPool.get(rowId);
+      if (!entry) continue;
+      const measuredRowH = hasAutoHeight
+        ? (this.measuredRowHeights.get(rowId) ?? this.rowHeightPx)
+        : this.rowHeightPx;
+      const measuredDetailH = entry.expanded
+        ? (this.measuredDetailHeights.get(rowId) ?? this.getEstimatedDetailHeight())
+        : 0;
+      const slotH = measuredRowH + measuredDetailH;
+      const rowOffset = this.heightIndex.getRowOffset(entry.rowIdx);
+      const delta = this.heightIndex.updateHeight(entry.rowIdx, slotH);
+      if (delta !== 0) {
+        anyChanged = true;
+        if (rowOffset < anchorScrollTop + scrollAnchorDelta) {
+          scrollAnchorDelta += delta;
+        }
+      }
+    }
+
+    if (!anyChanged) return;
+
+    const padTop = this.heightIndex.getRowOffset(this.renderedVirtualRange.start);
+    const padBottom = Math.max(
+      0,
+      this.heightIndex.getTotalHeight() -
+        this.heightIndex.getRowOffset(this.renderedVirtualRange.end),
+    );
+    this.setZoneVirtualPadding(padTop, padBottom);
+
+    if (scrollAnchorDelta !== 0 && anchorScrollTop > 0 && this.pendingScrollTop === null) {
+      this.bodyViewportEl.scrollTop = Math.max(0, anchorScrollTop + scrollAnchorDelta);
+    }
+
+    // Reposition detail panels after padTop changes so their `top` matches spacer.offsetTop
+    this.syncDetailPanelOffsets();
   }
 
   setLoadingState(loading: boolean): void {
@@ -2067,12 +2536,13 @@ export class DomRenderer<TData = Record<string, unknown>> {
   }
 
   private createBodyCell(
-    node: RowNode<TData>,
+    entry: PooledRowEntry<TData>,
     col: ResolvedColDef<TData, unknown>,
-    rowIndex: number,
     flatColIndex: number,
     flash?: CellFlashDirection,
   ): HTMLDivElement {
+    const node = entry.node;
+    const rowIndex = entry.rowIdx;
     const api = this.callbacks.getApi();
     const cell = document.createElement('div');
     cell.className = 'ya-cell';
@@ -2099,7 +2569,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
       cb.setAttribute('aria-label', `Select row ${rowIndex + 1}`);
       cb.addEventListener('click', (e) => {
         e.stopPropagation();
-        this.callbacks.onToggleRowSelection(node, e.shiftKey);
+        this.callbacks.onToggleRowSelection(entry.node, e.shiftKey);
       });
       cell.appendChild(cb);
       return cell;
@@ -2116,7 +2586,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
         btn.innerHTML = CHEVRON_ICON_SVG;
         btn.addEventListener('click', (e) => {
           e.stopPropagation();
-          this.callbacks.onToggleRowExpanded(node.id);
+          this.callbacks.onToggleRowExpanded(entry.rowId);
         });
         cell.appendChild(btn);
       }
@@ -2124,8 +2594,8 @@ export class DomRenderer<TData = Record<string, unknown>> {
     }
 
     cell.addEventListener('click', (e) => {
-      this.keyboardNav.setPosition({ rowIndex, colIndex: flatColIndex });
-      const currentNode = api.getRowNode(node.id) ?? node;
+      this.keyboardNav.setPosition({ rowIndex: entry.rowIdx, colIndex: flatColIndex });
+      const currentNode = api.getRowNode(entry.rowId) ?? entry.node;
       const val = getRawCellValue(currentNode, col, api);
       this.callbacks.onCellClick(currentNode, col, val, e);
     });
@@ -2134,7 +2604,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
       cell.classList.add('ya-cell-editable');
       cell.addEventListener('dblclick', (e) => {
         e.stopPropagation();
-        this.startEditingCell(node.id, col.colId);
+        this.startEditingCell(entry.rowId, col.colId);
       });
     }
 
@@ -2406,20 +2876,21 @@ export class DomRenderer<TData = Record<string, unknown>> {
   private ensureRowRendered(rowIndex: number): void {
     const range = this.renderedVirtualRange;
     if (!range.virtualized || (rowIndex >= range.start && rowIndex < range.end)) return;
-    const rowHeight = this.rowHeightPx;
     const viewportHeight = this.bodyViewportEl.clientHeight || 480;
-    const rowTop = rowIndex * rowHeight;
+    const rowTop = this.heightIndex.getRowOffset(rowIndex);
+    const rowSlotHeight = this.heightIndex.getRowHeight(rowIndex) || this.rowHeightPx;
     const current = this.bodyViewportEl.scrollTop;
-    const nextTop = rowTop < current ? rowTop : Math.max(0, rowTop + rowHeight - viewportHeight);
+    const nextTop =
+      rowTop < current ? rowTop : Math.max(0, rowTop + rowSlotHeight - viewportHeight);
     this.bodyViewportEl.scrollTop = nextTop;
-    this.renderBodyAt(nextTop);
+    this.renderBodyAt(nextTop, 'scroll');
   }
 
   /** Renders the body for an explicit scroll offset (the DOM may not report it yet). */
-  private renderBodyAt(scrollTop: number): void {
+  private renderBodyAt(scrollTop: number, mode: RenderBodyMode = 'scroll'): void {
     this.pendingScrollTop = scrollTop;
     try {
-      this.renderBody();
+      this.renderBody(undefined, mode);
     } finally {
       this.pendingScrollTop = null;
     }
@@ -2669,7 +3140,12 @@ export class DomRenderer<TData = Record<string, unknown>> {
     syncFloatingZone(zones.left, this.floatingLeftEl);
     syncFloatingZone(zones.center, this.floatingCenterInnerEl);
     syncFloatingZone(zones.right, this.floatingRightEl);
-    if (syncRowHeights) this.syncAutoRowHeightsAndDetails();
+    if (syncRowHeights) {
+      if (this.callbacks.hasAutoHeightColumns()) {
+        this.measuredRowHeights.clear();
+      }
+      this.syncAutoRowHeightsAndDetails();
+    }
     this.updateHorizontalScrollbar();
     this.syncHorizontalScroll();
   }
@@ -3303,7 +3779,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
         // Ignore cleanup errors from user detail components
       }
     }
-    this.mountedDetailHandles = [];
+    this.mountedDetailHandles.clear();
 
     this.detailResizeObserver?.disconnect();
     this.detailResizeObserver = null;
@@ -3311,6 +3787,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
       el.remove();
     }
     this.renderedDetailEls = [];
+    this.rowPool.clear();
   }
 
   destroy(): void {

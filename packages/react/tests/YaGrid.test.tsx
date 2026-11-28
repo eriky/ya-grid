@@ -54,6 +54,20 @@ function ValueCell({ value }: CellRendererParams<Row, number>) {
   return <b className="rc">{String(value)}</b>;
 }
 
+function StatefulCell({ node }: CellRendererParams<Row, number>) {
+  const [count, setCount] = useState(0);
+  return (
+    <button
+      type="button"
+      className="stateful-btn"
+      data-row={node.id}
+      onClick={() => setCount((c) => c + 1)}
+    >
+      {count}
+    </button>
+  );
+}
+
 function domRenderer({ value }: CellRendererParams<Row, number>) {
   const el = document.createElement('i');
   el.className = 'dom-cell';
@@ -241,6 +255,57 @@ describe('prop updates', () => {
     await act(async () => {});
     expect(el.querySelectorAll('.ya-grid')).toHaveLength(1);
     expect(el.querySelector('.rc')?.textContent).toBe('3');
+    expect(errors).toEqual([]);
+  });
+
+  it('preserves React cell useState across virtual scroll steps while row stays in window (#2)', async () => {
+    const manyRows: Row[] = Array.from({ length: 500 }, (_, i) => ({ id: i, v: i }));
+    const statefulCols: YaGridProps<Row>['columnDefs'] = [
+      { field: 'id', width: 80 },
+      { field: 'v', width: 120, cellRenderer: StatefulCell },
+    ];
+
+    const el = mount(
+      <YaGrid<Row>
+        rowData={manyRows}
+        columnDefs={statefulCols}
+        getRowId={getRowId}
+        rowHeight={40}
+        virtualization={{ enabled: true, overscan: 4, threshold: 50 }}
+        onGridReady={onGridReady}
+      />,
+    );
+    await act(async () => {});
+
+    const viewport = el.querySelector('.ya-body-viewport') as HTMLDivElement;
+    Object.defineProperty(viewport, 'clientHeight', { value: 400, configurable: true });
+    await act(async () => probe.api?.refreshCells());
+
+    const btn10 = el.querySelector('.stateful-btn[data-row="10"]') as HTMLButtonElement;
+    expect(btn10).not.toBeNull();
+    expect(btn10.textContent).toBe('0');
+
+    await act(async () => {
+      btn10.click();
+    });
+    expect(btn10.textContent).toBe('1');
+
+    // Scroll down by 280px (window shifts from [0..15) -> [3..22); row 10 stays in the window)
+    const rafSpy = vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => {
+      cb(0);
+      return 1;
+    });
+    await act(async () => {
+      viewport.scrollTop = 280;
+      viewport.dispatchEvent(new Event('scroll'));
+    });
+    rafSpy.mockRestore();
+
+    const btn10After = el.querySelector('.stateful-btn[data-row="10"]') as HTMLButtonElement;
+    expect(btn10After).toBe(btn10);
+    expect(btn10After.textContent).toBe('1');
+    expect(el.querySelector('.stateful-btn[data-row="0"]')).toBeNull();
+    expect(el.querySelector('.stateful-btn[data-row="18"]')).not.toBeNull();
     expect(errors).toEqual([]);
   });
 });

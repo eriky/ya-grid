@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **Keyed row pool during virtual scrolling (#2):** `DomRenderer` now keeps rendered rows keyed by `rowId` across left, center, and right zones. Virtual scroll steps, Master–Detail toggles, and live transactions only mount entering rows and evict leaving rows, preserving DOM nodes, `aria-owns` links, and local React/Angular cell component state (`useState`, component fields) while rows remain in the window.
+- **Variable-height virtualization (#3):** Grids with `autoHeight` columns and/or expanded Master–Detail rows stay virtualized via a Fenwick-tree `VirtualHeightIndex` (`O(log n)` prefix sums, height updates, and offset lookups), per-row measured height caching, targeted cache invalidation on resize/data/collapse, and scroll-anchor correction when rows above the viewport change height.
+
 ### Fixed
 - **React:** custom cell renderers no longer crash the whole React tree when a cell value changes or a cell is edited; event callbacks always see the latest props; changing one prop no longer re-applies all others (which undid `applyTransaction`, cleared the user's search and reset theme/density set via the API).
 - **Angular:** only bound, changed inputs are sent to the grid (unbound `theme`/`density`/`loading` no longer reset API changes); `getApi()` works inside `(gridReady)`; components with a plain `params` field receive their params; template changes re-render cells; the published `package.json` no longer points `main`/`types` at missing files.

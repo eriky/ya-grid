@@ -69,7 +69,7 @@ let wrapText = true;
 let datasetMode: DatasetMode = 'standard';
 
 function buildColumnDefs(): ColumnDefItem<Employee>[] {
-  const wrap = wrapText && datasetMode !== 'virtual10k';
+  const wrap = wrapText;
   return [
     {
       groupId: 'identity',
@@ -304,8 +304,6 @@ document.getElementById('datasetSelect')!.addEventListener('change', (e) => {
   stopLive();
   liveBtn.disabled = datasetMode === 'serverSide';
   liveBtn.style.opacity = datasetMode === 'serverSide' ? '0.45' : '1';
-  wrapBtn.disabled = datasetMode === 'virtual10k';
-  wrapBtn.style.opacity = datasetMode === 'virtual10k' ? '0.45' : '1';
   if (datasetMode === 'standard') {
     rows = SAMPLE_EMPLOYEES.map((emp) => ({ ...emp }));
     api.updateOptions({

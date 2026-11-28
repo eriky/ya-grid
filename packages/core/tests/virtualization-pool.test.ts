@@ -1,0 +1,362 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { type ComponentMountAdapter, createGrid } from '../src/index.js';
+import { VirtualHeightIndex } from '../src/renderer/virtual-height-index.js';
+
+let hosts: HTMLElement[] = [];
+
+function host(): HTMLDivElement {
+  const el = document.createElement('div');
+  document.body.appendChild(el);
+  hosts.push(el);
+  return el;
+}
+
+afterEach(() => {
+  for (const el of hosts) el.remove();
+  hosts = [];
+  vi.useRealTimers();
+});
+
+function setViewportHeight(el: HTMLElement, height: number): HTMLDivElement {
+  const viewport = el.querySelector('.ya-body-viewport') as HTMLDivElement;
+  Object.defineProperty(viewport, 'clientHeight', { value: height, configurable: true });
+  return viewport;
+}
+
+function triggerScroll(viewport: HTMLDivElement, scrollTop: number): void {
+  viewport.scrollTop = scrollTop;
+  viewport.dispatchEvent(new Event('scroll'));
+}
+
+describe('VirtualHeightIndex', () => {
+  it('computes prefix sums, updates, and binary-lifting offset lookups across uneven heights', () => {
+    const idx = new VirtualHeightIndex();
+    // Heights: [40, 100, 40, 200, 40] -> offsets: [0, 40, 140, 180, 380], total = 420
+    const heights = [40, 100, 40, 200, 40];
+    idx.build(heights.length, (i) => heights[i]!);
+
+    expect(idx.getTotalHeight()).toBe(420);
+    expect(idx.getRowOffset(0)).toBe(0);
+    expect(idx.getRowOffset(1)).toBe(40);
+    expect(idx.getRowOffset(2)).toBe(140);
+    expect(idx.getRowOffset(3)).toBe(180);
+    expect(idx.getRowOffset(4)).toBe(380);
+    expect(idx.getRowOffset(5)).toBe(420);
+
+    expect(idx.findRowAtOffset(0)).toBe(0);
+    expect(idx.findRowAtOffset(39)).toBe(0);
+    expect(idx.findRowAtOffset(40)).toBe(1);
+    expect(idx.findRowAtOffset(139)).toBe(1);
+    expect(idx.findRowAtOffset(140)).toBe(2);
+    expect(idx.findRowAtOffset(180)).toBe(3);
+    expect(idx.findRowAtOffset(379)).toBe(3);
+    expect(idx.findRowAtOffset(380)).toBe(4);
+    expect(idx.findRowAtOffset(999)).toBe(4);
+
+    // Update row 1 from 100 -> 160 (+60)
+    expect(idx.updateHeight(1, 160)).toBe(60);
+    expect(idx.getTotalHeight()).toBe(480);
+    expect(idx.getRowOffset(2)).toBe(200);
+    expect(idx.getRowOffset(3)).toBe(240);
+    expect(idx.findRowAtOffset(199)).toBe(1);
+    expect(idx.findRowAtOffset(200)).toBe(2);
+  });
+
+  it('clamps stale scrollTop and covers the last row at the bottom for 10k variable rows', () => {
+    const idx = new VirtualHeightIndex();
+    idx.build(10_000, (i) => (i % 10 === 0 ? 120 : 40));
+    const total = idx.getTotalHeight();
+    expect(total).toBe(1000 * 120 + 9000 * 40);
+
+    const atBottom = idx.computeRange(total + 5000, 480, 6);
+    expect(atBottom.end).toBe(10_000);
+    expect(atBottom.padBottom).toBe(0);
+    expect(atBottom.start).toBeLessThan(10_000 - 5);
+    expect(atBottom.padTop).toBe(idx.getRowOffset(atBottom.start));
+  });
+});
+
+describe('keyed row pool during virtual scrolling (#2)', () => {
+  it('reuses staying row DOM nodes and only mutates entering/leaving edges on scroll', async () => {
+    const el = host();
+    const rows = Array.from({ length: 10_000 }, (_, i) => ({
+      id: i,
+      name: `User ${i}`,
+      score: i * 10,
+    }));
+
+    const api = createGrid(el, {
+      columnDefs: [
+        { field: 'id', pinned: 'left', width: 80 },
+        { field: 'name', width: 160 },
+        { field: 'score', pinned: 'right', width: 100 },
+      ],
+      rowData: rows,
+      getRowId: ({ data }) => String(data.id),
+      rowHeight: 40,
+      virtualization: { enabled: true, overscan: 4, threshold: 50 },
+    });
+
+    const viewport = setViewportHeight(el, 400); // 10 visible + 4 overscan -> [0..15)
+    // Trigger initial render at 400px viewport
+    api.refreshCells();
+
+    const leftZone = el.querySelector('.ya-body-left') as HTMLElement;
+    const centerZone = el.querySelector('.ya-body-center-inner') as HTMLElement;
+    const rightZone = el.querySelector('.ya-body-right') as HTMLElement;
+
+    const stayingRowLeftBefore = leftZone.querySelector('[data-ya-row-id="8"]');
+    const stayingRowCenterBefore = centerZone.querySelector('[data-ya-row-id="8"]');
+    const stayingRowRightBefore = rightZone.querySelector('[data-ya-row-id="8"]');
+    expect(stayingRowLeftBefore).not.toBeNull();
+    expect(stayingRowCenterBefore).not.toBeNull();
+    expect(stayingRowRightBefore).not.toBeNull();
+
+    const addedIds: string[] = [];
+    const removedIds: string[] = [];
+    const observer = new MutationObserver((records) => {
+      for (const rec of records) {
+        for (const node of rec.addedNodes) {
+          if (node instanceof HTMLElement && node.dataset.yaRowId) {
+            addedIds.push(node.dataset.yaRowId);
+          }
+        }
+        for (const node of rec.removedNodes) {
+          if (node instanceof HTMLElement && node.dataset.yaRowId) {
+            removedIds.push(node.dataset.yaRowId);
+          }
+        }
+      }
+    });
+    observer.observe(centerZone, { childList: true });
+
+    // Scroll down by 3 rows (120px): rows 0..2 leave (actually window shifts by 3 rows)
+    const rafSpy = vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => {
+      cb(0);
+      return 1;
+    });
+    triggerScroll(viewport, 280); // firstVisible = 7 -> start = 3, end = 22
+    rafSpy.mockRestore();
+
+    // Flush MutationObserver queue
+    await Promise.resolve();
+    observer.disconnect();
+
+    // Staying row 8 kept exact DOM identity across all 3 zones!
+    expect(leftZone.querySelector('[data-ya-row-id="8"]')).toBe(stayingRowLeftBefore);
+    expect(centerZone.querySelector('[data-ya-row-id="8"]')).toBe(stayingRowCenterBefore);
+    expect(rightZone.querySelector('[data-ya-row-id="8"]')).toBe(stayingRowRightBefore);
+
+    // Staying row 8 was never removed or re-added
+    expect(removedIds).not.toContain('8');
+    expect(addedIds).not.toContain('8');
+    // Edge rows 0, 1, 2 were removed; new rows entered at the bottom
+    expect(removedIds).toEqual(['0', '1', '2']);
+    expect(addedIds.length).toBeGreaterThan(0);
+    expect(addedIds.every((id) => Number(id) >= 15)).toBe(true);
+
+    // ARIA linking remains intact on both reused and newly entered rows
+    const reusedPrimary = leftZone.querySelector('[data-ya-row-id="8"]') as HTMLElement;
+    expect(reusedPrimary.getAttribute('role')).toBe('row');
+    expect(reusedPrimary.getAttribute('aria-rowindex')).toBe('10'); // header(1) + rowIdx(8) + 1
+    const ownedIds = reusedPrimary.getAttribute('aria-owns')?.split(' ') ?? [];
+    expect(ownedIds.length).toBe(2);
+    for (const id of ownedIds) {
+      expect(document.getElementById(id)?.getAttribute('role')).toBe('gridcell');
+    }
+
+    api.destroy();
+  });
+
+  it('does not destroy or remount custom cell components on staying rows during scroll', () => {
+    const el = host();
+    const rows = Array.from({ length: 500 }, (_, i) => ({ id: i, v: i }));
+    const mounted = new Map<string, number>();
+    const destroyed = new Map<string, number>();
+
+    const adapter: ComponentMountAdapter = {
+      canMount: (renderer) => renderer === 'CUSTOM',
+      mount: (container, _renderer, params) => {
+        const id = params.node.id;
+        mounted.set(id, (mounted.get(id) ?? 0) + 1);
+        container.textContent = `cell-${id}`;
+        return {
+          destroy: () => {
+            destroyed.set(id, (destroyed.get(id) ?? 0) + 1);
+          },
+        };
+      },
+    };
+
+    const api = createGrid(el, {
+      columnDefs: [{ field: 'v', cellRenderer: 'CUSTOM' }],
+      rowData: rows,
+      getRowId: ({ data }) => String(data.id),
+      rowHeight: 40,
+      virtualization: { enabled: true, overscan: 4, threshold: 50 },
+      componentMountAdapter: adapter,
+    });
+
+    const viewport = setViewportHeight(el, 400);
+    api.refreshCells();
+
+    const mountsBeforeRow10 = mounted.get('10');
+    expect(mountsBeforeRow10).toBe(2); // initial + refreshCells
+
+    const rafSpy = vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => {
+      cb(0);
+      return 1;
+    });
+    triggerScroll(viewport, 280); // window shifts from [0..15) to [3..22); row 10 stays!
+    rafSpy.mockRestore();
+
+    // Row 10 was NOT remounted or destroyed during the scroll step
+    expect(mounted.get('10')).toBe(mountsBeforeRow10);
+    expect(destroyed.get('10')).toBe(1); // only from refreshCells, not from scroll
+    // Row 0 left the window and was destroyed
+    expect(destroyed.get('0')).toBe(2);
+
+    api.destroy();
+  });
+});
+
+describe('variable-height virtualization (#3)', () => {
+  it('stays virtualized in a 10,000-row grid with an expanded Master-Detail row', () => {
+    const el = host();
+    const rows = Array.from({ length: 10_000 }, (_, i) => ({ id: i, name: `Row ${i}` }));
+    const api = createGrid(el, {
+      columnDefs: [
+        { field: 'id', pinned: 'left', width: 80 },
+        { field: 'name', width: 200 },
+      ],
+      rowData: rows,
+      getRowId: ({ data }) => String(data.id),
+      masterDetail: true,
+      detailRowHeight: 150,
+      detailCellRenderer: ({ data }) => `Detail for ${data.name}`,
+      rowHeight: 40,
+      virtualization: { enabled: true, overscan: 6, threshold: 50 },
+    });
+
+    setViewportHeight(el, 480);
+    api.setRowExpanded('2', true);
+
+    const renderedRows = el.querySelectorAll('.ya-body-center-inner .ya-row').length;
+    expect(renderedRows).toBeLessThan(40);
+    expect(renderedRows).toBeGreaterThan(8);
+    expect(el.querySelector('.ya-detail-row[data-ya-detail-for="2"]')).not.toBeNull();
+
+    // Total height includes the 150px detail panel in paddingBottom
+    const center = el.querySelector('.ya-body-center-inner') as HTMLElement;
+    const expectedPadBottom = (10_000 - renderedRows) * 40;
+    expect(center.style.paddingBottom).toBe(`${expectedPadBottom}px`);
+
+    api.destroy();
+  });
+
+  it('stays virtualized with wrapText + autoHeight and reaches the last row at the bottom', () => {
+    const el = host();
+    const rows = Array.from({ length: 10_000 }, (_, i) => ({
+      id: i,
+      notes: `Long wrapped text for row ${i}`,
+    }));
+    const api = createGrid(el, {
+      columnDefs: [
+        { field: 'id', width: 80 },
+        { field: 'notes', width: 240, wrapText: true, autoHeight: true },
+      ],
+      rowData: rows,
+      getRowId: ({ data }) => String(data.id),
+      rowHeight: 40,
+      virtualization: { enabled: true, overscan: 6, threshold: 50 },
+    });
+
+    const viewport = setViewportHeight(el, 480);
+    const renderedTop = el.querySelectorAll('.ya-body-center-inner .ya-row').length;
+    expect(renderedTop).toBeLessThan(40);
+
+    // Scroll all the way to the bottom
+    const rafSpy = vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => {
+      cb(0);
+      return 1;
+    });
+    triggerScroll(viewport, 10_000 * 40);
+    rafSpy.mockRestore();
+
+    const center = el.querySelector('.ya-body-center-inner') as HTMLElement;
+    expect(center.querySelector('[data-ya-row-id="9999"]')).not.toBeNull();
+    expect(center.style.paddingBottom).toBe('');
+
+    api.destroy();
+  });
+
+  it('anchors scrollTop when expanding or collapsing a detail row above the viewport', () => {
+    const el = host();
+    const rows = Array.from({ length: 1_000 }, (_, i) => ({ id: i, name: `Row ${i}` }));
+    const api = createGrid(el, {
+      columnDefs: [{ field: 'name', width: 200 }],
+      rowData: rows,
+      getRowId: ({ data }) => String(data.id),
+      masterDetail: true,
+      detailRowHeight: 160,
+      detailCellRenderer: ({ data }) => `Detail ${data.id}`,
+      rowHeight: 40,
+      virtualization: { enabled: true, overscan: 4, threshold: 50 },
+    });
+
+    const viewport = setViewportHeight(el, 400);
+    const rafSpy = vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => {
+      cb(0);
+      return 1;
+    });
+    // Scroll to row 100 (offset = 4000px)
+    triggerScroll(viewport, 4000);
+    rafSpy.mockRestore();
+    expect(viewport.scrollTop).toBe(4000);
+
+    // Expanding row 0 (strictly above viewport) shifts scrollTop by +160px so row 100 stays put
+    api.setRowExpanded('0', true);
+    expect(viewport.scrollTop).toBe(4160);
+    expect(el.querySelector('.ya-body-center-inner [data-ya-row-id="100"]')).not.toBeNull();
+
+    // Collapsing row 0 shifts scrollTop back to 4000px
+    api.setRowExpanded('0', false);
+    expect(viewport.scrollTop).toBe(4000);
+    expect(el.querySelector('.ya-body-center-inner [data-ya-row-id="100"]')).not.toBeNull();
+
+    api.destroy();
+  });
+
+  it('navigates to the last row via Ctrl+End when detail rows are expanded', () => {
+    const el = host();
+    const rows = Array.from({ length: 1_000 }, (_, i) => ({ id: i, name: `Row ${i}` }));
+    const api = createGrid(el, {
+      columnDefs: [{ field: 'name', width: 200 }],
+      rowData: rows,
+      getRowId: ({ data }) => String(data.id),
+      masterDetail: true,
+      detailRowHeight: 140,
+      detailCellRenderer: ({ data }) => `Detail ${data.id}`,
+      rowHeight: 40,
+      virtualization: { enabled: true, overscan: 4, threshold: 50 },
+    });
+
+    setViewportHeight(el, 400);
+    api.setRowExpanded('0', true);
+    api.setRowExpanded('1', true);
+
+    const firstCell = el.querySelector(
+      '[data-ya-row-index="0"][data-ya-col-index="0"]',
+    ) as HTMLElement;
+    firstCell.focus();
+    firstCell.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'End', ctrlKey: true, bubbles: true }),
+    );
+
+    const lastCell = el.querySelector('[data-ya-row-index="999"][data-ya-col-index="1"]');
+    expect(lastCell).not.toBeNull();
+    expect(document.activeElement).toBe(lastCell);
+
+    api.destroy();
+  });
+});

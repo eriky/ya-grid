@@ -197,7 +197,7 @@ export function App() {
   };
 
   const columnDefs = useMemo<ColumnDefItem<Employee>[]>(() => {
-    const wrap = wrapText && datasetMode !== 'virtual10k';
+    const wrap = wrapText;
     return [
       {
         groupId: 'identity',
@@ -318,7 +318,7 @@ export function App() {
         ],
       },
     ];
-  }, [wrapText, datasetMode]);
+  }, [wrapText]);
 
   const selectStyle = {
     height: 32,
@@ -377,9 +377,8 @@ export function App() {
 
           <button
             type="button"
-            disabled={datasetMode === 'virtual10k'}
             onClick={() => setWrapText((v) => !v)}
-            style={toggleBtnStyle(wrapText, datasetMode === 'virtual10k')}
+            style={toggleBtnStyle(wrapText, false)}
           >
             {wrapText ? 'Wrap Text: On' : 'Wrap Text: Off'}
           </button>

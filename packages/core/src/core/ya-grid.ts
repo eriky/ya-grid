@@ -1590,7 +1590,7 @@ export class YaGridCore<TData = Record<string, unknown>> {
         } else {
           this.expandedRowIds.delete(rowId);
         }
-        this.renderer.renderBody();
+        this.renderer.renderBody(undefined, 'expand');
         const payload = { api: this.api, node, data: node.data, expanded };
         this.options.onRowDetailToggled?.(payload);
         this.eventBus.emit('rowDetailToggled', payload);
@@ -1609,13 +1609,13 @@ export class YaGridCore<TData = Record<string, unknown>> {
             changed = true;
           }
         }
-        if (changed) this.renderer.renderBody();
+        if (changed) this.renderer.renderBody(undefined, 'expand');
       },
 
       collapseAllRows: () => {
         if (this.expandedRowIds.size === 0) return;
         this.expandedRowIds.clear();
-        this.renderer.renderBody();
+        this.renderer.renderBody(undefined, 'expand');
       },
 
       getExpandedRowIds: () => [...this.expandedRowIds],

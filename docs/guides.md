@@ -217,7 +217,7 @@ const columnDefs: ColumnDefItem<Employee>[] = [
 ];
 ```
 
-> **Tip:** Always set a sensible `minWidth` (e.g. `200`–`240`) on `flex` columns with `wrapText: true` so they don't collapse on narrower viewports. When rendering 10k+ virtualized rows, disable `autoHeight` for fixed-height 60fps virtual scrolling.
+> **Tip:** Always set a sensible `minWidth` (e.g. `200`–`240`) on `flex` columns with `wrapText: true` so they don't collapse on narrower viewports. Variable-height virtualization works automatically with both `autoHeight` columns and expanded Master–Detail rows, even on 10k+ row datasets.
 
 ---
 
