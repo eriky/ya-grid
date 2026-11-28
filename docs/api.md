@@ -17,7 +17,7 @@ Passed as the second argument to `createGrid(container, options)`, as Signal inp
 | `rowData` | `TData[]` | `[]` | Row items rendered by the grid (client-side row model). |
 | `columnDefs` | `ColumnDefItem<TData>[]` | `[]` | Leaf `ColDef` items and/or nested `ColGroupDef` column groups. |
 | `defaultColDef` | `Partial<ColDef<TData>>` | `undefined` | Defaults merged into every leaf `ColDef`. |
-| `getRowId` | `({ data, index }) => string` | auto | Stable unique ID per row. Without it, each row object gets an ID on first sight (`"0"`, `"1"`, … on the first load) that follows the object, so it survives removals and reordering but not replacing rows with new objects. Provide `getRowId` for `applyTransaction` updates, for immutable data (new objects per update), and for server-side selection across pages. |
+| `getRowId` | `({ data, index }) => string` | auto | Stable unique ID per row. Without it, IDs are assigned automatically (`"0"`, `"1"`, … on the first load): a row object keeps its ID while it stays in the data (so removals and reordering do not move selection), and a new object that replaces one that left the data at the same position inherits that ID (so replacing rows with updated copies keeps them). Provide `getRowId` for `applyTransaction` updates, for immutable data that also adds, removes or reorders rows, and for server-side selection across pages. |
 
 ### Row Model & Server-Side Data
 

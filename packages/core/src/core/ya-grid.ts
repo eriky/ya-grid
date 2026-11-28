@@ -433,7 +433,8 @@ export class YaGridCore<TData = Record<string, unknown>> {
             aggValue = nums.reduce((acc, n) => acc + n, 0);
             break;
           case 'avg':
-            aggValue = nums.length > 0 ? nums.reduce((a, b) => a + b, 0) / nums.length : null;
+            // 0 for an empty set, as in 0.1.0, so existing formatters never receive null
+            aggValue = nums.length > 0 ? nums.reduce((a, b) => a + b, 0) / nums.length : 0;
             break;
           case 'min':
             aggValue = nums.length > 0 ? nums.reduce((a, b) => Math.min(a, b)) : null;

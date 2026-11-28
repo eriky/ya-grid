@@ -449,8 +449,17 @@
   .ya-header-groups-root,
   .ya-pinned-top-root,
   .ya-pinned-bottom-root {
-    overflow-y: hidden;
+    /* Both axes: overflow-y alone would make overflow-x compute to auto (scrollable) */
+    overflow: hidden;
     scrollbar-gutter: stable;
+  }
+
+  .ya-row-height-probe {
+    position: absolute;
+    visibility: hidden;
+    pointer-events: none;
+    width: 0;
+    height: var(--ya-row-height);
   }
 
   .ya-header-root {
@@ -815,7 +824,7 @@
     flex-shrink: 0;
     background-color: var(--ya-bg);
     border-top: 1px solid var(--ya-border-color);
-    overflow-y: hidden;
+    overflow: hidden;
     scrollbar-gutter: stable;
   }
 

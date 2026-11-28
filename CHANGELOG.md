@@ -20,7 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Filters & options:** floating filters keep the popover's operator; the set filter popover ignores values that left the data; `updateOptions` applies `globalSearch`, `columnChooser`, `csvExport`, `virtualization`, detail options, messages, `getRowId` and `rowHeight` after creation; a failed clipboard write no longer causes an unhandled rejection.
 
 ### Changed
-- Default row IDs (no `getRowId`) follow the row object instead of its position, so removals no longer shift selection, expansion and undo onto other rows. The first load still produces `"0"`…`"n-1"`.
+- Default row IDs (no `getRowId`) follow the row object instead of its position, so removals no longer shift selection, expansion and undo onto other rows. The first load still produces `"0"`…`"n-1"`, and a new object replacing one that left the data at the same position keeps that position's ID (immutable updates behave as before).
 - Dates are formatted, searched and filtered in local time instead of UTC.
 - CSV export neutralises spreadsheet formulas by default (`sanitizeFormulas: false` to opt out) and uses on-screen column order.
 - A new `columnDefs` array keeps the user's column widths, order, pinning and visibility; `resetState()` restores the definitions.

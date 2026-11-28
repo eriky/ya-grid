@@ -355,3 +355,52 @@ describe('date editor', () => {
     api.destroy();
   });
 });
+
+describe('default row ids with immutable data', () => {
+  it('keeps selection when rows are replaced by updated copies', () => {
+    const onSelectionChanged = vi.fn();
+    const rows = [{ n: 'a' }, { n: 'b' }, { n: 'c' }];
+    const api = createGrid(host(), {
+      columnDefs: [{ field: 'n' }],
+      rowData: rows,
+      rowSelection: 'multiple',
+      onSelectionChanged,
+    });
+    api.selectRow('1');
+    onSelectionChanged.mockClear();
+    api.setRowData(rows.map((r) => ({ ...r })));
+    expect(api.getSelectedRows()).toEqual([{ n: 'b' }]);
+    expect(onSelectionChanged).not.toHaveBeenCalled();
+    api.destroy();
+  });
+});
+
+describe('row height token in other units', () => {
+  it('does not read a rem token as pixels', () => {
+    const el = host();
+    const rows = Array.from({ length: 500 }, (_, i) => ({ id: i }));
+    const api = createGrid(el, { columnDefs: [{ field: 'id' }], rowData: rows });
+    (el.querySelector('.ya-grid') as HTMLElement).style.setProperty('--ya-row-height', '2.5rem');
+    api.refreshCells();
+    const center = el.querySelector('.ya-body-center-inner') as HTMLElement;
+    const rendered = center.querySelectorAll('.ya-row').length;
+    // jsdom has no layout, so the configured 40px is used rather than 2.5px
+    expect(center.style.paddingBottom).toBe(`${(500 - rendered) * 40}px`);
+    api.destroy();
+  });
+
+  it('shows 0 for the average of an empty set (formatters never receive null)', () => {
+    const el = host();
+    const summaryFormatter = vi.fn(
+      ({ value }: { value: unknown }) => `Avg ${(value as number).toFixed(0)}`,
+    );
+    const api = createGrid(el, {
+      columnDefs: [{ field: 'n' }, { field: 'v', aggFunc: 'avg', summaryFormatter }],
+      rowData: [{ n: 'a', v: 1 }],
+      pinnedBottomSummary: true,
+    });
+    api.setQuickFilter('zzz');
+    expect(summaryText(el, 'v')).toBe('Avg 0');
+    api.destroy();
+  });
+});

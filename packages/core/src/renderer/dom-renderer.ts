@@ -251,6 +251,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
   private scrollRafId: number | null = null;
   private rowHeightPx = 40;
   private pendingScrollTop: number | null = null;
+  private rowHeightProbeEl: HTMLDivElement | null = null;
   private lastViewportHeight = 0;
   private editingCell: {
     rowId: string;
@@ -782,11 +783,20 @@ export class DomRenderer<TData = Record<string, unknown>> {
    * falls back to the option/density value when the token cannot be read.
    */
   private resolveRowHeightPx(): number {
+    // Let layout resolve the token (rem, em, calc(), ...) to pixels
+    if (!this.rowHeightProbeEl) {
+      this.rowHeightProbeEl = document.createElement('div');
+      this.rowHeightProbeEl.className = 'ya-row-height-probe';
+      this.rowHeightProbeEl.setAttribute('aria-hidden', 'true');
+      this.rootEl.appendChild(this.rowHeightProbeEl);
+    }
+    const measured = this.rowHeightProbeEl.getBoundingClientRect().height;
+    if (measured > 0) return measured;
+    // No layout (e.g. not attached yet): accept a plain px token, else the configured value
     if (typeof getComputedStyle === 'function') {
-      const cssValue = Number.parseFloat(
-        getComputedStyle(this.rootEl).getPropertyValue('--ya-row-height'),
-      );
-      if (Number.isFinite(cssValue) && cssValue > 0) return cssValue;
+      const token = getComputedStyle(this.rootEl).getPropertyValue('--ya-row-height').trim();
+      const px = /^(\d+(?:\.\d+)?)px$/.exec(token);
+      if (px && Number(px[1]) > 0) return Number(px[1]);
     }
     return Math.max(1, this.callbacks.getRowHeightPx());
   }

@@ -159,7 +159,7 @@ const OPTIONAL_FN_KEYS = [
   'isRowMaster',
 ] as const satisfies readonly (keyof GridOptions)[];
 
-const WRAPPED_KEYS = new Set<string>([...EVENT_KEYS, ...OPTIONAL_FN_KEYS]);
+const WRAPPED_KEYS = new Set<string>([...EVENT_KEYS, ...OPTIONAL_FN_KEYS, 'detailCellRenderer']);
 
 type Options<TData> = Omit<YaGridProps<TData>, 'className' | 'style'>;
 
@@ -189,6 +189,16 @@ export function YaGrid<TData = Record<string, unknown>>(props: YaGridProps<TData
         return key === 'isRowMaster' ? true : undefined;
       };
     }
+    // detailCellRenderer: an inline function would change identity on every render and make
+    // the grid re-render all rows. Pass a stable wrapper that calls the latest function; a
+    // vanillaRenderer() function gets a branded wrapper so the core still renders it as DOM.
+    const callDetail = (params: never) =>
+      (latestRef.current.detailCellRenderer as unknown as (p: never) => unknown)(params);
+    wrappers.detailCellRenderer = callDetail;
+    wrappers.detailCellRendererVanilla = vanillaRenderer(((params: never) =>
+      callDetail(params)) as unknown as VanillaCellRendererFn) as unknown as (
+      ...args: never[]
+    ) => unknown;
     wrappersRef.current = wrappers;
   }
 
@@ -202,6 +212,13 @@ export function YaGrid<TData = Record<string, unknown>>(props: YaGridProps<TData
     for (const key of OPTIONAL_FN_KEYS) {
       out[key] = typeof options[key] === 'function' ? wrappersRef.current![key] : undefined;
     }
+    const detail = options.detailCellRenderer;
+    out.detailCellRenderer =
+      typeof detail === 'function' && !isClassComponent(detail)
+        ? VANILLA_RENDERER_BRAND in detail
+          ? wrappersRef.current!.detailCellRendererVanilla
+          : wrappersRef.current!.detailCellRenderer
+        : detail;
     return out as Partial<GridOptions<TData>>;
   };
 

@@ -118,6 +118,21 @@ function ThemeApp() {
   );
 }
 
+function DetailApp() {
+  const [n, setN] = useState(0);
+  probe.bump = () => setN((x) => x + 1);
+  return (
+    <YaGrid<Row>
+      rowData={stableRows}
+      columnDefs={idColumn}
+      masterDetail
+      // Inline on purpose: a new function every render
+      detailCellRenderer={({ data }) => <span className="detail">{`detail ${data.id} ${n}`}</span>}
+      onGridReady={onGridReady}
+    />
+  );
+}
+
 const texts = (el: HTMLElement) => [...el.querySelectorAll('.rc')].map((n) => n.textContent);
 
 describe('React cell renderers', () => {
@@ -202,6 +217,19 @@ describe('prop updates', () => {
     );
     await act(async () => {});
     expect(probe.api?.getRowNode('0')?.data.id).toBe(7);
+  });
+
+  it('an inline detailCellRenderer does not re-render the grid on every parent render', async () => {
+    const el = mount(<DetailApp />);
+    await act(async () => probe.api?.setRowExpanded('0', true));
+    const detailRow = el.querySelector('.ya-detail-row');
+    const bodyRow = el.querySelector('.ya-body-viewport [role="row"]');
+    expect(el.querySelector('.detail')?.textContent).toBe('detail 1 0');
+    await act(async () => probe.bump?.());
+    await act(async () => probe.bump?.());
+    expect(el.querySelector('.ya-detail-row')).toBe(detailRow);
+    expect(el.querySelector('.ya-body-viewport [role="row"]')).toBe(bodyRow);
+    expect(errors).toEqual([]);
   });
 
   it('works under StrictMode double mounting', async () => {
