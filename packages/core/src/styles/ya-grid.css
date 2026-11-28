@@ -812,7 +812,8 @@
     min-width: 0;
     overflow-x: auto;
     overflow-y: hidden;
-    /* Scrolled through .ya-hscroll at the bottom of the grid (and trackpad/wheel) */
+    overscroll-behavior-x: contain;
+    /* Scrolled through .ya-hscroll at the bottom of the grid (and trackpad/wheel/touch) */
     scrollbar-width: none;
   }
 
@@ -839,6 +840,7 @@
     min-width: 0;
     overflow-x: auto;
     overflow-y: hidden;
+    overscroll-behavior-x: contain;
     /* Room for overlay scrollbars (macOS), which take no layout space of their own */
     min-height: 10px;
   }

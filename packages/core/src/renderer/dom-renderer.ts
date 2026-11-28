@@ -275,6 +275,14 @@ export class DomRenderer<TData = Record<string, unknown>> {
     virtualized: false,
   };
   private scrollRafId: number | null = null;
+  private hScrollLeader: 'body' | 'bar' | null = null;
+  private hScrollLeaderTimer: ReturnType<typeof setTimeout> | null = null;
+  private lastSyncedBarScrollLeft = 0;
+  private lastSyncedBodyScrollLeft = 0;
+  private cachedSyncCenterEls: HTMLElement[] = [];
+  private cachedMaxScrollLeft = 0;
+  private scrolledLeftState = false;
+  private scrolledRightState = false;
   private rowHeightPx = 40;
   private pendingScrollTop: number | null = null;
   private rowHeightProbeEl: HTMLDivElement | null = null;
@@ -421,8 +429,26 @@ export class DomRenderer<TData = Record<string, unknown>> {
     this.bodyRightEl = document.createElement('div');
     this.bodyRightEl.className = 'ya-body-right';
 
-    this.bodyCenterEl.addEventListener('scroll', () => this.syncHorizontalScroll());
-    this.bodyViewportEl.addEventListener('scroll', () => this.handleVerticalScroll());
+    const claimBodyLeader = () => this.claimHScrollLeader('body');
+    this.bodyCenterEl.addEventListener('touchstart', claimBodyLeader, { passive: true });
+    this.bodyCenterEl.addEventListener('pointerdown', claimBodyLeader, { passive: true });
+    this.bodyCenterEl.addEventListener('wheel', claimBodyLeader, { passive: true });
+    this.bodyCenterEl.addEventListener(
+      'scroll',
+      () => {
+        const left = this.bodyCenterEl.scrollLeft;
+        if (this.hScrollLeader === 'bar') return;
+        if (this.hScrollLeader === null && Math.abs(left - this.lastSyncedBodyScrollLeft) < 0.5) {
+          return;
+        }
+        this.claimHScrollLeader('body');
+        this.syncHorizontalScroll(left, 'body');
+      },
+      { passive: true },
+    );
+    this.bodyViewportEl.addEventListener('scroll', () => this.handleVerticalScroll(), {
+      passive: true,
+    });
 
     // Empty / Loading Overlay (scoped strictly to the body viewport so headers & filters stay usable)
     this.overlayEl = document.createElement('div');
@@ -465,12 +491,27 @@ export class DomRenderer<TData = Record<string, unknown>> {
       this.hScrollViewportEl,
       this.hScrollRightSpacerEl,
     );
-    this.hScrollViewportEl.addEventListener('scroll', () => {
-      const left = this.hScrollViewportEl.scrollLeft;
-      if (Math.abs(this.bodyCenterEl.scrollLeft - left) >= 1) {
-        this.bodyCenterEl.scrollLeft = left;
-      }
-    });
+    const claimBarLeader = () => this.claimHScrollLeader('bar');
+    this.hScrollViewportEl.addEventListener('touchstart', claimBarLeader, { passive: true });
+    this.hScrollViewportEl.addEventListener('pointerdown', claimBarLeader, { passive: true });
+    this.hScrollViewportEl.addEventListener('wheel', claimBarLeader, { passive: true });
+    this.hScrollViewportEl.addEventListener(
+      'scroll',
+      () => {
+        const left = this.hScrollViewportEl.scrollLeft;
+        if (this.hScrollLeader === 'body') return;
+        if (this.hScrollLeader === null && Math.abs(left - this.lastSyncedBarScrollLeft) < 0.5) {
+          return;
+        }
+        this.claimHScrollLeader('bar');
+        this.lastSyncedBodyScrollLeft = left;
+        if (Math.abs(this.bodyCenterEl.scrollLeft - left) >= 0.5) {
+          this.bodyCenterEl.scrollLeft = left;
+        }
+        this.syncHorizontalScroll(left, 'bar');
+      },
+      { passive: true },
+    );
     this.surfaceEl.appendChild(this.hScrollEl);
 
     // Pagination Footer
@@ -633,6 +674,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
     if (groupRows.length === 0) {
       this.headerGroupsRootEl.hidden = true;
       this.headerGroupsRootEl.innerHTML = '';
+      this.refreshCachedSyncCenterEls();
       return;
     }
 
@@ -689,6 +731,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
       rowEl.append(leftEl, centerEl, rightEl);
       this.headerGroupsRootEl.appendChild(rowEl);
     });
+    this.refreshCachedSyncCenterEls();
   }
 
   renderPinnedRows(): void {
@@ -703,7 +746,25 @@ export class DomRenderer<TData = Record<string, unknown>> {
       bottomRows,
       headerRows + topRows.length + this.callbacks.getFilteredRowCount() + 1,
     );
+    this.refreshCachedSyncCenterEls();
     this.updateAriaRowCount();
+  }
+
+  private refreshCachedSyncCenterEls(): void {
+    this.cachedSyncCenterEls = [
+      ...this.headerGroupsRootEl.querySelectorAll<HTMLElement>('.ya-zone-center'),
+      ...this.pinnedTopRootEl.querySelectorAll<HTMLElement>('.ya-zone-center'),
+      ...this.pinnedBottomRootEl.querySelectorAll<HTMLElement>('.ya-zone-center'),
+    ];
+  }
+
+  private claimHScrollLeader(leader: 'body' | 'bar'): void {
+    this.hScrollLeader = leader;
+    if (this.hScrollLeaderTimer !== null) clearTimeout(this.hScrollLeaderTimer);
+    this.hScrollLeaderTimer = setTimeout(() => {
+      this.hScrollLeader = null;
+      this.hScrollLeaderTimer = null;
+    }, 160);
   }
 
   private updateAriaRowCount(): void {
@@ -3165,38 +3226,49 @@ export class DomRenderer<TData = Record<string, unknown>> {
 
   /** Sizes the bottom scrollbar to the center zone and shows it only when it overflows. */
   private updateHorizontalScrollbar(): void {
-    const overflow = this.bodyCenterEl.scrollWidth - this.bodyCenterEl.clientWidth > 1;
+    const maxScroll = Math.max(0, this.bodyCenterEl.scrollWidth - this.bodyCenterEl.clientWidth);
+    this.cachedMaxScrollLeft = maxScroll;
+    const overflow = maxScroll > 1;
     this.hScrollEl.hidden = !overflow;
     if (!overflow) return;
     this.hScrollLeftSpacerEl.style.width = `${this.bodyLeftEl.offsetWidth}px`;
     this.hScrollRightSpacerEl.style.width = `${this.bodyRightEl.offsetWidth}px`;
     this.hScrollInnerEl.style.width = `${this.bodyCenterInnerEl.scrollWidth}px`;
-    if (Math.abs(this.hScrollViewportEl.scrollLeft - this.bodyCenterEl.scrollLeft) >= 1) {
-      this.hScrollViewportEl.scrollLeft = this.bodyCenterEl.scrollLeft;
+    const left = this.bodyCenterEl.scrollLeft;
+    this.lastSyncedBarScrollLeft = left;
+    if (Math.abs(this.hScrollViewportEl.scrollLeft - left) >= 1) {
+      this.hScrollViewportEl.scrollLeft = left;
     }
   }
 
-  private syncHorizontalScroll(): void {
-    const scrollLeft = this.bodyCenterEl.scrollLeft;
-    if (!this.hScrollEl.hidden && Math.abs(this.hScrollViewportEl.scrollLeft - scrollLeft) >= 1) {
-      this.hScrollViewportEl.scrollLeft = scrollLeft;
+  private syncHorizontalScroll(
+    scrollLeft = this.bodyCenterEl.scrollLeft,
+    source: 'body' | 'bar' | 'layout' = 'layout',
+  ): void {
+    if (source !== 'bar' && !this.hScrollEl.hidden) {
+      this.lastSyncedBarScrollLeft = scrollLeft;
+      if (Math.abs(this.hScrollViewportEl.scrollLeft - scrollLeft) >= 1) {
+        this.hScrollViewportEl.scrollLeft = scrollLeft;
+      }
     }
     this.headerCenterEl.scrollLeft = scrollLeft;
     this.floatingCenterEl.scrollLeft = scrollLeft;
 
-    for (const el of this.headerGroupsRootEl.querySelectorAll<HTMLElement>('.ya-zone-center')) {
-      el.scrollLeft = scrollLeft;
-    }
-    for (const el of this.pinnedTopRootEl.querySelectorAll<HTMLElement>('.ya-zone-center')) {
-      el.scrollLeft = scrollLeft;
-    }
-    for (const el of this.pinnedBottomRootEl.querySelectorAll<HTMLElement>('.ya-zone-center')) {
+    for (const el of this.cachedSyncCenterEls) {
       el.scrollLeft = scrollLeft;
     }
 
-    const maxScroll = Math.max(0, this.bodyCenterEl.scrollWidth - this.bodyCenterEl.clientWidth);
-    this.rootEl.classList.toggle('ya-scrolled-left', scrollLeft > 1);
-    this.rootEl.classList.toggle('ya-scrolled-right', maxScroll - scrollLeft > 1);
+    const maxScroll = this.cachedMaxScrollLeft;
+    const nextLeft = scrollLeft > 1;
+    const nextRight = maxScroll - scrollLeft > 1;
+    if (nextLeft !== this.scrolledLeftState) {
+      this.scrolledLeftState = nextLeft;
+      this.rootEl.classList.toggle('ya-scrolled-left', nextLeft);
+    }
+    if (nextRight !== this.scrolledRightState) {
+      this.scrolledRightState = nextRight;
+      this.rootEl.classList.toggle('ya-scrolled-right', nextRight);
+    }
   }
 
   private rowsPerViewport(): number {
@@ -3795,6 +3867,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
     // Drop an open editor without committing: removing it would fire blur → commit
     this.editingCell?.suspend();
     if (this.scrollRafId !== null) cancelAnimationFrame(this.scrollRafId);
+    if (this.hScrollLeaderTimer !== null) clearTimeout(this.hScrollLeaderTimer);
     if (this.searchDebounceTimer) clearTimeout(this.searchDebounceTimer);
     for (const timer of this.floatingDebounceTimers.values()) clearTimeout(timer);
     this.floatingDebounceTimers.clear();
