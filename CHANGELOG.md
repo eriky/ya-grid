@@ -5,7 +5,7 @@ All notable changes to **YA-Grid** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.3.0] - 2026-11-28
 
 ### Added
 - **`@ya-grid/vue`** — Vue 3 adapter (`<YaGrid>`) with `<Teleport>`-based scoped slots (`#cell-<colId>`, `#detail`), Vue component cell/detail renderers, `vanillaRenderer()` escape hatch, per-cell `onErrorCaptured` error isolation, changed-prop diffing, and `getApi()` via `defineExpose`.
