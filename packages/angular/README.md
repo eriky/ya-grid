@@ -10,17 +10,37 @@ pnpm add @ya-grid/angular @ya-grid/core
 
 ## Usage
 
+Add the grid styles once, globally, in your application's `styles.css` (component `.ts`
+files cannot import CSS with the Angular CLI builder):
+
+```css
+@import "@ya-grid/core/styles.css";
+```
+
 ```ts
-import '@ya-grid/core/styles.css';
 import { Component, signal } from '@angular/core';
-import { YaGridComponent, YaCellDirective, YaDetailDirective } from '@ya-grid/angular';
+import type { ColDef } from '@ya-grid/core';
+import { YaCellDirective, YaDetailDirective, YaGridComponent } from '@ya-grid/angular';
+
+interface Person {
+  id: number;
+  name: string;
+  status: string;
+  notes: string;
+}
 
 @Component({
   selector: 'app-example',
   standalone: true,
   imports: [YaGridComponent, YaCellDirective, YaDetailDirective],
   template: `
-    <ya-grid [rowData]="rows()" [columnDefs]="columns" [masterDetail]="true" [globalSearch]="true">
+    <ya-grid
+      [rowData]="rows()"
+      [columnDefs]="columns"
+      [getRowId]="rowId"
+      [masterDetail]="true"
+      [globalSearch]="true"
+    >
       <ng-template yaCell="status" let-status>
         <span>{{ status }}</span>
       </ng-template>
@@ -31,10 +51,24 @@ import { YaGridComponent, YaCellDirective, YaDetailDirective } from '@ya-grid/an
   `,
 })
 export class ExampleComponent {
-  readonly rows = signal([]);
-  readonly columns = [{ field: 'name' }, { field: 'status' }];
+  readonly rows = signal<Person[]>([]);
+  readonly columns: ColDef<Person>[] = [{ field: 'name' }, { field: 'status' }];
+  readonly rowId = ({ data }: { data: Person }) => String(data.id);
 }
 ```
+
+### How inputs are applied
+
+- Only inputs that are bound and whose value changed are sent to the grid. Unbound inputs
+  (`theme`, `density`, `loading`, …) use the grid's defaults and never overwrite values set
+  through the API (`api.setTheme(...)`, rows added with `api.applyTransaction(...)`).
+- `getApi()` already returns the API inside a `(gridReady)` handler.
+- Adding or removing `yaCell` / `yaDetail` templates re-renders the cells that use them.
+
+### Component cell renderers
+
+A component used as `cellRenderer` receives the cell parameters as `params`, declared
+either as an input (`params = input<CellRendererParams<Row>>()`) or as a plain field.
 
 See the [YA-Grid documentation](https://github.com/eriky/ya-grid#readme) for full API details.
 

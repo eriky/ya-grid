@@ -13,6 +13,7 @@ import {
   input,
   output,
   type TemplateRef,
+  untracked,
   viewChild,
 } from '@angular/core';
 import {
@@ -116,13 +117,15 @@ export class YaGridComponent<TData = Record<string, unknown>> {
   readonly initialFilterModel = input<FilterModel | undefined>(undefined);
   readonly rowHeight = input<number | undefined>(undefined);
   readonly headerHeight = input<number | undefined>(undefined);
-  readonly theme = input<GridThemeMode>('auto');
-  readonly density = input<GridDensity>('default');
+  // Unbound inputs stay undefined so the grid's own defaults (and values set through the
+  // API, e.g. api.setTheme) are not overwritten when another input changes
+  readonly theme = input<GridThemeMode | undefined>(undefined);
+  readonly density = input<GridDensity | undefined>(undefined);
   readonly enableCellChangeFlash = input<boolean | undefined>(undefined);
   readonly ariaLabel = input<string | undefined>(undefined);
   readonly noRowsMessage = input<string | undefined>(undefined);
   readonly noMatchingRowsMessage = input<string | undefined>(undefined);
-  readonly loading = input<boolean>(false);
+  readonly loading = input<boolean | undefined>(undefined);
 
   // Outputs
   readonly gridReady = output<GridReadyEvent<TData>>();
@@ -142,20 +145,60 @@ export class YaGridComponent<TData = Record<string, unknown>> {
 
   private api: GridApi<TData> | null = null;
   private readonly mountAdapter = new AngularMountAdapter(this.appRef, this.envInjector);
+  /** Input-derived options as last sent to the grid; only differences are sent later. */
+  private sentOptions: Partial<GridOptions<TData>> = {};
+  private templateSignature: unknown[] = [];
+
+  /** Output bridges; created once so they never count as changed options. */
+  private readonly eventOptions: Partial<GridOptions<TData>> = {
+    componentMountAdapter: this.mountAdapter,
+    onGridReady: (e) => {
+      // Fires synchronously inside createGrid: expose the API before handlers run
+      this.api = e.api;
+      this.gridReady.emit(e);
+    },
+    onRowClicked: (e) => this.rowClicked.emit(e),
+    onCellClicked: (e) => this.cellClicked.emit(e),
+    onCellValueChanged: (e) => this.cellValueChanged.emit(e),
+    onSelectionChanged: (e) => this.selectionChanged.emit(e),
+    onSortChanged: (e) => this.sortChanged.emit(e),
+    onFilterChanged: (e) => this.filterChanged.emit(e),
+    onColumnResized: (e) => this.columnResized.emit(e),
+    onColumnMoved: (e) => this.columnMoved.emit(e),
+    onColumnPinned: (e) => this.columnPinned.emit(e),
+    onColumnVisibilityChanged: (e) => this.columnVisibilityChanged.emit(e),
+    onPaginationChanged: (e) => this.paginationChanged.emit(e),
+    onStateChanged: (e) => this.stateChanged.emit(e),
+    onRowDetailToggled: (e) => this.rowDetailToggled.emit(e),
+  };
 
   constructor() {
     afterNextRender(() => {
       this.syncTemplateMap();
-      this.api = createGrid<TData>(this.gridHost().nativeElement, this.buildOptions());
+      const options = this.buildOptions();
+      this.sentOptions = options;
+      untracked(() => {
+        this.api = createGrid<TData>(this.gridHost().nativeElement, {
+          ...options,
+          ...this.eventOptions,
+        } as GridOptions<TData>);
+      });
     });
 
     effect(() => {
-      // Track all reactive signal inputs and content templates
-      this.syncTemplateMap();
+      // Reading the inputs and content templates here makes the effect track them
+      const templatesChanged = this.syncTemplateMap();
       const options = this.buildOptions();
-      if (this.api) {
-        this.api.updateOptions(options);
-      }
+      const api = this.api;
+      if (!api) return;
+      const changed = this.diffOptions(options);
+      this.sentOptions = options;
+      // Grid callbacks (valueFormatter, cellClass, getRowId, …) run inside these calls;
+      // signals they read must not become dependencies of this effect
+      untracked(() => {
+        if (changed) api.updateOptions(changed);
+        if (templatesChanged) api.refreshCells();
+      });
     });
 
     this.destroyRef.onDestroy(() => {
@@ -164,20 +207,44 @@ export class YaGridComponent<TData = Record<string, unknown>> {
     });
   }
 
+  private diffOptions(next: Partial<GridOptions<TData>>): Partial<GridOptions<TData>> | null {
+    const prev = this.sentOptions as Record<string, unknown>;
+    const changed: Record<string, unknown> = {};
+    let any = false;
+    for (const [key, value] of Object.entries(next)) {
+      if (!Object.is(prev[key], value)) {
+        changed[key] = value;
+        any = true;
+      }
+    }
+    return any ? (changed as Partial<GridOptions<TData>>) : null;
+  }
+
   getApi(): GridApi<TData> | null {
     return this.api;
   }
 
-  private syncTemplateMap(): void {
+  /** Updates the adapter's templates. Returns true when they differ from the last call. */
+  private syncTemplateMap(): boolean {
     const map = new Map<string, TemplateRef<YaCellTemplateContext<any, any>>>();
+    const signature: unknown[] = [];
     for (const dir of this.cellTemplates()) {
-      map.set(dir.colId(), dir.templateRef);
+      const colId = dir.colId();
+      map.set(colId, dir.templateRef);
+      signature.push(colId, dir.templateRef);
     }
+    const detail = this.detailTemplate()?.templateRef ?? null;
+    signature.push(detail);
     this.mountAdapter.setTemplates(map);
-    this.mountAdapter.setDetailTemplate(this.detailTemplate()?.templateRef ?? null);
+    this.mountAdapter.setDetailTemplate(detail);
+    const changed =
+      signature.length !== this.templateSignature.length ||
+      signature.some((v, i) => v !== this.templateSignature[i]);
+    this.templateSignature = signature;
+    return changed;
   }
 
-  private buildOptions(): GridOptions<TData> {
+  private buildOptions(): Partial<GridOptions<TData>> {
     return {
       rowData: this.rowData(),
       columnDefs: this.columnDefs(),
@@ -215,21 +282,6 @@ export class YaGridComponent<TData = Record<string, unknown>> {
       noRowsMessage: this.noRowsMessage(),
       noMatchingRowsMessage: this.noMatchingRowsMessage(),
       loading: this.loading(),
-      componentMountAdapter: this.mountAdapter,
-      onGridReady: (e) => this.gridReady.emit(e),
-      onRowClicked: (e) => this.rowClicked.emit(e),
-      onCellClicked: (e) => this.cellClicked.emit(e),
-      onCellValueChanged: (e) => this.cellValueChanged.emit(e),
-      onSelectionChanged: (e) => this.selectionChanged.emit(e),
-      onSortChanged: (e) => this.sortChanged.emit(e),
-      onFilterChanged: (e) => this.filterChanged.emit(e),
-      onColumnResized: (e) => this.columnResized.emit(e),
-      onColumnMoved: (e) => this.columnMoved.emit(e),
-      onColumnPinned: (e) => this.columnPinned.emit(e),
-      onColumnVisibilityChanged: (e) => this.columnVisibilityChanged.emit(e),
-      onPaginationChanged: (e) => this.paginationChanged.emit(e),
-      onStateChanged: (e) => this.stateChanged.emit(e),
-      onRowDetailToggled: (e) => this.rowDetailToggled.emit(e),
     };
   }
 }

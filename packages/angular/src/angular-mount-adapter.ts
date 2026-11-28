@@ -1,7 +1,9 @@
 import {
   type ApplicationRef,
+  type ComponentRef,
   createComponent,
   type EnvironmentInjector,
+  reflectComponentType,
   type TemplateRef,
   type Type,
 } from '@angular/core';
@@ -24,6 +26,23 @@ export interface YaDetailRendererComponent<TData = Record<string, unknown>> {
 
 function isAngularComponentClass(value: unknown): value is Type<unknown> {
   return typeof value === 'function' && 'ɵcmp' in value;
+}
+
+/**
+ * Passes `params` to a mounted component. Uses setInput when the component declares a
+ * `params` input (signal or decorator); otherwise assigns the plain property. setInput on
+ * an undeclared input does not throw (it only logs NG0303 in dev mode), so it cannot be
+ * used as a try/catch probe.
+ */
+function setParams(compRef: ComponentRef<unknown>, renderer: Type<unknown>, params: unknown): void {
+  const declaresInput = reflectComponentType(renderer)?.inputs.some(
+    (input) => input.templateName === 'params' || input.propName === 'params',
+  );
+  if (declaresInput) {
+    compRef.setInput('params', params);
+  } else {
+    (compRef.instance as { params?: unknown }).params = params;
+  }
 }
 
 export class AngularMountAdapter implements ComponentMountAdapter {
@@ -90,11 +109,7 @@ export class AngularMountAdapter implements ComponentMountAdapter {
         hostElement: host,
       });
 
-      try {
-        compRef.setInput('params', params);
-      } catch {
-        (compRef.instance as YaDetailRendererComponent).params = params;
-      }
+      setParams(compRef, renderer, params);
 
       this.appRef.attachView(compRef.hostView);
       compRef.changeDetectorRef.detectChanges();
@@ -151,11 +166,7 @@ export class AngularMountAdapter implements ComponentMountAdapter {
         hostElement: host,
       });
 
-      try {
-        compRef.setInput('params', params);
-      } catch {
-        (compRef.instance as YaCellRendererComponent).params = params;
-      }
+      setParams(compRef, renderer, params);
 
       this.appRef.attachView(compRef.hostView);
       compRef.changeDetectorRef.detectChanges();
