@@ -5,6 +5,23 @@ All notable changes to **YA-Grid** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.0] - 2026-11-29
+
+### Added
+- **Reusable `columnTypes` registry (`@ya-grid/core`, `@ya-grid/angular`, `@ya-grid/react`, `@ya-grid/vue`):** Define named column presets once in `GridOptions.columnTypes` and compose them on any column via `ColDef.type?: string | string[]` with `defaultColDef → columnTypes → colDef` precedence and cycle-safe nested type resolution.
+- **Built-in zero-dependency column presets:** Tree-shakeable helpers exported from `@ya-grid/core` and re-exported by all framework adapters, with light/dark theme tokens and native DOM rendering (`VANILLA_RENDERER_SYMBOL`):
+  - `currencyColumn()` — native `Intl.NumberFormat` with standard & accounting (`($3,200)`) notation, compact mode, tabular numerals, and optional positive/negative sign coloring.
+  - `percentColumn()` — `'percent'` (`85` → `85%`) and `'unit'` (`0.85` → `85%`) scales with optional sign coloring.
+  - `barColumn()` — accessible `role="progressbar"` inline bars with `min`/`max` clamping and threshold tones (`warn`, `danger`, `invert`).
+  - `badgeColumn()` — semantic theme-aware status pills (`success`, `info`, `warning`, `danger`, `purple`, `neutral`) with optional status dots.
+  - `booleanColumn()` — `'icon'`, `'pill'`, or `'text'` display with checkbox editor.
+  - `sparklineColumn()` — inline SVG `'area'`, `'line'`, and `'bar'` charts for `number[]` series with trend coloring, optional latest value label, ARIA summary, and latest-value sorting.
+  - `createBuiltInColumnTypes()` — ready-to-spread preset map (`currency`, `accounting`, `percent`, `bar`, `badge`, `boolean`, `sparkline`).
+- **23-column playgrounds:** All four playgrounds (Angular, React, Vue, Vanilla) now showcase sparklines, threshold capacity bars, accounting YoY deltas, badges, booleans, and right-pinned financial totals.
+
+### Changed
+- **CI/CD:** Switched `.github/workflows/publish.yml` to tokenless **npm Trusted Publishing (OIDC)** with `npm >= 11.5.1` and Sigstore provenance.
+
 ## [0.3.1] - 2026-11-29
 
 ### Added
