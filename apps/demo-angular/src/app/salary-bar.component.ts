@@ -44,6 +44,6 @@ export class SalaryBarComponent {
   readonly formatted = computed(() => this.params().formattedValue);
   readonly percent = computed(() => {
     const val = Number(this.params().value ?? 0);
-    return Math.min(100, Math.max(8, Math.round((val / 170000) * 100)));
+    return Math.min(100, Math.max(8, Math.round((val / 250000) * 100)));
   });
 }

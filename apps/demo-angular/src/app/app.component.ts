@@ -25,17 +25,24 @@ import {
   type DatasetMode,
   DEPARTMENTS,
   type Employee,
+  formatCompactSalary,
+  formatPercent,
+  formatRating,
   formatSalary,
   generateLargeEmployees,
+  LEVELS,
   LOCATIONS,
   loadSavedGridState,
+  REGIONS,
   SAMPLE_EMPLOYEES,
   STATUSES,
   saveGridState,
+  TEAMS,
+  WORK_MODES,
 } from './demo-data';
 import { SalaryBarComponent } from './salary-bar.component';
 
-const STATE_KEY = 'ya-grid-demo-state-v2';
+const STATE_KEY = 'ya-grid-demo-state-v3';
 
 @Component({
   selector: 'app-root',
@@ -48,16 +55,17 @@ const STATE_KEY = 'ya-grid-demo-state-v2';
         <div>
           <h1>YA-Grid — Angular Playground</h1>
           <p>
-            Multi-level headers · Master–Detail · Pinned summary · Text wrap · Virtual 10k ·
-            Server-side 50k · Inline editing · CSV export
+            20 columns · 500–50k rows · Server-side 100k · Pinned L/R · Master–Detail · Inline
+            editing · CSV export
           </p>
         </div>
 
         <div class="controls">
           <select [value]="datasetMode()" (change)="onDatasetChange($event)" aria-label="Dataset mode">
-            <option value="standard">Data: 24 rows (Paginated)</option>
+            <option value="standard">Data: 500 rows (Paginated)</option>
             <option value="virtual10k">Data: 10,000 rows (Virtualized)</option>
-            <option value="serverSide">Data: Server-Side (50k async)</option>
+            <option value="virtual50k">Data: 50,000 rows (Virtualized)</option>
+            <option value="serverSide">Data: Server-Side (100k async)</option>
           </select>
 
           <button
@@ -109,7 +117,7 @@ const STATE_KEY = 'ya-grid-demo-state-v2';
           [csvExport]="csvExportConfig"
           rowSelection="multiple"
           [pagination]="paginationEnabled()"
-          [paginationPageSize]="10"
+          [paginationPageSize]="25"
           [paginationPageSizeSelector]="pageSizeSelector"
           [initialState]="savedState"
           [enableCellChangeFlash]="true"
@@ -128,7 +136,9 @@ const STATE_KEY = 'ya-grid-demo-state-v2';
               <div class="detail-header">
                 <div>
                   <strong>{{ emp.name }}</strong>
-                  <span class="detail-sub"> · {{ emp.role }} ({{ emp.department }})</span>
+                  <span class="detail-sub">
+                    · {{ emp.role }} ({{ emp.department }} / {{ emp.team }} · {{ emp.level }})
+                  </span>
                 </div>
                 <span class="status-pill" [attr.data-status]="emp.status">{{ emp.status }}</span>
               </div>
@@ -139,20 +149,36 @@ const STATE_KEY = 'ya-grid-demo-state-v2';
                   <span class="metric-val">{{ formatMoney(emp.salary) }}</span>
                 </div>
                 <div>
-                  <span class="metric-label">Est. 15% Bonus</span>
-                  <span class="metric-val">{{ formatMoney(emp.salary * 0.15) }}</span>
+                  <span class="metric-label">Bonus ({{ emp.bonusPct }}%)</span>
+                  <span class="metric-val">{{ formatMoney((emp.salary * emp.bonusPct) / 100) }}</span>
                 </div>
                 <div>
                   <span class="metric-label">Total Comp</span>
-                  <span class="metric-val">{{ formatMoney(emp.salary * 1.15) }}</span>
+                  <span class="metric-val">{{ formatMoney(emp.salary * (1 + emp.bonusPct / 100)) }}</span>
                 </div>
                 <div>
-                  <span class="metric-label">Location</span>
-                  <span class="metric-val">{{ emp.location }}</span>
+                  <span class="metric-label">Rating / Capacity</span>
+                  <span class="metric-val">
+                    {{ formatRatingVal(emp.performance) }} · {{ formatPct(emp.utilization) }}
+                  </span>
+                </div>
+                <div>
+                  <span class="metric-label">Manager</span>
+                  <span class="metric-val">{{ emp.manager }}</span>
+                </div>
+                <div>
+                  <span class="metric-label">Office</span>
+                  <span class="metric-val">
+                    {{ emp.location }} ({{ emp.region }} · {{ emp.workMode }})
+                  </span>
                 </div>
                 <div>
                   <span class="metric-label">Hired</span>
                   <span class="metric-val">{{ emp.hiredAt }}</span>
+                </div>
+                <div>
+                  <span class="metric-label">Email</span>
+                  <span class="metric-val">{{ emp.email }}</span>
                 </div>
               </div>
             </div>
@@ -316,6 +342,10 @@ const STATE_KEY = 'ya-grid-demo-state-v2';
       background: #dbeafe;
       color: #1e40af;
     }
+    .status-pill[data-status='Onboarding'] {
+      background: #f3e8ff;
+      color: #6b21a8;
+    }
     .status-pill[data-status='On Leave'] {
       background: #fef3c7;
       color: #92400e;
@@ -379,14 +409,18 @@ export class AppComponent {
   readonly rowModelType = computed(() =>
     this.datasetMode() === 'serverSide' ? 'serverSide' : 'clientSide',
   );
-  readonly paginationEnabled = computed(() => this.datasetMode() !== 'virtual10k');
+  readonly paginationEnabled = computed(
+    () => this.datasetMode() === 'standard' || this.datasetMode() === 'serverSide',
+  );
 
-  readonly serverDatasource = createMockServerDatasource(50000);
+  readonly serverDatasource = createMockServerDatasource(100000);
   readonly savedState: Partial<GridState> = loadSavedGridState(STATE_KEY) ?? {};
-  readonly globalSearchConfig = { placeholder: 'Search name, role, city, department, notes…' };
+  readonly globalSearchConfig = {
+    placeholder: 'Search name, team, role, manager, office, department, notes…',
+  };
   readonly csvExportConfig = { fileName: 'ya-grid-employees.csv' };
   readonly pinnedSummaryConfig = { label: 'Summary', labelColId: 'name' };
-  readonly pageSizeSelector = [5, 10, 25, 50];
+  readonly pageSizeSelector = [10, 25, 50, 100];
 
   private gridApi: GridApi<Employee> | null = null;
   private liveTimer: ReturnType<typeof setInterval> | null = null;
@@ -419,7 +453,7 @@ export class AppComponent {
           {
             field: 'name',
             headerName: 'Employee',
-            width: 170,
+            width: 172,
             pinned: 'left',
             filter: 'text',
             floatingFilter: true,
@@ -435,7 +469,7 @@ export class AppComponent {
           {
             field: 'department',
             headerName: 'Department',
-            width: 135,
+            width: 136,
             filter: 'set',
             floatingFilter: true,
             editable: true,
@@ -443,17 +477,61 @@ export class AppComponent {
             cellEditorParams: { values: DEPARTMENTS },
           },
           {
+            field: 'team',
+            headerName: 'Team',
+            width: 146,
+            filter: 'set',
+            floatingFilter: true,
+            editable: true,
+            cellEditor: 'select',
+            cellEditorParams: { values: TEAMS },
+          },
+          {
             field: 'role',
             headerName: 'Role',
-            width: 195,
+            width: 205,
             filter: 'text',
             floatingFilter: true,
             editable: true,
           },
           {
+            field: 'level',
+            headerName: 'Level',
+            width: 92,
+            filter: 'set',
+            floatingFilter: true,
+            editable: true,
+            cellEditor: 'select',
+            cellEditorParams: { values: LEVELS },
+          },
+          {
+            field: 'manager',
+            headerName: 'Manager',
+            width: 158,
+            filter: 'text',
+            floatingFilter: true,
+            editable: true,
+          },
+        ],
+      },
+      {
+        groupId: 'location',
+        headerName: 'Location & Status',
+        children: [
+          {
+            field: 'region',
+            headerName: 'Region',
+            width: 102,
+            filter: 'set',
+            floatingFilter: true,
+            editable: true,
+            cellEditor: 'select',
+            cellEditorParams: { values: REGIONS },
+          },
+          {
             field: 'location',
-            headerName: 'Location',
-            width: 128,
+            headerName: 'Office',
+            width: 134,
             filter: 'set',
             floatingFilter: true,
             editable: true,
@@ -463,32 +541,86 @@ export class AppComponent {
           {
             field: 'status',
             headerName: 'Status',
-            width: 118,
+            width: 122,
             filter: 'set',
             floatingFilter: true,
             editable: true,
             cellEditor: 'select',
             cellEditorParams: { values: STATUSES },
           },
+          {
+            field: 'workMode',
+            headerName: 'Work Mode',
+            width: 112,
+            filter: 'set',
+            floatingFilter: true,
+            editable: true,
+            cellEditor: 'select',
+            cellEditorParams: { values: WORK_MODES },
+          },
         ],
       },
       {
-        groupId: 'compensation',
-        headerName: 'Compensation & Notes',
+        groupId: 'performance',
+        headerName: 'Performance',
         children: [
           {
-            field: 'salary',
-            headerName: 'Salary',
-            width: 155,
+            field: 'performance',
+            headerName: 'Rating',
+            width: 112,
             dataType: 'number',
             filter: 'number',
             editable: true,
             cellEditor: 'number',
-            cellEditorParams: { min: 40000, max: 300000, step: 1000 },
+            cellEditorParams: { min: 1, max: 5, step: 0.1 },
+            aggFunc: 'avg',
+            valueFormatter: ({ value }) => formatRating(value),
+            summaryFormatter: ({ value }) => `Avg ${formatRating(value)}`,
+          },
+          {
+            field: 'utilization',
+            headerName: 'Capacity',
+            width: 110,
+            dataType: 'number',
+            filter: 'number',
+            editable: true,
+            cellEditor: 'number',
+            cellEditorParams: { min: 0, max: 100, step: 5 },
+            aggFunc: 'avg',
+            valueFormatter: ({ value }) => formatPercent(value),
+            summaryFormatter: ({ value }) => `Avg ${formatPercent(value)}`,
+          },
+          {
+            field: 'projects',
+            headerName: 'Projects',
+            width: 100,
+            dataType: 'number',
+            filter: 'number',
+            editable: true,
+            cellEditor: 'number',
+            cellEditorParams: { min: 0, max: 15, step: 1 },
+            aggFunc: 'sum',
+            summaryFormatter: ({ value }) => `${value} active`,
+          },
+        ],
+      },
+      {
+        groupId: 'compensation',
+        headerName: 'Compensation & Profile',
+        children: [
+          {
+            field: 'salary',
+            headerName: 'Base Salary',
+            width: 156,
+            dataType: 'number',
+            filter: 'number',
+            editable: true,
+            cellEditor: 'number',
+            cellEditorParams: { min: 40000, max: 350000, step: 1000 },
             validator: ({ value }) => {
               const n = Number(value);
-              if (Number.isNaN(n) || n < 40000 || n > 300000) {
-                return 'Salary must be $40,000–$300,000';
+              if (Number.isNaN(n) || n < 40000 || n > 350000) {
+                return 'Salary must be $40,000–$350,000';
               }
               return null;
             },
@@ -496,6 +628,19 @@ export class AppComponent {
             summaryFormatter: ({ value }) => `Avg ${formatSalary(value)}`,
             cellRenderer: SalaryBarComponent,
             valueFormatter: ({ value }) => formatSalary(value),
+          },
+          {
+            field: 'bonusPct',
+            headerName: 'Bonus %',
+            width: 102,
+            dataType: 'number',
+            filter: 'number',
+            editable: true,
+            cellEditor: 'number',
+            cellEditorParams: { min: 0, max: 40, step: 1 },
+            aggFunc: 'avg',
+            valueFormatter: ({ value }) => formatPercent(value),
+            summaryFormatter: ({ value }) => `Avg ${formatPercent(value)}`,
           },
           {
             field: 'hiredAt',
@@ -507,15 +652,39 @@ export class AppComponent {
             cellEditor: 'date',
           },
           {
+            field: 'email',
+            headerName: 'Email',
+            width: 225,
+            filter: 'text',
+            editable: true,
+          },
+          {
             field: 'notes',
             headerName: 'Notes',
-            width: 260,
+            width: 280,
             minWidth: 240,
-            flex: 1,
             filter: 'text',
             editable: true,
             wrapText: wrap,
             autoHeight: wrap,
+          },
+        ],
+      },
+      {
+        groupId: 'totals',
+        headerName: 'Total Comp',
+        children: [
+          {
+            field: 'totalComp',
+            headerName: 'Annual Total',
+            width: 142,
+            pinned: 'right',
+            dataType: 'number',
+            filter: 'number',
+            valueGetter: ({ data }) => Math.round(data.salary * (1 + data.bonusPct / 100)),
+            valueFormatter: ({ value }) => formatSalary(value),
+            aggFunc: 'sum',
+            summaryFormatter: ({ value }) => `Sum ${formatCompactSalary(value)}`,
           },
         ],
       },
@@ -528,6 +697,14 @@ export class AppComponent {
 
   formatMoney(val: number): string {
     return formatSalary(Math.round(val));
+  }
+
+  formatRatingVal(val: number): string {
+    return formatRating(val);
+  }
+
+  formatPct(val: number): string {
+    return formatPercent(val);
   }
 
   onGridReady(api: GridApi<Employee>): void {
@@ -546,6 +723,8 @@ export class AppComponent {
       this.employees.set(SAMPLE_EMPLOYEES.map((e) => ({ ...e })));
     } else if (mode === 'virtual10k') {
       this.employees.set(generateLargeEmployees(10000));
+    } else if (mode === 'virtual50k') {
+      this.employees.set(generateLargeEmployees(50000));
     }
   }
 

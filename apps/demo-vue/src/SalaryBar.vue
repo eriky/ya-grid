@@ -6,7 +6,9 @@ const props = defineProps<{
   value: number;
 }>();
 
-const pct = computed(() => Math.min(100, Math.round((Number(props.value ?? 0) / 180000) * 100)));
+const pct = computed(() =>
+  Math.min(100, Math.max(8, Math.round((Number(props.value ?? 0) / 250000) * 100))),
+);
 const formatted = computed(() => formatSalary(props.value));
 </script>
 

@@ -14,29 +14,39 @@ import {
   type DatasetMode,
   DEPARTMENTS,
   type Employee,
+  formatCompactSalary,
+  formatPercent,
+  formatRating,
   formatSalary,
   generateLargeEmployees,
+  LEVELS,
   LOCATIONS,
   loadSavedGridState,
+  REGIONS,
   SAMPLE_EMPLOYEES,
   STATUSES,
   saveGridState,
+  TEAMS,
+  WORK_MODES,
 } from './demo-data';
 
-const STATE_KEY = 'ya-grid-demo-state-v2';
+const STATE_KEY = 'ya-grid-demo-state-v3';
 const DEFAULT_COL_DEF: Partial<ColDef<Employee>> = {
   sortable: true,
   resizable: true,
   movable: true,
 };
-const GLOBAL_SEARCH_CONFIG = { placeholder: 'Search name, role, city, department, notes…' };
+const GLOBAL_SEARCH_CONFIG = {
+  placeholder: 'Search name, team, role, manager, office, department, notes…',
+};
 const CSV_EXPORT_CONFIG = { fileName: 'ya-grid-employees.csv' };
 const PINNED_SUMMARY_CONFIG = { label: 'Summary', labelColId: 'name' };
-const PAGE_SIZE_SELECTOR = [5, 10, 25, 50];
+const PAGE_SIZE_SELECTOR = [10, 25, 50, 100];
 
 const STATUS_PALETTE: Record<Employee['status'], { bg: string; color: string }> = {
   Active: { bg: '#dcfce7', color: '#166534' },
   Remote: { bg: '#dbeafe', color: '#1e40af' },
+  Onboarding: { bg: '#f3e8ff', color: '#6b21a8' },
   'On Leave': { bg: '#fef3c7', color: '#92400e' },
 };
 
@@ -60,7 +70,7 @@ function StatusBadge({ value }: CellRendererParams<Employee, Employee['status']>
 }
 
 function SalaryBar({ value, formattedValue }: CellRendererParams<Employee, number>) {
-  const percent = Math.min(100, Math.max(8, Math.round((Number(value ?? 0) / 170000) * 100)));
+  const percent = Math.min(100, Math.max(8, Math.round((Number(value ?? 0) / 250000) * 100)));
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 3, width: '100%' }}>
       <span style={{ fontSize: 12, fontVariantNumeric: 'tabular-nums', fontWeight: 600 }}>
@@ -89,6 +99,7 @@ function SalaryBar({ value, formattedValue }: CellRendererParams<Employee, numbe
 
 function EmployeeDetailPanel({ data: emp }: DetailCellRendererParams<Employee>) {
   const badgeStyle = STATUS_PALETTE[emp.status] ?? { bg: '#e2e8f0', color: '#334155' };
+  const totalComp = Math.round(emp.salary * (1 + emp.bonusPct / 100));
   const metricLabel = {
     fontSize: 11,
     textTransform: 'uppercase' as const,
@@ -110,7 +121,7 @@ function EmployeeDetailPanel({ data: emp }: DetailCellRendererParams<Employee>) 
           <strong>{emp.name}</strong>
           <span style={{ color: 'var(--ya-text-secondary, #64748b)', fontSize: 13 }}>
             {' '}
-            · {emp.role} ({emp.department})
+            · {emp.role} ({emp.department} / {emp.team} · {emp.level})
           </span>
         </div>
         <span
@@ -144,20 +155,38 @@ function EmployeeDetailPanel({ data: emp }: DetailCellRendererParams<Employee>) 
           <span style={metricVal}>{formatSalary(emp.salary)}</span>
         </div>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-          <span style={metricLabel}>Est. 15% Bonus</span>
-          <span style={metricVal}>{formatSalary(Math.round(emp.salary * 0.15))}</span>
+          <span style={metricLabel}>Bonus ({emp.bonusPct}%)</span>
+          <span style={metricVal}>
+            {formatSalary(Math.round((emp.salary * emp.bonusPct) / 100))}
+          </span>
         </div>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
           <span style={metricLabel}>Total Comp</span>
-          <span style={metricVal}>{formatSalary(Math.round(emp.salary * 1.15))}</span>
+          <span style={metricVal}>{formatSalary(totalComp)}</span>
         </div>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-          <span style={metricLabel}>Location</span>
-          <span style={metricVal}>{emp.location}</span>
+          <span style={metricLabel}>Rating / Capacity</span>
+          <span style={metricVal}>
+            {formatRating(emp.performance)} · {formatPercent(emp.utilization)}
+          </span>
+        </div>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+          <span style={metricLabel}>Manager</span>
+          <span style={metricVal}>{emp.manager}</span>
+        </div>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+          <span style={metricLabel}>Office</span>
+          <span style={metricVal}>
+            {emp.location} ({emp.region} · {emp.workMode})
+          </span>
         </div>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
           <span style={metricLabel}>Hired</span>
           <span style={metricVal}>{emp.hiredAt}</span>
+        </div>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+          <span style={metricLabel}>Email</span>
+          <span style={metricVal}>{emp.email}</span>
         </div>
       </div>
     </div>
@@ -175,7 +204,7 @@ export function App() {
   const [density, setDensity] = useState<GridDensity>('default');
   const [selectedCount, setSelectedCount] = useState(0);
 
-  const serverDatasource = useMemo(() => createMockServerDatasource(50000), []);
+  const serverDatasource = useMemo(() => createMockServerDatasource(100000), []);
   const savedState = useMemo(() => loadSavedGridState(STATE_KEY), []);
 
   useEffect(() => {
@@ -193,6 +222,8 @@ export function App() {
       setEmployees(SAMPLE_EMPLOYEES.map((e) => ({ ...e })));
     } else if (mode === 'virtual10k') {
       setEmployees(generateLargeEmployees(10000));
+    } else if (mode === 'virtual50k') {
+      setEmployees(generateLargeEmployees(50000));
     }
   };
 
@@ -216,7 +247,7 @@ export function App() {
           {
             field: 'name',
             headerName: 'Employee',
-            width: 170,
+            width: 172,
             pinned: 'left',
             filter: 'text',
             floatingFilter: true,
@@ -232,7 +263,7 @@ export function App() {
           {
             field: 'department',
             headerName: 'Department',
-            width: 135,
+            width: 136,
             filter: 'set',
             floatingFilter: true,
             editable: true,
@@ -240,17 +271,61 @@ export function App() {
             cellEditorParams: { values: DEPARTMENTS },
           },
           {
+            field: 'team',
+            headerName: 'Team',
+            width: 146,
+            filter: 'set',
+            floatingFilter: true,
+            editable: true,
+            cellEditor: 'select',
+            cellEditorParams: { values: TEAMS },
+          },
+          {
             field: 'role',
             headerName: 'Role',
-            width: 195,
+            width: 205,
             filter: 'text',
             floatingFilter: true,
             editable: true,
           },
           {
+            field: 'level',
+            headerName: 'Level',
+            width: 92,
+            filter: 'set',
+            floatingFilter: true,
+            editable: true,
+            cellEditor: 'select',
+            cellEditorParams: { values: LEVELS },
+          },
+          {
+            field: 'manager',
+            headerName: 'Manager',
+            width: 158,
+            filter: 'text',
+            floatingFilter: true,
+            editable: true,
+          },
+        ],
+      },
+      {
+        groupId: 'location',
+        headerName: 'Location & Status',
+        children: [
+          {
+            field: 'region',
+            headerName: 'Region',
+            width: 102,
+            filter: 'set',
+            floatingFilter: true,
+            editable: true,
+            cellEditor: 'select',
+            cellEditorParams: { values: REGIONS },
+          },
+          {
             field: 'location',
-            headerName: 'Location',
-            width: 128,
+            headerName: 'Office',
+            width: 134,
             filter: 'set',
             floatingFilter: true,
             editable: true,
@@ -260,7 +335,7 @@ export function App() {
           {
             field: 'status',
             headerName: 'Status',
-            width: 118,
+            width: 122,
             filter: 'set',
             floatingFilter: true,
             editable: true,
@@ -268,25 +343,79 @@ export function App() {
             cellEditorParams: { values: STATUSES },
             cellRenderer: StatusBadge,
           },
+          {
+            field: 'workMode',
+            headerName: 'Work Mode',
+            width: 112,
+            filter: 'set',
+            floatingFilter: true,
+            editable: true,
+            cellEditor: 'select',
+            cellEditorParams: { values: WORK_MODES },
+          },
         ],
       },
       {
-        groupId: 'compensation',
-        headerName: 'Compensation & Notes',
+        groupId: 'performance',
+        headerName: 'Performance',
         children: [
           {
-            field: 'salary',
-            headerName: 'Salary',
-            width: 155,
+            field: 'performance',
+            headerName: 'Rating',
+            width: 112,
             dataType: 'number',
             filter: 'number',
             editable: true,
             cellEditor: 'number',
-            cellEditorParams: { min: 40000, max: 300000, step: 1000 },
+            cellEditorParams: { min: 1, max: 5, step: 0.1 },
+            aggFunc: 'avg',
+            valueFormatter: ({ value }) => formatRating(value),
+            summaryFormatter: ({ value }) => `Avg ${formatRating(value)}`,
+          },
+          {
+            field: 'utilization',
+            headerName: 'Capacity',
+            width: 110,
+            dataType: 'number',
+            filter: 'number',
+            editable: true,
+            cellEditor: 'number',
+            cellEditorParams: { min: 0, max: 100, step: 5 },
+            aggFunc: 'avg',
+            valueFormatter: ({ value }) => formatPercent(value),
+            summaryFormatter: ({ value }) => `Avg ${formatPercent(value)}`,
+          },
+          {
+            field: 'projects',
+            headerName: 'Projects',
+            width: 100,
+            dataType: 'number',
+            filter: 'number',
+            editable: true,
+            cellEditor: 'number',
+            cellEditorParams: { min: 0, max: 15, step: 1 },
+            aggFunc: 'sum',
+            summaryFormatter: ({ value }) => `${value} active`,
+          },
+        ],
+      },
+      {
+        groupId: 'compensation',
+        headerName: 'Compensation & Profile',
+        children: [
+          {
+            field: 'salary',
+            headerName: 'Base Salary',
+            width: 156,
+            dataType: 'number',
+            filter: 'number',
+            editable: true,
+            cellEditor: 'number',
+            cellEditorParams: { min: 40000, max: 350000, step: 1000 },
             validator: ({ value }) => {
               const n = Number(value);
-              if (Number.isNaN(n) || n < 40000 || n > 300000) {
-                return 'Salary must be $40,000–$300,000';
+              if (Number.isNaN(n) || n < 40000 || n > 350000) {
+                return 'Salary must be $40,000–$350,000';
               }
               return null;
             },
@@ -294,6 +423,19 @@ export function App() {
             summaryFormatter: ({ value }) => `Avg ${formatSalary(value)}`,
             cellRenderer: SalaryBar,
             valueFormatter: ({ value }) => formatSalary(value),
+          },
+          {
+            field: 'bonusPct',
+            headerName: 'Bonus %',
+            width: 102,
+            dataType: 'number',
+            filter: 'number',
+            editable: true,
+            cellEditor: 'number',
+            cellEditorParams: { min: 0, max: 40, step: 1 },
+            aggFunc: 'avg',
+            valueFormatter: ({ value }) => formatPercent(value),
+            summaryFormatter: ({ value }) => `Avg ${formatPercent(value)}`,
           },
           {
             field: 'hiredAt',
@@ -305,15 +447,39 @@ export function App() {
             cellEditor: 'date',
           },
           {
+            field: 'email',
+            headerName: 'Email',
+            width: 225,
+            filter: 'text',
+            editable: true,
+          },
+          {
             field: 'notes',
             headerName: 'Notes',
-            width: 260,
+            width: 280,
             minWidth: 240,
-            flex: 1,
             filter: 'text',
             editable: true,
             wrapText: wrap,
             autoHeight: wrap,
+          },
+        ],
+      },
+      {
+        groupId: 'totals',
+        headerName: 'Total Comp',
+        children: [
+          {
+            field: 'totalComp',
+            headerName: 'Annual Total',
+            width: 142,
+            pinned: 'right',
+            dataType: 'number',
+            filter: 'number',
+            valueGetter: ({ data }) => Math.round(data.salary * (1 + data.bonusPct / 100)),
+            valueFormatter: ({ value }) => formatSalary(value),
+            aggFunc: 'sum',
+            summaryFormatter: ({ value }) => `Sum ${formatCompactSalary(value)}`,
           },
         ],
       },
@@ -332,6 +498,8 @@ export function App() {
     cursor: disabled ? 'not-allowed' : 'pointer',
     opacity: disabled ? 0.45 : 1,
   });
+
+  const paginationEnabled = datasetMode === 'standard' || datasetMode === 'serverSide';
 
   return (
     <main
@@ -354,8 +522,8 @@ export function App() {
         <div>
           <h1 style={{ margin: 0, fontSize: 22 }}>YA-Grid — React Playground</h1>
           <p style={{ margin: '4px 0 0', color: '#64748b', fontSize: 13.5 }}>
-            Multi-level headers · Master–Detail · Pinned summary · Text wrap · Virtual 10k ·
-            Server-side 50k · Inline editing · CSV export
+            20 columns · 500–50k rows · Server-side 100k · Pinned L/R · Master–Detail · Inline
+            editing · CSV export
           </p>
         </div>
 
@@ -366,9 +534,10 @@ export function App() {
             value={datasetMode}
             onChange={(e) => handleDatasetChange(e.target.value as DatasetMode)}
           >
-            <option value="standard">Data: 24 rows (Paginated)</option>
+            <option value="standard">Data: 500 rows (Paginated)</option>
             <option value="virtual10k">Data: 10,000 rows (Virtualized)</option>
-            <option value="serverSide">Data: Server-Side (50k async)</option>
+            <option value="virtual50k">Data: 50,000 rows (Virtualized)</option>
+            <option value="serverSide">Data: Server-Side (100k async)</option>
           </select>
 
           <button
@@ -430,8 +599,8 @@ export function App() {
           columnChooser
           csvExport={CSV_EXPORT_CONFIG}
           rowSelection="multiple"
-          pagination={datasetMode !== 'virtual10k'}
-          paginationPageSize={10}
+          pagination={paginationEnabled}
+          paginationPageSize={25}
           paginationPageSizeSelector={PAGE_SIZE_SELECTOR}
           initialState={savedState}
           enableCellChangeFlash

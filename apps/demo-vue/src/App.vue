@@ -16,17 +16,24 @@ import {
   type DatasetMode,
   DEPARTMENTS,
   type Employee,
+  formatCompactSalary,
+  formatPercent,
+  formatRating,
   formatSalary,
   generateLargeEmployees,
+  LEVELS,
   LOCATIONS,
   loadSavedGridState,
+  REGIONS,
   SAMPLE_EMPLOYEES,
   STATUSES,
   saveGridState,
+  TEAMS,
+  WORK_MODES,
 } from './demo-data';
 import SalaryBar from './SalaryBar.vue';
 
-const STATE_KEY = 'ya-grid-demo-state-v2';
+const STATE_KEY = 'ya-grid-demo-state-v3';
 
 const DEFAULT_COL_DEF: Partial<ColDef<Employee>> = {
   sortable: true,
@@ -36,12 +43,12 @@ const DEFAULT_COL_DEF: Partial<ColDef<Employee>> = {
 
 const GLOBAL_SEARCH_CONFIG = {
   enabled: true,
-  placeholder: 'Search name, role, city, department, notes...',
+  placeholder: 'Search name, team, role, manager, office, department, notes…',
   showResultCount: true,
 };
 
-const CSV_EXPORT_CONFIG = { fileName: 'employees.csv' };
-const PAGE_SIZE_SELECTOR = [10, 25, 50];
+const CSV_EXPORT_CONFIG = { fileName: 'ya-grid-employees.csv' };
+const PAGE_SIZE_SELECTOR = [10, 25, 50, 100];
 const PINNED_SUMMARY_CONFIG = {
   enabled: true,
   label: 'Summary',
@@ -58,7 +65,7 @@ const liveUpdates = ref(false);
 const wrapText = ref(true);
 
 const savedState = loadSavedGridState(STATE_KEY);
-const serverDatasource = createMockServerDatasource(50000);
+const serverDatasource = createMockServerDatasource(100000);
 
 let gridApi: GridApi<Employee> | null = null;
 let liveTimer: ReturnType<typeof setInterval> | null = null;
@@ -66,7 +73,9 @@ let liveTimer: ReturnType<typeof setInterval> | null = null;
 const rowModelType = computed(() =>
   datasetMode.value === 'serverSide' ? 'serverSide' : 'clientSide',
 );
-const paginationEnabled = computed(() => datasetMode.value !== 'virtual10k');
+const paginationEnabled = computed(
+  () => datasetMode.value === 'standard' || datasetMode.value === 'serverSide',
+);
 
 const getRowId = ({ data }: { data: Employee }) => String(data.id);
 
@@ -90,7 +99,7 @@ const columnDefs = computed<ColumnDefItem<Employee>[]>(() => {
         {
           field: 'name',
           headerName: 'Employee',
-          width: 170,
+          width: 172,
           pinned: 'left',
           filter: 'text',
           floatingFilter: true,
@@ -106,7 +115,7 @@ const columnDefs = computed<ColumnDefItem<Employee>[]>(() => {
         {
           field: 'department',
           headerName: 'Department',
-          width: 135,
+          width: 136,
           filter: 'set',
           floatingFilter: true,
           editable: true,
@@ -114,17 +123,61 @@ const columnDefs = computed<ColumnDefItem<Employee>[]>(() => {
           cellEditorParams: { values: DEPARTMENTS },
         },
         {
+          field: 'team',
+          headerName: 'Team',
+          width: 146,
+          filter: 'set',
+          floatingFilter: true,
+          editable: true,
+          cellEditor: 'select',
+          cellEditorParams: { values: TEAMS },
+        },
+        {
           field: 'role',
           headerName: 'Role',
-          width: 195,
+          width: 205,
           filter: 'text',
           floatingFilter: true,
           editable: true,
         },
         {
+          field: 'level',
+          headerName: 'Level',
+          width: 92,
+          filter: 'set',
+          floatingFilter: true,
+          editable: true,
+          cellEditor: 'select',
+          cellEditorParams: { values: LEVELS },
+        },
+        {
+          field: 'manager',
+          headerName: 'Manager',
+          width: 158,
+          filter: 'text',
+          floatingFilter: true,
+          editable: true,
+        },
+      ],
+    },
+    {
+      groupId: 'location',
+      headerName: 'Location & Status',
+      children: [
+        {
+          field: 'region',
+          headerName: 'Region',
+          width: 102,
+          filter: 'set',
+          floatingFilter: true,
+          editable: true,
+          cellEditor: 'select',
+          cellEditorParams: { values: REGIONS },
+        },
+        {
           field: 'location',
-          headerName: 'Location',
-          width: 128,
+          headerName: 'Office',
+          width: 134,
           filter: 'set',
           floatingFilter: true,
           editable: true,
@@ -134,32 +187,86 @@ const columnDefs = computed<ColumnDefItem<Employee>[]>(() => {
         {
           field: 'status',
           headerName: 'Status',
-          width: 118,
+          width: 122,
           filter: 'set',
           floatingFilter: true,
           editable: true,
           cellEditor: 'select',
           cellEditorParams: { values: STATUSES },
         },
+        {
+          field: 'workMode',
+          headerName: 'Work Mode',
+          width: 112,
+          filter: 'set',
+          floatingFilter: true,
+          editable: true,
+          cellEditor: 'select',
+          cellEditorParams: { values: WORK_MODES },
+        },
       ],
     },
     {
-      groupId: 'compensation',
-      headerName: 'Compensation & Notes',
+      groupId: 'performance',
+      headerName: 'Performance',
       children: [
         {
-          field: 'salary',
-          headerName: 'Salary',
-          width: 155,
+          field: 'performance',
+          headerName: 'Rating',
+          width: 112,
           dataType: 'number',
           filter: 'number',
           editable: true,
           cellEditor: 'number',
-          cellEditorParams: { min: 40000, max: 300000, step: 1000 },
+          cellEditorParams: { min: 1, max: 5, step: 0.1 },
+          aggFunc: 'avg',
+          valueFormatter: ({ value }) => formatRating(value),
+          summaryFormatter: ({ value }) => `Avg ${formatRating(value)}`,
+        },
+        {
+          field: 'utilization',
+          headerName: 'Capacity',
+          width: 110,
+          dataType: 'number',
+          filter: 'number',
+          editable: true,
+          cellEditor: 'number',
+          cellEditorParams: { min: 0, max: 100, step: 5 },
+          aggFunc: 'avg',
+          valueFormatter: ({ value }) => formatPercent(value),
+          summaryFormatter: ({ value }) => `Avg ${formatPercent(value)}`,
+        },
+        {
+          field: 'projects',
+          headerName: 'Projects',
+          width: 100,
+          dataType: 'number',
+          filter: 'number',
+          editable: true,
+          cellEditor: 'number',
+          cellEditorParams: { min: 0, max: 15, step: 1 },
+          aggFunc: 'sum',
+          summaryFormatter: ({ value }) => `${value} active`,
+        },
+      ],
+    },
+    {
+      groupId: 'compensation',
+      headerName: 'Compensation & Profile',
+      children: [
+        {
+          field: 'salary',
+          headerName: 'Base Salary',
+          width: 156,
+          dataType: 'number',
+          filter: 'number',
+          editable: true,
+          cellEditor: 'number',
+          cellEditorParams: { min: 40000, max: 350000, step: 1000 },
           validator: ({ value }) => {
             const n = Number(value);
-            if (Number.isNaN(n) || n < 40000 || n > 300000) {
-              return 'Salary must be $40,000–$300,000';
+            if (Number.isNaN(n) || n < 40000 || n > 350000) {
+              return 'Salary must be $40,000–$350,000';
             }
             return null;
           },
@@ -167,6 +274,19 @@ const columnDefs = computed<ColumnDefItem<Employee>[]>(() => {
           summaryFormatter: ({ value }) => `Avg ${formatSalary(value)}`,
           cellRenderer: SalaryBar as never,
           valueFormatter: ({ value }) => formatSalary(value),
+        },
+        {
+          field: 'bonusPct',
+          headerName: 'Bonus %',
+          width: 102,
+          dataType: 'number',
+          filter: 'number',
+          editable: true,
+          cellEditor: 'number',
+          cellEditorParams: { min: 0, max: 40, step: 1 },
+          aggFunc: 'avg',
+          valueFormatter: ({ value }) => formatPercent(value),
+          summaryFormatter: ({ value }) => `Avg ${formatPercent(value)}`,
         },
         {
           field: 'hiredAt',
@@ -178,14 +298,39 @@ const columnDefs = computed<ColumnDefItem<Employee>[]>(() => {
           cellEditor: 'date',
         },
         {
+          field: 'email',
+          headerName: 'Email',
+          width: 225,
+          filter: 'text',
+          editable: true,
+        },
+        {
           field: 'notes',
           headerName: 'Notes',
-          width: 260,
+          width: 280,
           minWidth: 240,
-          flex: 1,
+          filter: 'text',
           wrapText: wrap,
           autoHeight: wrap,
           editable: true,
+        },
+      ],
+    },
+    {
+      groupId: 'totals',
+      headerName: 'Total Comp',
+      children: [
+        {
+          field: 'totalComp',
+          headerName: 'Annual Total',
+          width: 142,
+          pinned: 'right',
+          dataType: 'number',
+          filter: 'number',
+          valueGetter: ({ data }) => Math.round(data.salary * (1 + data.bonusPct / 100)),
+          valueFormatter: ({ value }) => formatSalary(value),
+          aggFunc: 'sum',
+          summaryFormatter: ({ value }) => `Sum ${formatCompactSalary(value)}`,
         },
       ],
     },
@@ -221,6 +366,8 @@ function onDatasetChange(e: Event): void {
     employees.value = SAMPLE_EMPLOYEES.map((emp) => ({ ...emp }));
   } else if (mode === 'virtual10k') {
     employees.value = generateLargeEmployees(10000);
+  } else if (mode === 'virtual50k') {
+    employees.value = generateLargeEmployees(50000);
   }
 }
 
@@ -247,16 +394,17 @@ onBeforeUnmount(() => {
       <div>
         <h1>YA-Grid — Vue Playground</h1>
         <p>
-          Multi-level headers · Master–Detail · Pinned summary · Text wrap · Virtual 10k ·
-          Server-side 50k · Inline editing · CSV export
+          20 columns · 500–50k rows · Server-side 100k · Pinned L/R · Master–Detail · Inline
+          editing · CSV export
         </p>
       </div>
 
       <div class="controls">
         <select :value="datasetMode" aria-label="Dataset mode" @change="onDatasetChange">
-          <option value="standard">Data: 24 rows (Paginated)</option>
+          <option value="standard">Data: 500 rows (Paginated)</option>
           <option value="virtual10k">Data: 10,000 rows (Virtualized)</option>
-          <option value="serverSide">Data: Server-Side (50k async)</option>
+          <option value="virtual50k">Data: 50,000 rows (Virtualized)</option>
+          <option value="serverSide">Data: Server-Side (100k async)</option>
         </select>
 
         <button
@@ -308,7 +456,7 @@ onBeforeUnmount(() => {
         :csv-export="CSV_EXPORT_CONFIG"
         row-selection="multiple"
         :pagination="paginationEnabled"
-        :pagination-page-size="10"
+        :pagination-page-size="25"
         :pagination-page-size-selector="PAGE_SIZE_SELECTOR"
         :initial-state="savedState"
         :enable-cell-change-flash="true"
@@ -327,7 +475,9 @@ onBeforeUnmount(() => {
             <div class="detail-header">
               <div>
                 <strong>{{ data.name }}</strong>
-                <span class="detail-sub"> · {{ data.role }} ({{ data.department }})</span>
+                <span class="detail-sub">
+                  · {{ data.role }} ({{ data.department }} / {{ data.team }} · {{ data.level }})
+                </span>
               </div>
               <span class="status-pill" :data-status="data.status">{{ data.status }}</span>
             </div>
@@ -338,20 +488,36 @@ onBeforeUnmount(() => {
                 <span class="metric-val">{{ formatSalary(data.salary) }}</span>
               </div>
               <div>
-                <span class="metric-label">Est. 15% Bonus</span>
-                <span class="metric-val">{{ formatSalary(data.salary * 0.15) }}</span>
+                <span class="metric-label">Bonus ({{ data.bonusPct }}%)</span>
+                <span class="metric-val">{{ formatSalary(Math.round((data.salary * data.bonusPct) / 100)) }}</span>
               </div>
               <div>
                 <span class="metric-label">Total Comp</span>
-                <span class="metric-val">{{ formatSalary(data.salary * 1.15) }}</span>
+                <span class="metric-val">{{ formatSalary(Math.round(data.salary * (1 + data.bonusPct / 100))) }}</span>
               </div>
               <div>
-                <span class="metric-label">Location</span>
-                <span class="metric-val">{{ data.location }}</span>
+                <span class="metric-label">Rating / Capacity</span>
+                <span class="metric-val">
+                  {{ formatRating(data.performance) }} · {{ formatPercent(data.utilization) }}
+                </span>
+              </div>
+              <div>
+                <span class="metric-label">Manager</span>
+                <span class="metric-val">{{ data.manager }}</span>
+              </div>
+              <div>
+                <span class="metric-label">Office</span>
+                <span class="metric-val">
+                  {{ data.location }} ({{ data.region }} · {{ data.workMode }})
+                </span>
               </div>
               <div>
                 <span class="metric-label">Hired</span>
                 <span class="metric-val">{{ data.hiredAt }}</span>
+              </div>
+              <div>
+                <span class="metric-label">Email</span>
+                <span class="metric-val">{{ data.email }}</span>
               </div>
             </div>
           </div>
@@ -515,6 +681,10 @@ onBeforeUnmount(() => {
 .status-pill[data-status='Remote'] {
   background: #dbeafe;
   color: #1e40af;
+}
+.status-pill[data-status='Onboarding'] {
+  background: #f3e8ff;
+  color: #6b21a8;
 }
 .status-pill[data-status='On Leave'] {
   background: #fef3c7;

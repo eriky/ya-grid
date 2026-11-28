@@ -1,304 +1,143 @@
 import type { GridState, ServerSideDatasource, ServerSideGetRowsRequest } from '@ya-grid/core';
 
+export type Department =
+  | 'Engineering'
+  | 'Design'
+  | 'Product'
+  | 'Sales'
+  | 'Operations'
+  | 'Security'
+  | 'Data Science';
+
+export type EmployeeLevel = 'L3' | 'L4' | 'L5' | 'L6' | 'L7' | 'VP';
+export type Region = 'EMEA' | 'AMER' | 'APAC';
+export type EmployeeStatus = 'Active' | 'Remote' | 'On Leave' | 'Onboarding';
+export type WorkMode = 'Hybrid' | 'Remote' | 'On-site';
+
 export interface Employee {
   id: number;
   name: string;
-  department: 'Engineering' | 'Design' | 'Product' | 'Sales' | 'Operations';
+  email: string;
+  department: Department;
+  team: string;
   role: string;
+  level: EmployeeLevel;
+  manager: string;
+  region: Region;
   location: string;
-  status: 'Active' | 'Remote' | 'On Leave';
+  status: EmployeeStatus;
+  workMode: WorkMode;
+  performance: number;
+  utilization: number;
+  projects: number;
   salary: number;
+  bonusPct: number;
+  totalComp: number;
   hiredAt: string;
   notes: string;
 }
 
-export type DatasetMode = 'standard' | 'virtual10k' | 'serverSide';
+export type DatasetMode = 'standard' | 'virtual10k' | 'virtual50k' | 'serverSide';
 
-export const DEPARTMENTS: Employee['department'][] = [
+export const DEFAULT_ROW_COUNT = 500;
+
+export const DEPARTMENTS: Department[] = [
   'Engineering',
   'Design',
   'Product',
   'Sales',
   'Operations',
-];
-export const STATUSES: Employee['status'][] = ['Active', 'Remote', 'On Leave'];
-export const LOCATIONS = ['Amsterdam', 'Berlin', 'London', 'New York', 'San Francisco', 'Tokyo'];
-
-const SAMPLE_NOTES = [
-  'Leading the YA-Grid core virtualization & rendering architecture across Angular and React.',
-  'Owns the multi-brand CSS variable design tokens, dark mode contrast audits, and component specs.',
-  'Driving Q4 enterprise roadmap: server-side data sources, master-detail views, and exports.',
-  'Architecting high-throughput streaming pipelines and low-latency transaction batching.',
-  'Managing key EMEA & North America enterprise renewals and solution engineering handoffs.',
-  'Maintaining framework-agnostic adapters, strict TypeScript ergonomics, and zoneless Angular support.',
+  'Security',
+  'Data Science',
 ];
 
-export const SAMPLE_EMPLOYEES: Employee[] = [
-  {
-    id: 101,
-    name: 'Alice de Vries',
-    department: 'Engineering',
-    role: 'Staff Frontend Engineer',
-    location: 'Amsterdam',
-    status: 'Active',
-    salary: 142000,
-    hiredAt: '2021-03-14',
-    notes: SAMPLE_NOTES[0]!,
-  },
-  {
-    id: 102,
-    name: 'Bram Bakker',
-    department: 'Design',
-    role: 'Design Systems Lead',
-    location: 'Berlin',
-    status: 'Remote',
-    salary: 124000,
-    hiredAt: '2022-06-01',
-    notes: SAMPLE_NOTES[1]!,
-  },
-  {
-    id: 103,
-    name: 'Clara Jansen',
-    department: 'Product',
-    role: 'Principal Product Manager',
-    location: 'London',
-    status: 'Active',
-    salary: 156000,
-    hiredAt: '2020-11-20',
-    notes: SAMPLE_NOTES[2]!,
-  },
-  {
-    id: 104,
-    name: 'Daan Visser',
-    department: 'Engineering',
-    role: 'Backend Architect',
-    location: 'Amsterdam',
-    status: 'Remote',
-    salary: 149000,
-    hiredAt: '2021-08-09',
-    notes: SAMPLE_NOTES[3]!,
-  },
-  {
-    id: 105,
-    name: 'Elena Smit',
-    department: 'Sales',
-    role: 'Enterprise Account Lead',
-    location: 'New York',
-    status: 'On Leave',
-    salary: 131000,
-    hiredAt: '2023-02-12',
-    notes: SAMPLE_NOTES[4]!,
-  },
-  {
-    id: 106,
-    name: 'Felix Mulder',
-    department: 'Engineering',
-    role: 'Core Framework Specialist',
-    location: 'Berlin',
-    status: 'Active',
-    salary: 138000,
-    hiredAt: '2022-01-19',
-    notes: SAMPLE_NOTES[5]!,
-  },
-  {
-    id: 107,
-    name: 'Grace Meijer',
-    department: 'Design',
-    role: 'Senior UX Researcher',
-    location: 'London',
-    status: 'Remote',
-    salary: 118000,
-    hiredAt: '2023-09-05',
-    notes: SAMPLE_NOTES[1]!,
-  },
-  {
-    id: 108,
-    name: 'Hugo Bos',
-    department: 'Engineering',
-    role: 'Performance Engineer',
-    location: 'Tokyo',
-    status: 'Active',
-    salary: 152000,
-    hiredAt: '2020-05-11',
-    notes: SAMPLE_NOTES[0]!,
-  },
-  {
-    id: 109,
-    name: 'Iris Vos',
-    department: 'Product',
-    role: 'Technical PM',
-    location: 'San Francisco',
-    status: 'Remote',
-    salary: 144000,
-    hiredAt: '2024-01-22',
-    notes: SAMPLE_NOTES[2]!,
-  },
-  {
-    id: 110,
-    name: 'Jasper Koster',
-    department: 'Sales',
-    role: 'Solutions Architect',
-    location: 'Amsterdam',
-    status: 'Active',
-    salary: 129000,
-    hiredAt: '2022-10-03',
-    notes: SAMPLE_NOTES[4]!,
-  },
-  {
-    id: 111,
-    name: 'Kira Vermeer',
-    department: 'Engineering',
-    role: 'Accessibility Lead',
-    location: 'Berlin',
-    status: 'Remote',
-    salary: 136000,
-    hiredAt: '2021-12-01',
-    notes: SAMPLE_NOTES[5]!,
-  },
-  {
-    id: 112,
-    name: 'Liam Peters',
-    department: 'Design',
-    role: 'Product Designer',
-    location: 'New York',
-    status: 'Active',
-    salary: 115000,
-    hiredAt: '2024-04-17',
-    notes: SAMPLE_NOTES[1]!,
-  },
-  {
-    id: 113,
-    name: 'Maya Hendriks',
-    department: 'Operations',
-    role: 'Finance Analyst',
-    location: 'Amsterdam',
-    status: 'Active',
-    salary: 104000,
-    hiredAt: '2023-05-10',
-    notes: SAMPLE_NOTES[3]!,
-  },
-  {
-    id: 114,
-    name: 'Noah van Dijk',
-    department: 'Engineering',
-    role: 'QA Automation Lead',
-    location: 'London',
-    status: 'Remote',
-    salary: 121000,
-    hiredAt: '2022-08-29',
-    notes: SAMPLE_NOTES[0]!,
-  },
-  {
-    id: 115,
-    name: 'Olivia Dekker',
-    department: 'Product',
-    role: 'Group Product Manager',
-    location: 'San Francisco',
-    status: 'Active',
-    salary: 162000,
-    hiredAt: '2019-09-14',
-    notes: SAMPLE_NOTES[2]!,
-  },
-  {
-    id: 116,
-    name: 'Piet Brouwer',
-    department: 'Sales',
-    role: 'Sales Director',
-    location: 'Berlin',
-    status: 'Active',
-    salary: 148000,
-    hiredAt: '2020-07-06',
-    notes: SAMPLE_NOTES[4]!,
-  },
-  {
-    id: 117,
-    name: 'Quinn Kok',
-    department: 'Design',
-    role: 'Visual Designer',
-    location: 'Tokyo',
-    status: 'On Leave',
-    salary: 109000,
-    hiredAt: '2023-11-18',
-    notes: SAMPLE_NOTES[1]!,
-  },
-  {
-    id: 118,
-    name: 'Rosa Vermeulen',
-    department: 'Engineering',
-    role: 'Senior Frontend Engineer',
-    location: 'Amsterdam',
-    status: 'Active',
-    salary: 134000,
-    hiredAt: '2022-03-25',
-    notes: SAMPLE_NOTES[5]!,
-  },
-  {
-    id: 119,
-    name: 'Sam Schouten',
-    department: 'Operations',
-    role: 'Program Manager',
-    location: 'New York',
-    status: 'Remote',
-    salary: 119000,
-    hiredAt: '2021-06-15',
-    notes: SAMPLE_NOTES[2]!,
-  },
-  {
-    id: 120,
-    name: 'Tessa Kramer',
-    department: 'Engineering',
-    role: 'Security Engineer',
-    location: 'London',
-    status: 'Active',
-    salary: 147000,
-    hiredAt: '2020-10-08',
-    notes: SAMPLE_NOTES[3]!,
-  },
-  {
-    id: 121,
-    name: 'Uma Willems',
-    department: 'Product',
-    role: 'Product Analyst',
-    location: 'Berlin',
-    status: 'Remote',
-    salary: 112000,
-    hiredAt: '2024-02-11',
-    notes: SAMPLE_NOTES[2]!,
-  },
-  {
-    id: 122,
-    name: 'Victor Timmer',
-    department: 'Sales',
-    role: 'Account Executive',
-    location: 'San Francisco',
-    status: 'Active',
-    salary: 126000,
-    hiredAt: '2023-04-03',
-    notes: SAMPLE_NOTES[4]!,
-  },
-  {
-    id: 123,
-    name: 'Wendy Kuipers',
-    department: 'Operations',
-    role: 'People Operations Lead',
-    location: 'Amsterdam',
-    status: 'On Leave',
-    salary: 116000,
-    hiredAt: '2021-01-27',
-    notes: SAMPLE_NOTES[1]!,
-  },
-  {
-    id: 124,
-    name: 'Xander Jacobs',
-    department: 'Engineering',
-    role: 'Staff Systems Engineer',
-    location: 'Tokyo',
-    status: 'Active',
-    salary: 158000,
-    hiredAt: '2019-12-02',
-    notes: SAMPLE_NOTES[0]!,
-  },
+export const LEVELS: EmployeeLevel[] = ['L3', 'L4', 'L5', 'L6', 'L7', 'VP'];
+export const REGIONS: Region[] = ['EMEA', 'AMER', 'APAC'];
+export const STATUSES: EmployeeStatus[] = ['Active', 'Remote', 'On Leave', 'Onboarding'];
+export const WORK_MODES: WorkMode[] = ['Hybrid', 'Remote', 'On-site'];
+
+const OFFICES_BY_REGION: Record<Region, string[]> = {
+  EMEA: ['Amsterdam', 'Berlin', 'London', 'Zurich'],
+  AMER: ['New York', 'San Francisco', 'Austin', 'Toronto'],
+  APAC: ['Tokyo', 'Singapore'],
+};
+
+export const LOCATIONS: string[] = [
+  ...OFFICES_BY_REGION.EMEA,
+  ...OFFICES_BY_REGION.AMER,
+  ...OFFICES_BY_REGION.APAC,
 ];
+
+const TEAMS_BY_DEPT: Record<Department, string[]> = {
+  Engineering: ['Core Grid', 'Cloud Infra', 'Web Platform', 'Mobile SDK'],
+  Design: ['Design Systems', 'Brand & Motion', 'UX Research'],
+  Product: ['Enterprise Suite', 'Developer Experience', 'Growth'],
+  Sales: ['Enterprise EMEA', 'Enterprise AMER', 'Solutions Eng'],
+  Operations: ['Finance & FP&A', 'People Ops', 'Program Delivery'],
+  Security: ['AppSec', 'Trust & Compliance'],
+  'Data Science': ['Platform AI', 'Analytics Eng'],
+};
+
+export const TEAMS: string[] = Object.values(TEAMS_BY_DEPT).flat();
+
+const ROLES_BY_DEPT: Record<Department, string[]> = {
+  Engineering: [
+    'Staff Frontend Engineer',
+    'Backend Architect',
+    'Performance Engineer',
+    'Core Framework Engineer',
+    'QA Automation Lead',
+    'Distributed Systems Engineer',
+  ],
+  Design: [
+    'Design Systems Lead',
+    'Senior UX Researcher',
+    'Staff Product Designer',
+    'Interaction Designer',
+  ],
+  Product: [
+    'Principal Product Manager',
+    'Technical PM',
+    'Group Product Manager',
+    'Product Analyst',
+  ],
+  Sales: [
+    'Enterprise Account Lead',
+    'Solutions Architect',
+    'Regional Sales Director',
+    'Strategic Account Executive',
+  ],
+  Operations: [
+    'Finance Partner',
+    'Technical Program Manager',
+    'People Operations Lead',
+    'Business Ops Specialist',
+  ],
+  Security: ['Staff Security Engineer', 'Cloud Security Architect', 'Compliance Lead'],
+  'Data Science': ['Staff ML Engineer', 'Applied Scientist', 'Analytics Engineer'],
+};
+
+const MANAGERS_BY_DEPT: Record<Department, string[]> = {
+  Engineering: ['Alice de Vries', 'Daan Visser', 'Hugo Bos', 'Xander Jacobs'],
+  Design: ['Bram Bakker', 'Grace Meijer'],
+  Product: ['Clara Jansen', 'Olivia Dekker'],
+  Sales: ['Piet Brouwer', 'Elena Smit'],
+  Operations: ['Sam Schouten', 'Wendy Kuipers'],
+  Security: ['Tessa Kramer', 'Marcus Lindqvist'],
+  'Data Science': ['Priya Patel', 'Kenji Takahashi'],
+};
+
+const LEVEL_BANDS: Record<
+  EmployeeLevel,
+  { minSalary: number; spread: number; bonusMin: number; bonusMax: number }
+> = {
+  L3: { minSalary: 78000, spread: 24000, bonusMin: 5, bonusMax: 10 },
+  L4: { minSalary: 98000, spread: 28000, bonusMin: 8, bonusMax: 14 },
+  L5: { minSalary: 122000, spread: 34000, bonusMin: 10, bonusMax: 18 },
+  L6: { minSalary: 148000, spread: 38000, bonusMin: 14, bonusMax: 22 },
+  L7: { minSalary: 176000, spread: 42000, bonusMin: 18, bonusMax: 26 },
+  VP: { minSalary: 205000, spread: 40000, bonusMin: 22, bonusMax: 30 },
+};
 
 const FIRST_NAMES = [
   'Alice',
@@ -325,7 +164,20 @@ const FIRST_NAMES = [
   'Victor',
   'Wendy',
   'Xander',
+  'Yuki',
+  'Zara',
+  'Arjun',
+  'Camille',
+  'Diego',
+  'Freya',
+  'Hana',
+  'Jonas',
+  'Leila',
+  'Matteo',
+  'Nadia',
+  'Soren',
 ];
+
 const LAST_NAMES = [
   'de Vries',
   'Bakker',
@@ -341,62 +193,168 @@ const LAST_NAMES = [
   'Peters',
   'Hendriks',
   'van Dijk',
+  'Dekker',
+  'Brouwer',
+  'Kok',
+  'Vermeulen',
+  'Schouten',
+  'Kramer',
+  'Willems',
+  'Timmer',
+  'Kuipers',
+  'Jacobs',
+  'Takahashi',
+  'Patel',
+  'Lindqvist',
+  'Moreau',
+  'Alvarez',
+  'Rossi',
+  'Okafor',
+  'Chen',
 ];
-const ROLES_BY_DEPT: Record<Employee['department'], string[]> = {
-  Engineering: ['Staff Frontend Engineer', 'Backend Architect', 'Performance Engineer', 'QA Lead'],
-  Design: ['Design Systems Lead', 'Senior UX Researcher', 'Product Designer', 'Visual Designer'],
-  Product: [
-    'Principal Product Manager',
-    'Technical PM',
-    'Group Product Manager',
-    'Product Analyst',
-  ],
-  Sales: ['Enterprise Account Lead', 'Solutions Architect', 'Sales Director', 'Account Executive'],
-  Operations: ['Finance Analyst', 'Program Manager', 'People Operations Lead', 'Ops Specialist'],
-};
 
-export function generateLargeEmployees(count: number): Employee[] {
-  const rows: Employee[] = [];
+const SAMPLE_NOTES = [
+  'Leading the YA-Grid core virtualization & Fenwick-tree variable row height engine across Angular, React, and Vue.',
+  'Owns multi-brand CSS design tokens, dark mode contrast audits, and accessible keyboard focus patterns.',
+  'Driving enterprise roadmap: server-side data sources, master-detail dossiers, and high-throughput CSV exports.',
+  'Architecting streaming data pipelines and low-latency transaction batching for live financial views.',
+  'Managing key EMEA & North America enterprise renewals and technical solution engineering handoffs.',
+  'Maintaining framework-agnostic adapters, strict TypeScript ergonomics, and zoneless Angular signals support.',
+  'Coordinating Q4 security audit, SOC 2 Type II readiness, and zero-trust secrets management.',
+  'Scaling automated browser regression suites across mobile viewports, touch scrolling, and container queries.',
+  'Designing onboarding playbooks and cross-regional mentorship pods for newly hired engineers.',
+  'Partnering with customer teams on large-scale 50k-row analytics dashboards and custom cell renderers.',
+  'Optimizing bundle tree-shaking and zero-dependency core packaging across workspace targets.',
+  'Leading quarterly compensation benchmarking and global capacity planning.',
+];
+
+/** Fast deterministic PRNG (Mulberry32) so generated datasets are varied yet reproducible. */
+function mulberry32(seed: number): () => number {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function pick<T>(items: readonly T[], rand: () => number): T {
+  return items[Math.floor(rand() * items.length)]!;
+}
+
+/** Weighted level distribution: realistic pyramid (mostly L4-L6, fewer L3/L7/VP). */
+function pickLevel(rand: () => number): EmployeeLevel {
+  const r = rand();
+  if (r < 0.14) return 'L3';
+  if (r < 0.42) return 'L4';
+  if (r < 0.72) return 'L5';
+  if (r < 0.89) return 'L6';
+  if (r < 0.97) return 'L7';
+  return 'VP';
+}
+
+function pickStatus(rand: () => number): EmployeeStatus {
+  const r = rand();
+  if (r < 0.56) return 'Active';
+  if (r < 0.84) return 'Remote';
+  if (r < 0.93) return 'Onboarding';
+  return 'On Leave';
+}
+
+function makeEmail(first: string, last: string, id: number): string {
+  const cleanFirst = first.toLowerCase().replace(/[^a-z]/g, '');
+  const cleanLast = last.toLowerCase().replace(/[^a-z]/g, '');
+  const suffix = id > 1500 ? `.${id}` : '';
+  return `${cleanFirst}.${cleanLast}${suffix}@yagrid.dev`;
+}
+
+export function generateLargeEmployees(count: number, startId = 1001): Employee[] {
+  const rand = mulberry32(20261128);
+  const rows: Employee[] = new Array(count);
+
   for (let i = 0; i < count; i++) {
-    const first = FIRST_NAMES[i % FIRST_NAMES.length]!;
-    const last = LAST_NAMES[(i * 7) % LAST_NAMES.length]!;
-    const department = DEPARTMENTS[i % DEPARTMENTS.length]!;
-    const roles = ROLES_BY_DEPT[department];
-    const role = roles[(i * 3) % roles.length]!;
-    const location = LOCATIONS[(i * 5) % LOCATIONS.length]!;
-    const status = STATUSES[(i * 11) % STATUSES.length]!;
-    const salary = 82000 + ((i * 7919) % 92000);
-    const year = 2019 + (i % 7);
-    const month = String((i % 12) + 1).padStart(2, '0');
-    const day = String(((i * 5) % 27) + 1).padStart(2, '0');
-    rows.push({
-      id: 1001 + i,
-      name: `${first} ${last}`,
+    const id = startId + i;
+    const first = FIRST_NAMES[(i + Math.floor(rand() * FIRST_NAMES.length)) % FIRST_NAMES.length]!;
+    const last = LAST_NAMES[Math.floor(rand() * LAST_NAMES.length)]!;
+    const name = `${first} ${last}`;
+    const department = pick(DEPARTMENTS, rand);
+    const team = pick(TEAMS_BY_DEPT[department], rand);
+    const role = pick(ROLES_BY_DEPT[department], rand);
+    const level = pickLevel(rand);
+    const manager = pick(MANAGERS_BY_DEPT[department], rand);
+
+    const region = pick(REGIONS, rand);
+    const location = pick(OFFICES_BY_REGION[region], rand);
+    const status = pickStatus(rand);
+    const workMode: WorkMode =
+      status === 'Remote'
+        ? 'Remote'
+        : rand() < 0.62
+          ? 'Hybrid'
+          : rand() < 0.8
+            ? 'On-site'
+            : 'Remote';
+
+    const band = LEVEL_BANDS[level];
+    const salary = Math.round((band.minSalary + rand() * band.spread) / 1000) * 1000;
+    const bonusPct = band.bonusMin + Math.floor(rand() * (band.bonusMax - band.bonusMin + 1));
+    const totalComp = Math.round(salary * (1 + bonusPct / 100));
+
+    const performance = Math.round((2.9 + rand() * 2.1) * 10) / 10;
+    const utilization = 55 + Math.floor(rand() * 10) * 5;
+    const projects = 1 + Math.floor(rand() * 7);
+
+    const year = 2018 + Math.floor(rand() * 9);
+    const month = String(1 + Math.floor(rand() * 12)).padStart(2, '0');
+    const day = String(1 + Math.floor(rand() * 28)).padStart(2, '0');
+
+    rows[i] = {
+      id,
+      name,
+      email: makeEmail(first, last, id),
       department,
+      team,
       role,
+      level,
+      manager,
+      region,
       location,
       status,
+      workMode,
+      performance,
+      utilization,
+      projects,
       salary,
+      bonusPct,
+      totalComp,
       hiredAt: `${year}-${month}-${day}`,
-      notes: SAMPLE_NOTES[i % SAMPLE_NOTES.length]!,
-    });
+      notes: SAMPLE_NOTES[Math.floor(rand() * SAMPLE_NOTES.length)]!,
+    };
   }
+
   return rows;
 }
 
-export function createMockServerDatasource(totalCount = 50000): ServerSideDatasource<Employee> {
-  const db = generateLargeEmployees(totalCount);
+export const SAMPLE_EMPLOYEES: Employee[] = generateLargeEmployees(DEFAULT_ROW_COUNT, 1001);
+
+export function createMockServerDatasource(totalCount = 100000): ServerSideDatasource<Employee> {
+  let db: Employee[] | null = null;
   const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
 
   return {
     async getRows(req: ServerSideGetRowsRequest) {
       await new Promise<void>((resolve, reject) => {
-        const timer = setTimeout(resolve, 260);
+        const timer = setTimeout(resolve, 220);
         req.signal.addEventListener('abort', () => {
           clearTimeout(timer);
           reject(new DOMException('Aborted', 'AbortError'));
         });
       });
+
+      if (!db) {
+        db = generateLargeEmployees(totalCount, 10001);
+      }
 
       let list = db;
 
@@ -404,7 +362,7 @@ export function createMockServerDatasource(totalCount = 50000): ServerSideDataso
       if (tokens.length > 0) {
         list = list.filter((row) => {
           const hay =
-            `${row.id} ${row.name} ${row.department} ${row.role} ${row.location} ${row.status} ${row.salary} ${row.hiredAt} ${row.notes}`.toLowerCase();
+            `${row.id} ${row.name} ${row.email} ${row.department} ${row.team} ${row.role} ${row.level} ${row.manager} ${row.region} ${row.location} ${row.status} ${row.workMode} ${row.salary} ${row.totalComp} ${row.hiredAt} ${row.notes}`.toLowerCase();
           return tokens.every((t) => hay.includes(t));
         });
       }
@@ -430,6 +388,14 @@ export function createMockServerDatasource(totalCount = 50000): ServerSideDataso
             if (model.operator === 'lessThan') return v < target;
             return v === target;
           });
+        } else if (model.filterType === 'date' && model.value) {
+          const target = model.value;
+          list = list.filter((row) => {
+            const v = String((row as unknown as Record<string, unknown>)[colId] ?? '');
+            if (model.operator === 'after') return v > target;
+            if (model.operator === 'before') return v < target;
+            return v === target;
+          });
         }
       }
 
@@ -453,8 +419,12 @@ export function createMockServerDatasource(totalCount = 50000): ServerSideDataso
         totalRows: list.length,
         distinctValues: {
           department: DEPARTMENTS,
+          team: TEAMS,
+          level: LEVELS,
+          region: REGIONS,
           location: LOCATIONS,
           status: STATUSES,
+          workMode: WORK_MODES,
         },
       };
     },
@@ -471,31 +441,65 @@ export function formatSalary(value: unknown): string {
     : '';
 }
 
+export function formatCompactSalary(value: unknown): string {
+  return typeof value === 'number'
+    ? new Intl.NumberFormat('en-US', {
+        style: 'currency',
+        currency: 'USD',
+        notation: 'compact',
+        maximumFractionDigits: 1,
+      }).format(value)
+    : '';
+}
+
+export function formatPercent(value: unknown): string {
+  return typeof value === 'number' ? `${Math.round(value)}%` : '';
+}
+
+export function formatRating(value: unknown): string {
+  return typeof value === 'number' ? `${value.toFixed(1)} ★` : '';
+}
+
 export function applyRandomLiveTick(rows: Employee[]): {
   nextRows: Employee[];
   updated: Employee[];
 } {
   const nextRows = [...rows];
   const updated: Employee[] = [];
-  const count = Math.min(2, nextRows.length);
+  if (nextRows.length === 0) return { nextRows, updated };
+
+  const visibleWindow = Math.min(25, nextRows.length);
   const picked = new Set<number>();
 
-  while (picked.size < count) {
+  // Bias 2 updates toward the top rows so cell change flashes are immediately visible
+  while (picked.size < Math.min(2, visibleWindow)) {
+    picked.add(Math.floor(Math.random() * visibleWindow));
+  }
+  if (nextRows.length > visibleWindow) {
     picked.add(Math.floor(Math.random() * nextRows.length));
   }
 
   let first = true;
   for (const idx of picked) {
     const emp = nextRows[idx]!;
-    const delta = (Math.random() > 0.48 ? 1 : -1) * (1500 + Math.floor(Math.random() * 4500));
-    const nextSalary = Math.max(85000, Math.min(185000, emp.salary + delta));
+    const delta = (Math.random() > 0.48 ? 1 : -1) * (1500 + Math.floor(Math.random() * 5500));
+    const nextSalary = Math.max(78000, Math.min(260000, emp.salary + delta));
+    const nextTotalComp = Math.round(nextSalary * (1 + emp.bonusPct / 100));
+    const utilDelta = Math.random() > 0.5 ? 5 : -5;
+    const nextUtilization = Math.max(50, Math.min(100, emp.utilization + utilDelta));
     const nextStatus =
       first && Math.random() > 0.55
         ? STATUSES[(STATUSES.indexOf(emp.status) + 1) % STATUSES.length]!
         : emp.status;
     first = false;
 
-    const nextEmp: Employee = { ...emp, salary: nextSalary, status: nextStatus };
+    const nextEmp: Employee = {
+      ...emp,
+      salary: nextSalary,
+      totalComp: nextTotalComp,
+      utilization: nextUtilization,
+      status: nextStatus,
+    };
     nextRows[idx] = nextEmp;
     updated.push(nextEmp);
   }

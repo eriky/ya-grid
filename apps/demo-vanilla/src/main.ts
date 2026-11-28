@@ -12,16 +12,23 @@ import {
   type DatasetMode,
   DEPARTMENTS,
   type Employee,
+  formatCompactSalary,
+  formatPercent,
+  formatRating,
   formatSalary,
   generateLargeEmployees,
+  LEVELS,
   LOCATIONS,
   loadSavedGridState,
+  REGIONS,
   SAMPLE_EMPLOYEES,
   STATUSES,
   saveGridState,
+  TEAMS,
+  WORK_MODES,
 } from './demo-data';
 
-const STATE_KEY = 'ya-grid-demo-state-v2';
+const STATE_KEY = 'ya-grid-demo-state-v3';
 
 document.body.style.cssText =
   "margin:0;font-family:system-ui,-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;background:#f8fafc;color:#0f172a;";
@@ -33,14 +40,15 @@ app.innerHTML = `
       <div>
         <h1 style="margin:0; font-size:22px;">YA-Grid — Vanilla TypeScript Playground</h1>
         <p style="margin:4px 0 0; color:#64748b; font-size:13.5px;">
-          Multi-level headers · Master–Detail · Pinned summary · Text wrap · Virtual 10k · Server-side 50k · Inline editing · CSV export
+          20 columns · 500–50k rows · Server-side 100k · Pinned L/R · Master–Detail · Inline editing · CSV export
         </p>
       </div>
       <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
         <select id="datasetSelect" class="demo-select" aria-label="Dataset mode">
-          <option value="standard">Data: 24 rows (Paginated)</option>
+          <option value="standard">Data: 500 rows (Paginated)</option>
           <option value="virtual10k">Data: 10,000 rows (Virtualized)</option>
-          <option value="serverSide">Data: Server-Side (50k async)</option>
+          <option value="virtual50k">Data: 50,000 rows (Virtualized)</option>
+          <option value="serverSide">Data: Server-Side (100k async)</option>
         </select>
         <button id="wrapBtn" type="button" style="height:32px; padding:0 11px; border-radius:6px; border:1px solid #2563eb; background:#2563eb; color:#fff; font-size:13px; font-weight:600; cursor:pointer;">Wrap Text: On</button>
         <button id="liveBtn" type="button" style="height:32px; padding:0 11px; border-radius:6px; border:1px solid #cbd5e1; background:#fff; color:#0f172a; font-size:13px; font-weight:600; cursor:pointer;">▶ Live Updates</button>
@@ -63,6 +71,7 @@ app.innerHTML = `
 const statusColors: Record<Employee['status'], { bg: string; fg: string }> = {
   Active: { bg: '#dcfce7', fg: '#166534' },
   Remote: { bg: '#dbeafe', fg: '#1e40af' },
+  Onboarding: { bg: '#f3e8ff', fg: '#6b21a8' },
   'On Leave': { bg: '#fef3c7', fg: '#92400e' },
 };
 
@@ -89,7 +98,7 @@ function buildColumnDefs(): ColumnDefItem<Employee>[] {
         {
           field: 'name',
           headerName: 'Employee',
-          width: 170,
+          width: 172,
           pinned: 'left',
           filter: 'text',
           floatingFilter: true,
@@ -105,7 +114,7 @@ function buildColumnDefs(): ColumnDefItem<Employee>[] {
         {
           field: 'department',
           headerName: 'Department',
-          width: 135,
+          width: 136,
           filter: 'set',
           floatingFilter: true,
           editable: true,
@@ -113,17 +122,61 @@ function buildColumnDefs(): ColumnDefItem<Employee>[] {
           cellEditorParams: { values: DEPARTMENTS },
         },
         {
+          field: 'team',
+          headerName: 'Team',
+          width: 146,
+          filter: 'set',
+          floatingFilter: true,
+          editable: true,
+          cellEditor: 'select',
+          cellEditorParams: { values: TEAMS },
+        },
+        {
           field: 'role',
           headerName: 'Role',
-          width: 195,
+          width: 205,
           filter: 'text',
           floatingFilter: true,
           editable: true,
         },
         {
+          field: 'level',
+          headerName: 'Level',
+          width: 92,
+          filter: 'set',
+          floatingFilter: true,
+          editable: true,
+          cellEditor: 'select',
+          cellEditorParams: { values: LEVELS },
+        },
+        {
+          field: 'manager',
+          headerName: 'Manager',
+          width: 158,
+          filter: 'text',
+          floatingFilter: true,
+          editable: true,
+        },
+      ],
+    },
+    {
+      groupId: 'location',
+      headerName: 'Location & Status',
+      children: [
+        {
+          field: 'region',
+          headerName: 'Region',
+          width: 102,
+          filter: 'set',
+          floatingFilter: true,
+          editable: true,
+          cellEditor: 'select',
+          cellEditorParams: { values: REGIONS },
+        },
+        {
           field: 'location',
-          headerName: 'Location',
-          width: 128,
+          headerName: 'Office',
+          width: 134,
           filter: 'set',
           floatingFilter: true,
           editable: true,
@@ -133,7 +186,7 @@ function buildColumnDefs(): ColumnDefItem<Employee>[] {
         {
           field: 'status',
           headerName: 'Status',
-          width: 118,
+          width: 122,
           filter: 'set',
           floatingFilter: true,
           editable: true,
@@ -148,25 +201,79 @@ function buildColumnDefs(): ColumnDefItem<Employee>[] {
             return pill;
           },
         },
+        {
+          field: 'workMode',
+          headerName: 'Work Mode',
+          width: 112,
+          filter: 'set',
+          floatingFilter: true,
+          editable: true,
+          cellEditor: 'select',
+          cellEditorParams: { values: WORK_MODES },
+        },
       ],
     },
     {
-      groupId: 'compensation',
-      headerName: 'Compensation & Notes',
+      groupId: 'performance',
+      headerName: 'Performance',
       children: [
         {
-          field: 'salary',
-          headerName: 'Salary',
-          width: 155,
+          field: 'performance',
+          headerName: 'Rating',
+          width: 112,
           dataType: 'number',
           filter: 'number',
           editable: true,
           cellEditor: 'number',
-          cellEditorParams: { min: 40000, max: 300000, step: 1000 },
+          cellEditorParams: { min: 1, max: 5, step: 0.1 },
+          aggFunc: 'avg',
+          valueFormatter: ({ value }) => formatRating(value),
+          summaryFormatter: ({ value }) => `Avg ${formatRating(value)}`,
+        },
+        {
+          field: 'utilization',
+          headerName: 'Capacity',
+          width: 110,
+          dataType: 'number',
+          filter: 'number',
+          editable: true,
+          cellEditor: 'number',
+          cellEditorParams: { min: 0, max: 100, step: 5 },
+          aggFunc: 'avg',
+          valueFormatter: ({ value }) => formatPercent(value),
+          summaryFormatter: ({ value }) => `Avg ${formatPercent(value)}`,
+        },
+        {
+          field: 'projects',
+          headerName: 'Projects',
+          width: 100,
+          dataType: 'number',
+          filter: 'number',
+          editable: true,
+          cellEditor: 'number',
+          cellEditorParams: { min: 0, max: 15, step: 1 },
+          aggFunc: 'sum',
+          summaryFormatter: ({ value }) => `${value} active`,
+        },
+      ],
+    },
+    {
+      groupId: 'compensation',
+      headerName: 'Compensation & Profile',
+      children: [
+        {
+          field: 'salary',
+          headerName: 'Base Salary',
+          width: 156,
+          dataType: 'number',
+          filter: 'number',
+          editable: true,
+          cellEditor: 'number',
+          cellEditorParams: { min: 40000, max: 350000, step: 1000 },
           validator: ({ value }) => {
             const n = Number(value);
-            if (Number.isNaN(n) || n < 40000 || n > 300000) {
-              return 'Salary must be $40,000–$300,000';
+            if (Number.isNaN(n) || n < 40000 || n > 350000) {
+              return 'Salary must be $40,000–$350,000';
             }
             return null;
           },
@@ -174,7 +281,7 @@ function buildColumnDefs(): ColumnDefItem<Employee>[] {
           summaryFormatter: ({ value }) => `Avg ${formatSalary(value)}`,
           valueFormatter: ({ value }) => formatSalary(value),
           cellRenderer: ({ value, formattedValue }) => {
-            const pct = Math.min(100, Math.max(8, Math.round((Number(value ?? 0) / 170000) * 100)));
+            const pct = Math.min(100, Math.max(8, Math.round((Number(value ?? 0) / 250000) * 100)));
             const wrapEl = document.createElement('div');
             wrapEl.style.cssText = 'display:flex;flex-direction:column;gap:3px;width:100%;';
             const lbl = document.createElement('span');
@@ -191,6 +298,19 @@ function buildColumnDefs(): ColumnDefItem<Employee>[] {
           },
         },
         {
+          field: 'bonusPct',
+          headerName: 'Bonus %',
+          width: 102,
+          dataType: 'number',
+          filter: 'number',
+          editable: true,
+          cellEditor: 'number',
+          cellEditorParams: { min: 0, max: 40, step: 1 },
+          aggFunc: 'avg',
+          valueFormatter: ({ value }) => formatPercent(value),
+          summaryFormatter: ({ value }) => `Avg ${formatPercent(value)}`,
+        },
+        {
           field: 'hiredAt',
           headerName: 'Hired',
           width: 118,
@@ -200,11 +320,17 @@ function buildColumnDefs(): ColumnDefItem<Employee>[] {
           cellEditor: 'date',
         },
         {
+          field: 'email',
+          headerName: 'Email',
+          width: 225,
+          filter: 'text',
+          editable: true,
+        },
+        {
           field: 'notes',
           headerName: 'Notes',
-          width: 260,
+          width: 280,
           minWidth: 240,
-          flex: 1,
           filter: 'text',
           editable: true,
           wrapText: wrap,
@@ -212,11 +338,29 @@ function buildColumnDefs(): ColumnDefItem<Employee>[] {
         },
       ],
     },
+    {
+      groupId: 'totals',
+      headerName: 'Total Comp',
+      children: [
+        {
+          field: 'totalComp',
+          headerName: 'Annual Total',
+          width: 142,
+          pinned: 'right',
+          dataType: 'number',
+          filter: 'number',
+          valueGetter: ({ data }) => Math.round(data.salary * (1 + data.bonusPct / 100)),
+          valueFormatter: ({ value }) => formatSalary(value),
+          aggFunc: 'sum',
+          summaryFormatter: ({ value }) => `Sum ${formatCompactSalary(value)}`,
+        },
+      ],
+    },
   ];
 }
 
 const selectedBadge = document.getElementById('selectedBadge')!;
-const serverDatasource = createMockServerDatasource(50000);
+const serverDatasource = createMockServerDatasource(100000);
 let rows = SAMPLE_EMPLOYEES.map((e) => ({ ...e }));
 
 const api = createGrid<Employee>(document.getElementById('grid')!, {
@@ -227,32 +371,36 @@ const api = createGrid<Employee>(document.getElementById('grid')!, {
   masterDetail: true,
   detailCellRenderer: ({ data: emp }) => {
     const colors = statusColors[emp.status] ?? { bg: '#e2e8f0', fg: '#334155' };
+    const totalComp = Math.round(emp.salary * (1 + emp.bonusPct / 100));
     const card = document.createElement('div');
     card.style.cssText = 'display:flex;flex-direction:column;gap:8px;';
     card.innerHTML = `
       <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;">
-        <div><strong>${emp.name}</strong><span style="color:var(--ya-text-secondary,#64748b);font-size:13px;"> · ${emp.role} (${emp.department})</span></div>
+        <div><strong>${emp.name}</strong><span style="color:var(--ya-text-secondary,#64748b);font-size:13px;"> · ${emp.role} (${emp.department} / ${emp.team} · ${emp.level})</span></div>
         <span style="display:inline-flex;padding:2px 9px;border-radius:999px;font-size:12px;font-weight:600;background:${colors.bg};color:${colors.fg};">${emp.status}</span>
       </div>
       <p style="margin:0;font-size:13px;color:var(--ya-text-secondary,#475569);">${emp.notes}</p>
       <div style="display:flex;flex-wrap:wrap;gap:20px;padding-top:6px;border-top:1px solid var(--ya-border-color,#e2e8f0);">
         <div style="display:flex;flex-direction:column;gap:2px;"><span style="font-size:11px;text-transform:uppercase;color:var(--ya-text-secondary,#64748b);">Base Salary</span><span style="font-size:13.5px;font-weight:600;">${formatSalary(emp.salary)}</span></div>
-        <div style="display:flex;flex-direction:column;gap:2px;"><span style="font-size:11px;text-transform:uppercase;color:var(--ya-text-secondary,#64748b);">Est. 15% Bonus</span><span style="font-size:13.5px;font-weight:600;">${formatSalary(Math.round(emp.salary * 0.15))}</span></div>
-        <div style="display:flex;flex-direction:column;gap:2px;"><span style="font-size:11px;text-transform:uppercase;color:var(--ya-text-secondary,#64748b);">Total Comp</span><span style="font-size:13.5px;font-weight:600;">${formatSalary(Math.round(emp.salary * 1.15))}</span></div>
-        <div style="display:flex;flex-direction:column;gap:2px;"><span style="font-size:11px;text-transform:uppercase;color:var(--ya-text-secondary,#64748b);">Location</span><span style="font-size:13.5px;font-weight:600;">${emp.location}</span></div>
+        <div style="display:flex;flex-direction:column;gap:2px;"><span style="font-size:11px;text-transform:uppercase;color:var(--ya-text-secondary,#64748b);">Bonus (${emp.bonusPct}%)</span><span style="font-size:13.5px;font-weight:600;">${formatSalary(Math.round((emp.salary * emp.bonusPct) / 100))}</span></div>
+        <div style="display:flex;flex-direction:column;gap:2px;"><span style="font-size:11px;text-transform:uppercase;color:var(--ya-text-secondary,#64748b);">Total Comp</span><span style="font-size:13.5px;font-weight:600;">${formatSalary(totalComp)}</span></div>
+        <div style="display:flex;flex-direction:column;gap:2px;"><span style="font-size:11px;text-transform:uppercase;color:var(--ya-text-secondary,#64748b);">Rating / Capacity</span><span style="font-size:13.5px;font-weight:600;">${formatRating(emp.performance)} · ${formatPercent(emp.utilization)}</span></div>
+        <div style="display:flex;flex-direction:column;gap:2px;"><span style="font-size:11px;text-transform:uppercase;color:var(--ya-text-secondary,#64748b);">Manager</span><span style="font-size:13.5px;font-weight:600;">${emp.manager}</span></div>
+        <div style="display:flex;flex-direction:column;gap:2px;"><span style="font-size:11px;text-transform:uppercase;color:var(--ya-text-secondary,#64748b);">Office</span><span style="font-size:13.5px;font-weight:600;">${emp.location} (${emp.region} · ${emp.workMode})</span></div>
         <div style="display:flex;flex-direction:column;gap:2px;"><span style="font-size:11px;text-transform:uppercase;color:var(--ya-text-secondary,#64748b);">Hired</span><span style="font-size:13.5px;font-weight:600;">${emp.hiredAt}</span></div>
+        <div style="display:flex;flex-direction:column;gap:2px;"><span style="font-size:11px;text-transform:uppercase;color:var(--ya-text-secondary,#64748b);">Email</span><span style="font-size:13.5px;font-weight:600;">${emp.email}</span></div>
       </div>
     `;
     return card;
   },
   pinnedBottomSummary: { label: 'Summary', labelColId: 'name' },
-  globalSearch: { placeholder: 'Search name, role, city, department, notes…' },
+  globalSearch: { placeholder: 'Search name, team, role, manager, office, department, notes…' },
   columnChooser: true,
   csvExport: { fileName: 'ya-grid-employees.csv' },
   rowSelection: 'multiple',
   pagination: true,
-  paginationPageSize: 10,
-  paginationPageSizeSelector: [5, 10, 25, 50],
+  paginationPageSize: 25,
+  paginationPageSizeSelector: [10, 25, 50, 100],
   initialState: loadSavedGridState(STATE_KEY),
   enableCellChangeFlash: true,
   onSelectionChanged: ({ selectedRows }) => {
@@ -313,8 +461,8 @@ document.getElementById('datasetSelect')!.addEventListener('change', (e) => {
       columnDefs: buildColumnDefs(),
       rowData: rows,
     });
-  } else if (datasetMode === 'virtual10k') {
-    rows = generateLargeEmployees(10000);
+  } else if (datasetMode === 'virtual10k' || datasetMode === 'virtual50k') {
+    rows = generateLargeEmployees(datasetMode === 'virtual50k' ? 50000 : 10000);
     api.updateOptions({
       rowModelType: 'clientSide',
       pagination: false,
