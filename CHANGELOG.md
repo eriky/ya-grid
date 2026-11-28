@@ -5,6 +5,18 @@ All notable changes to **YA-Grid** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.3.1] - 2026-11-29
+
+### Added
+- **Automated npm publishing (`.github/workflows/publish.yml`):** Publishes `@ya-grid/core`, `@ya-grid/angular`, `@ya-grid/react`, and `@ya-grid/vue` in topological order with npm provenance attestation on published GitHub Releases (and manual `workflow_dispatch`).
+
+### Changed
+- **Select dropdown styling (`@ya-grid/core` & playgrounds):** Polished native `<select>` controls (`.ya-floating-select`, `.ya-popover-select`, `.ya-page-size-select`, `.ya-cell-editor-select`, and demo header controls) with a consistent `appearance: none` + SVG chevron baseline and progressive `appearance: base-select` top-layer menu styling on desktop hover devices while preserving native mobile OS pickers.
+- **Playgrounds (Angular, React, Vue, Vanilla):** Expanded all four demos to 20 columns across 6 column groups (including left- and right-pinned zones), 500 default paginated rows, 10k & 50k virtualized modes, and a lazy-initialized 100k async server-side dataset.
+
+### Fixed
+- **`@ya-grid/core` README:** Corrected `pinnedBottomSummary` example option name from `labelColumn` to `labelColId`.
+
 ## [0.3.0] - 2026-11-28
 
 ### Added

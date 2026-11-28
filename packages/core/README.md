@@ -22,7 +22,7 @@ const grid = createGrid(document.getElementById('grid')!, {
   ],
   globalSearch: true,
   pagination: true,
-  pinnedBottomSummary: { labelColumn: 'name', label: 'Summary' },
+  pinnedBottomSummary: { labelColId: 'name', label: 'Summary' },
 });
 ```
 
