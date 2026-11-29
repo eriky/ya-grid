@@ -5,6 +5,32 @@ All notable changes to **YA-Grid** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.8.0] - 2026-11-29
+
+### Added
+- **Content-height layout:** `heightMode: 'content'` makes the grid as tall as its rows and lets the page (or the nearest scrolling ancestor) scroll them, still virtualized against what is on screen. `maxHeight` caps the height, after which the grid scrolls inside. Forwarded by all adapters, whose host elements then follow the grid's height instead of filling their container.
+- **Sticky header:** in content mode the group headers, column headers, floating filters and pinned top rows stick together at the top of the screen (`stickyHeader: boolean | { top }`, e.g. `{ top: 'var(--topbar-h)' }` below an app bar). The horizontal scrollbar sticks to the bottom of the screen, and keyboard navigation keeps the focused cell clear of the header.
+- **`ColDef.cellSubtitle`** (and `cellSubtitlePosition: 'inline' | 'below'`): muted secondary text next to the value, such as an ID beside a name. It is searched by the quick filter, matched by the column's text filter and shown in the cell tooltip.
+- **`ColDef.filterValues`:** set filter options supplied by the column, as an array or as a function of the values found in the data.
+- **Floating number filter comparisons:** type `<20`, `<=20`, `>50`, `>=50`, `!=0` or a range `10-20`. A filter chosen in the column menu shows the same way (e.g. `>10`).
+- **Active filters in the floating row:** filterable columns without a floating control show their active filter as a summary (`< 20`, `3 selected`) with a clear button.
+- **`density: 'comfortable'`** with 44px rows.
+- **`singleClickEdit`** (grid option and `ColDef` override): start editing on a single click.
+- **`treeToggleLabel`** to name tree expand/collapse buttons.
+- **Typed `yaCell` templates in Angular:** `[yaCellRows]="rows()"` types `let-row="data"`.
+- **Tokens** for group header and detail label styling: `--ya-header-group-font-size`, `--ya-header-group-text-transform`, `--ya-header-group-letter-spacing`, `--ya-detail-label-text-transform`, `--ya-detail-label-letter-spacing`.
+
+### Changed
+- **The grid uses the host page's font.** `--ya-font-family` is unset by default; set it to use another font (the old default was `system-ui, …`).
+- **The floating number filter is a text input,** so comparisons can be typed. A plain number means "equals"; the input shows the operator of a filter set in the column menu.
+- **The floating set filter shows `N selected`** instead of `All` when several values are chosen in the column menu.
+- **The header rows sit in a `.ya-header-stack` wrapper** (`display: contents` unless the header is sticky).
+
+### Fixed
+- **Tree group rows re-render their aggregates** when `rowData` is replaced, rows are updated through `applyTransaction`, or a cell is edited. Before, they kept the old values until the next full redraw.
+- **Tree toggle buttons are named after the tree cell's displayed value** for real rows ("Toggle Anouk Mulder") instead of the path segment or row ID.
+- **Empty cells in set filters** are always `(Blank)`; an empty string no longer collides with the floating filter's `All` option. In tree data, empty values of parent rows are not offered.
+
 ## [0.7.0] - 2026-11-29
 
 ### Added

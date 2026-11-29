@@ -17,6 +17,11 @@ export interface YaCellTemplateContext<TData = Record<string, unknown>, TValue =
 })
 export class YaCellDirective<TData = Record<string, unknown>, TValue = unknown> {
   readonly colId = input.required<string>({ alias: 'yaCell' });
+  /**
+   * Optional type-inference binding: `[yaCellRows]="rowData()"` types `let-row="data"`
+   * (and `node`) as the grid's row type in strict templates.
+   */
+  readonly rows = input<readonly TData[] | undefined>(undefined, { alias: 'yaCellRows' });
   readonly templateRef = inject(TemplateRef<YaCellTemplateContext<TData, TValue>>);
 
   static ngTemplateContextGuard<TData, TValue>(

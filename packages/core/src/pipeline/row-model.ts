@@ -7,7 +7,13 @@ import type {
   RowNode,
   SortModelItem,
 } from '../api/types.js';
-import { filterRowNodes, getFormattedCellValue, getRawCellValue } from './filter-engine.js';
+import {
+  BLANK_SET_KEY,
+  filterRowNodes,
+  getFormattedCellValue,
+  getRawCellValue,
+  setFilterKey,
+} from './filter-engine.js';
 import { sortRowNodes } from './sort-engine.js';
 import { buildTreeResult, clearTreeMetadata, type TreeBuildConfig } from './tree-model.js';
 
@@ -332,21 +338,32 @@ export class RowModel<TData = Record<string, unknown>> {
     };
   }
 
-  getDistinctValues(colDef: ResolvedColDef<TData, unknown>, api: GridApi<TData>): string[] {
+  /**
+   * Distinct set filter keys of a column. With `skipBlankParents` (tree data), empty values
+   * of rows that have children are left out: parents stay visible while a descendant
+   * matches, so a blank choice for them filters nothing.
+   */
+  getDistinctValues(
+    colDef: ResolvedColDef<TData, unknown>,
+    api: GridApi<TData>,
+    skipBlankParents = false,
+  ): string[] {
     if (this.mode === 'serverSide' && this.serverDistinctValues[colDef.colId]) {
       return [...this.serverDistinctValues[colDef.colId]!];
     }
-    const cached = this.distinctCache.get(colDef.colId);
+    const cacheKey = skipBlankParents ? `${colDef.colId}\u0001tree` : colDef.colId;
+    const cached = this.distinctCache.get(cacheKey);
     if (cached) return [...cached];
     const values = new Set<string>();
     for (const node of this.allNodes) {
       const raw = getRawCellValue(node, colDef, api);
-      const formatted = getFormattedCellValue(node, colDef, raw, api);
-      values.add(formatted || (raw == null ? '(Blank)' : String(raw)));
+      const key = setFilterKey(raw, getFormattedCellValue(node, colDef, raw, api));
+      if (skipBlankParents && key === BLANK_SET_KEY && node.hasChildren) continue;
+      values.add(key);
     }
     const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
     const sorted = [...values].sort((a, b) => collator.compare(a, b));
-    this.distinctCache.set(colDef.colId, sorted);
+    this.distinctCache.set(cacheKey, sorted);
     return [...sorted];
   }
 }

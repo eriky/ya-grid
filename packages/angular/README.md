@@ -64,6 +64,7 @@ export class ExampleComponent {
   through the API (`api.setTheme(...)`, rows added with `api.applyTransaction(...)`).
 - `getApi()` already returns the API inside a `(gridReady)` handler.
 - Adding or removing `yaCell` / `yaDetail` templates re-renders the cells that use them.
+- Typed cell templates: `<ng-template yaCell="device" [yaCellRows]="devices()" let-row="data">` types `row` as the row type, so strict templates check `row.name` without `$any()`.
 - Custom cell editors: `<ng-template yaEditor="tags" let-p>` registers an editor named `tags` for `cellEditor: 'tags'` (also from the per-row function form). The context has `value`, `setValue(value)` and `stopEditing(cancel?)`. Import `YaEditorDirective`. Components work too, through `[cellEditors]="{ tags: TagsEditorComponent }"`. See the [guide](../../docs/guides.md#custom-cell-editors).
 
 ### Component cell renderers

@@ -261,6 +261,8 @@ export class YaGridCore<TData = Record<string, unknown>> {
       getTreeColumnId: () => this.resolveTreeColumnId(),
       getTreeShowChildCount: () => this.options.treeShowChildCount !== false,
       getTreeIndentPx: () => this.options.treeIndentPx ?? 22,
+      getTreeToggleLabel: () => this.options.treeToggleLabel,
+      isSingleClickEdit: (col) => col.singleClickEdit ?? this.options.singleClickEdit ?? false,
       onToggleTreeNodeExpanded: (rowId) => this.api.toggleTreeNodeExpanded(rowId),
       onSetTreeNodeExpanded: (rowId, expanded) => this.api.setTreeNodeExpanded(rowId, expanded),
       getSortModel: () => this.sortModel,
@@ -270,7 +272,9 @@ export class YaGridCore<TData = Record<string, unknown>> {
       getColumnChooserEnabled: () => Boolean(this.options.columnChooser),
       getCsvExportEnabled: () => Boolean(this.options.csvExport),
       getVirtualizationConfig: () => normalizeVirtualization(this.options.virtualization),
-      getRowHeightPx: () => this.options.rowHeight ?? (this.density === 'compact' ? 30 : 40),
+      getRowHeightPx: () =>
+        this.options.rowHeight ??
+        (this.density === 'compact' ? 30 : this.density === 'comfortable' ? 44 : 40),
       getDetailRowHeight: () => this.options.detailRowHeight,
       getDetailCellRenderer: () => this.options.detailCellRenderer,
       isExpandOnRowClick: () => Boolean(this.options.masterDetail && this.options.expandOnRowClick),
@@ -289,7 +293,15 @@ export class YaGridCore<TData = Record<string, unknown>> {
           : [10, 25, 50, 100],
       getDistinctValues: (colId) => {
         const col = this.columnController.getColumn(colId);
-        return col ? this.rowModel.getDistinctValues(col, this.api) : [];
+        if (!col) return [];
+        const fv = col.filterValues;
+        if (Array.isArray(fv)) return [...fv];
+        const values = this.rowModel.getDistinctValues(
+          col,
+          this.api,
+          Boolean(this.options.treeData),
+        );
+        return typeof fv === 'function' ? fv({ values, colDef: col, api: this.api }) : values;
       },
       getMountAdapter: () => this.options.componentMountAdapter,
       getLoading: () => this.loading,
@@ -379,6 +391,9 @@ export class YaGridCore<TData = Record<string, unknown>> {
       rowHeight: this.options.rowHeight,
       headerHeight: this.options.headerHeight,
       ariaLabel: this.options.ariaLabel,
+      heightMode: this.options.heightMode,
+      maxHeight: this.options.maxHeight,
+      stickyHeader: this.options.stickyHeader,
     });
   }
 
@@ -869,6 +884,7 @@ export class YaGridCore<TData = Record<string, unknown>> {
     bodyMode?: RenderBodyMode,
   ): void {
     if (this.destroyed) return;
+    const aggBefore = cellChanges ? this.snapshotTreeAggregates() : null;
     this.rowModel.recompute(
       this.columnController.getAllColumns(),
       this.filterModel,
@@ -878,8 +894,52 @@ export class YaGridCore<TData = Record<string, unknown>> {
       this.buildTreeConfig(),
     );
     const selectionPruned = this.syncSelectionAndExpansion();
+    if (cellChanges && aggBefore) this.addTreeAggregateChanges(cellChanges, aggBefore);
     this.renderer.renderDataUpdate(cellChanges, bodyMode);
     if (selectionPruned) this.emitSelectionChanged();
+  }
+
+  /**
+   * Tree data: aggregated values of the displayed rows with children, by row and column.
+   * Group rows are rebuilt with the same ids when their descendants change, so a patch that
+   * only follows changed leaves would leave their aggregates stale.
+   */
+  private snapshotTreeAggregates(): Map<string, unknown[]> | null {
+    if (!this.options.treeData) return null;
+    const aggCols = this.columnController.getAllColumns().filter((c) => c.aggFunc);
+    if (aggCols.length === 0) return null;
+    const out = new Map<string, unknown[]>();
+    for (const node of this.rowModel.getDisplayedNodes()) {
+      if (!node.isGroupRow && !node.hasChildren) continue;
+      out.set(
+        node.id,
+        aggCols.map((c) => getRawCellValue(node, c, this.api)),
+      );
+    }
+    return out;
+  }
+
+  /** Marks the aggregate cells (and rows) whose values differ from the snapshot. */
+  private addTreeAggregateChanges(
+    cellChanges: Map<string, CellChangePatch>,
+    before: Map<string, unknown[]>,
+  ): void {
+    const aggCols = this.columnController.getAllColumns().filter((c) => c.aggFunc);
+    for (const node of this.rowModel.getDisplayedNodes()) {
+      if (!node.isGroupRow && !node.hasChildren) continue;
+      const prev = before.get(node.id);
+      let rowChanged = !prev;
+      aggCols.forEach((col, i) => {
+        const value = getRawCellValue(node, col, this.api);
+        if (prev && Object.is(prev[i], value)) return;
+        rowChanged = true;
+        const key = `${node.id}\u0001${col.colId}`;
+        if (!cellChanges.has(key)) cellChanges.set(key, {});
+      });
+      if (rowChanged && !cellChanges.has(`${node.id}\u0001`)) {
+        cellChanges.set(`${node.id}\u0001`, {});
+      }
+    }
   }
 
   private handleRowClick(node: RowNode<TData>, event: MouseEvent): void {
@@ -1110,6 +1170,11 @@ export class YaGridCore<TData = Record<string, unknown>> {
         const prevTreeColumnId = this.options.treeColumnId;
         const prevGroupDefaultExpanded = this.options.groupDefaultExpanded;
         const prevRenderOnly = RENDER_ONLY_OPTION_KEYS.map((key) => this.options[key]);
+        const prevLayout = [
+          this.options.heightMode,
+          this.options.maxHeight,
+          this.options.stickyHeader,
+        ] as const;
 
         const prevSnapshot =
           this.rowModel.getMode() === 'clientSide' &&
@@ -1275,14 +1340,21 @@ export class YaGridCore<TData = Record<string, unknown>> {
         const rowSizingChanged =
           this.density !== prevDensity ||
           ('rowHeight' in partial && partial.rowHeight !== prevRowHeight);
+        const layoutChanged =
+          ('heightMode' in partial && partial.heightMode !== prevLayout[0]) ||
+          ('maxHeight' in partial && partial.maxHeight !== prevLayout[1]) ||
+          ('stickyHeader' in partial && !shallowEqual(partial.stickyHeader, prevLayout[2]));
         if (
           this.theme !== prevTheme ||
           rowSizingChanged ||
+          layoutChanged ||
           partial.headerHeight !== undefined ||
           partial.ariaLabel !== undefined
         ) {
           this.applyAppearance();
         }
+        // Another layout means another visible row range
+        if (layoutChanged && !structuralChange && !needsServerFetch) this.renderer.renderBody();
 
         if (needsServerFetch) {
           this.renderer.renderAll();

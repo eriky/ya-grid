@@ -261,7 +261,7 @@ describe('master-detail', () => {
 });
 
 describe('filters', () => {
-  it('floating filter keeps the operator chosen in the filter popover', () => {
+  it('floating number filter shows the operator chosen in the filter popover and keeps it', () => {
     vi.useFakeTimers();
     const el = host();
     const api = createGrid(el, {
@@ -270,7 +270,8 @@ describe('filters', () => {
     });
     api.setColumnFilter('n', { filterType: 'number', operator: 'greaterThan', value: 10 });
     const input = el.querySelector('.ya-floating-input') as HTMLInputElement;
-    input.value = '20';
+    expect(input.value).toBe('>10');
+    input.value = '>20';
     input.dispatchEvent(new Event('input'));
     vi.advanceTimersByTime(200);
     expect(api.getFilterModel().n).toEqual({

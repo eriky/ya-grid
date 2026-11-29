@@ -9,6 +9,7 @@ import type {
   DetailCellRenderer,
   DetailCellRendererParams,
   FilterModel,
+  FilterType,
   GlobalSearchConfig,
   GridApi,
   GridDensity,
@@ -22,6 +23,7 @@ import type {
   RowSelectionConfig,
   SortModelItem,
   TextFilterOperator,
+  TreeToggleLabelParams,
   VanillaCellEditorInstance,
   VirtualizationConfig,
 } from '../api/types.js';
@@ -33,10 +35,16 @@ import {
 } from '../editing/cell-editors.js';
 import {
   formatLocalDate,
+  getCellSubtitle,
   getFormattedCellValue,
   getRawCellValue,
   resolveColumnFilterType,
 } from '../pipeline/filter-engine.js';
+import {
+  describeFilterModel,
+  formatNumberFilterText,
+  parseNumberFilterText,
+} from '../pipeline/filter-text.js';
 import type { HeaderCheckboxState } from '../selection/selection-controller.js';
 import { VirtualHeightIndex } from './virtual-height-index.js';
 
@@ -71,6 +79,8 @@ export interface RendererCallbacks<TData> {
   getTreeColumnId: () => string | null;
   getTreeShowChildCount: () => boolean;
   getTreeIndentPx: () => number;
+  isSingleClickEdit: (col: ResolvedColDef<TData, unknown>) => boolean;
+  getTreeToggleLabel: () => ((params: TreeToggleLabelParams<TData>) => string) | undefined;
   onToggleTreeNodeExpanded: (rowId: string) => void;
   onSetTreeNodeExpanded: (rowId: string, expanded: boolean) => void;
   getSortModel: () => SortModelItem[];
@@ -249,6 +259,7 @@ export function dependsOnRowData<TData>(col: ResolvedColDef<TData, unknown>): bo
     col.cellRenderer !== undefined ||
     typeof col.cellClass === 'function' ||
     typeof col.editable === 'function' ||
+    typeof col.cellSubtitle === 'function' ||
     typeof col.cellEditor === 'function' ||
     typeof col.cellEditorParams === 'function'
   );
@@ -259,6 +270,9 @@ const NARROW_GRID_WIDTH = 600;
 
 /** Value shown for empty cells in set filters; never a real editor option. */
 const BLANK_SET_VALUE = '(Blank)';
+
+/** Value of the floating set filter's "N selected" placeholder option. */
+const FLOATING_MULTI_VALUE = '\u0001ya-multi';
 
 export class DomRenderer<TData = Record<string, unknown>> {
   private readonly host: HTMLElement;
@@ -339,6 +353,10 @@ export class DomRenderer<TData = Record<string, unknown>> {
   private scrolledRightState = false;
   private rowHeightPx = 40;
   private pendingScrollTop: number | null = null;
+  /** Content height without `maxHeight`: the page (or a scrolling ancestor) scrolls the rows. */
+  private pageScroll = false;
+  private pageScrollHandler: (() => void) | null = null;
+  private headerStackEl!: HTMLDivElement;
   private rowHeightProbeEl: HTMLDivElement | null = null;
   private lastViewportHeight = 0;
   private editingCell: {
@@ -355,6 +373,8 @@ export class DomRenderer<TData = Record<string, unknown>> {
   private searchDebounceTimer: ReturnType<typeof setTimeout> | null = null;
   private floatingDebounceTimers = new Map<string, ReturnType<typeof setTimeout>>();
   private floatingLayoutSignature = '';
+  /** Floating row cells of filterable columns without a floating control. */
+  private floatingSummaryCells = new Map<string, HTMLElement>();
   private floatingControls = new Map<string, HTMLInputElement | HTMLSelectElement>();
   private paginationBuilt = false;
   private paginationRangeEl: HTMLSpanElement | null = null;
@@ -423,11 +443,17 @@ export class DomRenderer<TData = Record<string, unknown>> {
 
     this.rootEl.appendChild(this.surfaceEl);
 
+    // Everything above the body (group headers, headers, floating filters, pinned top
+    // rows). `display: contents` unless the header is sticky, which moves it as one block.
+    this.headerStackEl = document.createElement('div');
+    this.headerStackEl.className = 'ya-header-stack';
+    this.surfaceEl.appendChild(this.headerStackEl);
+
     // Multi-level Header Group Rows (hidden when flat columns)
     this.headerGroupsRootEl = document.createElement('div');
     this.headerGroupsRootEl.className = 'ya-header-groups-root';
     this.headerGroupsRootEl.hidden = true;
-    this.surfaceEl.appendChild(this.headerGroupsRootEl);
+    this.headerStackEl.appendChild(this.headerGroupsRootEl);
 
     // Header Row (3 zones)
     this.headerRootEl = document.createElement('div');
@@ -444,7 +470,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
     this.headerRightEl = document.createElement('div');
     this.headerRightEl.className = 'ya-zone-right';
     this.headerRootEl.append(this.headerLeftEl, this.headerCenterEl, this.headerRightEl);
-    this.surfaceEl.appendChild(this.headerRootEl);
+    this.headerStackEl.appendChild(this.headerRootEl);
 
     // Floating Filter Row (3 zones)
     this.floatingRootEl = document.createElement('div');
@@ -460,13 +486,13 @@ export class DomRenderer<TData = Record<string, unknown>> {
     this.floatingRightEl = document.createElement('div');
     this.floatingRightEl.className = 'ya-zone-right';
     this.floatingRootEl.append(this.floatingLeftEl, this.floatingCenterEl, this.floatingRightEl);
-    this.surfaceEl.appendChild(this.floatingRootEl);
+    this.headerStackEl.appendChild(this.floatingRootEl);
 
     // Pinned Top Summary Rows
     this.pinnedTopRootEl = document.createElement('div');
     this.pinnedTopRootEl.className = 'ya-pinned-top-root';
     this.pinnedTopRootEl.hidden = true;
-    this.surfaceEl.appendChild(this.pinnedTopRootEl);
+    this.headerStackEl.appendChild(this.pinnedTopRootEl);
 
     // Body Viewport (3 zones)
     this.bodyViewportEl = document.createElement('div');
@@ -609,6 +635,14 @@ export class DomRenderer<TData = Record<string, unknown>> {
     if (typeof ResizeObserver !== 'undefined') {
       this.resizeObserver = new ResizeObserver((entries) => {
         for (const entry of entries) {
+          if (entry.target === this.headerStackEl) {
+            // Lets focused cells scroll clear of a sticky header (scroll-margin-top)
+            this.rootEl.style.setProperty(
+              '--ya-header-stack-height',
+              `${Math.ceil(this.headerStackEl.getBoundingClientRect().height)}px`,
+            );
+            continue;
+          }
           if (entry.target === this.bodyViewportEl) {
             // A taller (or shorter) viewport needs a different set of virtual rows
             const height = Math.floor(entry.contentRect.height);
@@ -628,6 +662,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
       });
       this.resizeObserver.observe(this.surfaceEl);
       this.resizeObserver.observe(this.bodyViewportEl);
+      this.resizeObserver.observe(this.headerStackEl);
     }
   }
 
@@ -637,7 +672,11 @@ export class DomRenderer<TData = Record<string, unknown>> {
     rowHeight?: number;
     headerHeight?: number;
     ariaLabel?: string;
+    heightMode?: 'fill' | 'content';
+    maxHeight?: string;
+    stickyHeader?: boolean | { top?: string };
   }): void {
+    this.applyLayout(options);
     if (options.theme === 'auto') {
       this.rootEl.removeAttribute('data-ya-theme');
     } else {
@@ -663,6 +702,46 @@ export class DomRenderer<TData = Record<string, unknown>> {
     }
 
     this.surfaceEl.setAttribute('aria-label', options.ariaLabel ?? 'Data Grid');
+  }
+
+  /** Height mode, max height and sticky header (see the GridOptions of the same names). */
+  private applyLayout(options: {
+    heightMode?: 'fill' | 'content';
+    maxHeight?: string;
+    stickyHeader?: boolean | { top?: string };
+  }): void {
+    const content = options.heightMode === 'content';
+    const pageScroll = content && !options.maxHeight;
+    const sticky = pageScroll && options.stickyHeader !== false;
+
+    if (content) this.rootEl.dataset.yaHeight = 'content';
+    else this.rootEl.removeAttribute('data-ya-height');
+    if (content && options.maxHeight) this.rootEl.style.maxHeight = options.maxHeight;
+    else this.rootEl.style.removeProperty('max-height');
+    this.rootEl.toggleAttribute('data-ya-page-scroll', pageScroll);
+    this.rootEl.toggleAttribute('data-ya-sticky', sticky);
+    const top = typeof options.stickyHeader === 'object' ? options.stickyHeader.top : undefined;
+    if (sticky && top) this.rootEl.style.setProperty('--ya-sticky-top', top);
+    else this.rootEl.style.removeProperty('--ya-sticky-top');
+
+    if (pageScroll === this.pageScroll) return;
+    this.pageScroll = pageScroll;
+    if (pageScroll) {
+      // Scroll events do not bubble; a capturing listener on the window sees the page and
+      // any scrolling ancestor
+      this.pageScrollHandler = () => this.rewindowIfNeeded();
+      window.addEventListener('scroll', this.pageScrollHandler, { capture: true, passive: true });
+      window.addEventListener('resize', this.pageScrollHandler, { passive: true });
+    } else {
+      this.removePageScrollListeners();
+    }
+  }
+
+  private removePageScrollListeners(): void {
+    if (!this.pageScrollHandler) return;
+    window.removeEventListener('scroll', this.pageScrollHandler, { capture: true });
+    window.removeEventListener('resize', this.pageScrollHandler);
+    this.pageScrollHandler = null;
   }
 
   announce(message: string): void {
@@ -1025,9 +1104,61 @@ export class DomRenderer<TData = Record<string, unknown>> {
     );
   }
 
+  /**
+   * Offset of the body's visible top from its first row. With page scrolling (content
+   * height without `maxHeight`) that is how far the page has scrolled past the body's top.
+   */
+  private getBodyScrollTop(): number {
+    if (!this.pageScroll) return this.bodyViewportEl.scrollTop;
+    const view = this.getPageViewport();
+    const rect = this.bodyViewportEl.getBoundingClientRect();
+    return Math.max(0, view.top + this.stickyHeaderHeight() - rect.top);
+  }
+
+  /** Height of the part of the page (or scroll container) the body can be seen through. */
+  private getBodyViewportHeight(): number {
+    if (!this.pageScroll) return this.bodyViewportEl.clientHeight || 480;
+    const view = this.getPageViewport();
+    return Math.max(1, view.height - this.stickyHeaderHeight()) || 480;
+  }
+
+  /** Height the sticky header covers at the top of the page viewport. */
+  private stickyHeaderHeight(): number {
+    if (!this.rootEl.hasAttribute('data-ya-sticky')) return 0;
+    const top = Number.parseFloat(getComputedStyle(this.headerStackEl).top) || 0;
+    return this.headerStackEl.offsetHeight + top;
+  }
+
+  /** The nearest scrolling ancestor (or the window) the grid scrolls with in page mode. */
+  private getScrollParent(): HTMLElement | null {
+    let el = this.rootEl.parentElement;
+    while (el && el !== document.body && el !== document.documentElement) {
+      const { overflowY } = getComputedStyle(el);
+      if (overflowY === 'auto' || overflowY === 'scroll' || overflowY === 'overlay') return el;
+      el = el.parentElement;
+    }
+    return null;
+  }
+
+  private getPageViewport(): { top: number; height: number } {
+    const parent = this.getScrollParent();
+    if (!parent) {
+      return { top: 0, height: window.innerHeight || document.documentElement.clientHeight };
+    }
+    const rect = parent.getBoundingClientRect();
+    return { top: rect.top + parent.clientTop, height: parent.clientHeight };
+  }
+
+  private scrollPageBy(delta: number): void {
+    if (Math.abs(delta) < 1) return;
+    const parent = this.getScrollParent();
+    if (parent) parent.scrollTop += delta;
+    else window.scrollBy(0, delta);
+  }
+
   private computeVirtualWindow(
     rows: RowNode<TData>[],
-    scrollTop = this.bodyViewportEl.scrollTop,
+    scrollTop = this.getBodyScrollTop(),
     reuseHeightIndex = false,
   ): {
     start: number;
@@ -1058,7 +1189,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
     }
     const range = this.heightIndex.computeRange(
       scrollTop,
-      this.bodyViewportEl.clientHeight || 480,
+      this.getBodyViewportHeight(),
       cfg.overscan,
     );
     return {
@@ -1083,7 +1214,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
     this.scrollRafId = requestAnimationFrame(() => {
       this.scrollRafId = null;
       const rows = this.callbacks.getDisplayedRows();
-      const next = this.computeVirtualWindow(rows, this.bodyViewportEl.scrollTop, true);
+      const next = this.computeVirtualWindow(rows, this.getBodyScrollTop(), true);
       if (
         next.start !== this.renderedVirtualRange.start ||
         next.end !== this.renderedVirtualRange.end
@@ -1103,7 +1234,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
     const nextColSig = this.getZoneColumnSignature();
     if (nextColSig !== this.renderedZoneColSig) return false;
 
-    const win = this.computeVirtualWindow(rows, this.bodyViewportEl.scrollTop, true);
+    const win = this.computeVirtualWindow(rows, this.getBodyScrollTop(), true);
     const visibleSlice = win.virtualized ? rows.slice(win.start, win.end) : rows;
     if (visibleSlice.length !== this.renderedRowIds.length) return false;
     for (let i = 0; i < visibleSlice.length; i++) {
@@ -1751,36 +1882,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
       syncZone(zones.right, this.floatingRightEl);
       this.floatingCenterInnerEl.style.width = `${zones.center.reduce((sum, c) => sum + c.width, 0)}px`;
 
-      for (const [colId, control] of this.floatingControls.entries()) {
-        if (document.activeElement === control) continue;
-        const current = filterModel[colId];
-        if (control instanceof HTMLSelectElement) {
-          const distinct = this.callbacks.getDistinctValues(colId);
-          const nextOpts = ['', ...distinct];
-          const existingOpts = Array.from(control.options).map((o) => o.value);
-          if (
-            nextOpts.length !== existingOpts.length ||
-            nextOpts.some((v, idx) => v !== existingOpts[idx])
-          ) {
-            control.innerHTML = '';
-            const allOpt = document.createElement('option');
-            allOpt.value = '';
-            allOpt.textContent = 'All';
-            control.appendChild(allOpt);
-            for (const v of distinct) {
-              const opt = document.createElement('option');
-              opt.value = v;
-              opt.textContent = v;
-              control.appendChild(opt);
-            }
-          }
-          control.value =
-            current?.filterType === 'set' && current.values.length === 1 ? current.values[0]! : '';
-        } else {
-          control.value =
-            current && 'value' in current && current.value != null ? String(current.value) : '';
-        }
-      }
+      this.syncFloatingFilterValues(filterModel);
       return;
     }
 
@@ -1790,6 +1892,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
     this.floatingCenterInnerEl.innerHTML = '';
     this.floatingRightEl.innerHTML = '';
 
+    this.floatingSummaryCells.clear();
     const buildZone = (cols: ResolvedColDef<TData, unknown>[], container: HTMLElement) => {
       for (const col of cols) {
         const cell = document.createElement('div');
@@ -1797,96 +1900,41 @@ export class DomRenderer<TData = Record<string, unknown>> {
         cell.style.width = `${col.width}px`;
 
         const filterType = col.floatingFilter ? resolveColumnFilterType(col) : null;
-        if (filterType) {
-          const current = filterModel[col.colId];
-          if (filterType === 'set') {
-            const select = document.createElement('select');
-            select.className = 'ya-floating-select';
-            select.setAttribute('aria-label', `Filter ${col.headerName}`);
-            const allOpt = document.createElement('option');
-            allOpt.value = '';
-            allOpt.textContent = 'All';
-            select.appendChild(allOpt);
-            for (const v of this.callbacks.getDistinctValues(col.colId)) {
-              const opt = document.createElement('option');
-              opt.value = v;
-              opt.textContent = v;
-              select.appendChild(opt);
-            }
-            if (current?.filterType === 'set' && current.values.length === 1) {
-              select.value = current.values[0]!;
-            }
-            select.addEventListener('change', () => {
-              if (!select.value) {
-                this.callbacks.onColumnFilterChange(col.colId, null);
-              } else {
-                this.callbacks.onColumnFilterChange(col.colId, {
-                  filterType: 'set',
-                  values: [select.value],
-                });
-              }
-            });
-            this.floatingControls.set(col.colId, select);
-            cell.appendChild(select);
-          } else {
-            const input = document.createElement('input');
-            input.className = 'ya-floating-input';
-            input.type =
-              filterType === 'number' ? 'number' : filterType === 'date' ? 'date' : 'text';
-            input.placeholder = `Filter ${col.headerName}…`;
-            input.setAttribute('aria-label', `Filter ${col.headerName}`);
-            if (current && 'value' in current && current.value != null) {
-              input.value = String(current.value);
-            }
-            input.addEventListener('input', () => {
-              const existingTimer = this.floatingDebounceTimers.get(col.colId);
-              if (existingTimer) clearTimeout(existingTimer);
-              const timer = setTimeout(() => {
-                const raw = input.value.trim();
-                // Keep an operator chosen in the filter popover (e.g. "greater than");
-                // only blank/notBlank, which take no value, fall back to the default.
-                const existing = this.callbacks.getFilterModel()[col.colId];
-                const reuse =
-                  existing &&
-                  existing.filterType === filterType &&
-                  'operator' in existing &&
-                  existing.operator !== 'blank' &&
-                  existing.operator !== 'notBlank'
-                    ? existing
-                    : null;
-                if (!raw) {
-                  this.callbacks.onColumnFilterChange(col.colId, null);
-                } else if (filterType === 'number') {
-                  const num = Number(raw);
-                  this.callbacks.onColumnFilterChange(
-                    col.colId,
-                    Number.isNaN(num)
-                      ? null
-                      : reuse?.filterType === 'number'
-                        ? { ...reuse, value: num }
-                        : { filterType: 'number', operator: 'equals', value: num },
-                  );
-                } else if (filterType === 'date') {
-                  this.callbacks.onColumnFilterChange(
-                    col.colId,
-                    reuse?.filterType === 'date'
-                      ? { ...reuse, value: raw }
-                      : { filterType: 'date', operator: 'equals', value: raw },
-                  );
-                } else {
-                  this.callbacks.onColumnFilterChange(
-                    col.colId,
-                    reuse?.filterType === 'text'
-                      ? { ...reuse, value: raw }
-                      : { filterType: 'text', operator: 'contains', value: raw },
-                  );
-                }
-              }, 150);
-              this.floatingDebounceTimers.set(col.colId, timer);
-            });
-            this.floatingControls.set(col.colId, input);
-            cell.appendChild(input);
+        if (filterType === 'set') {
+          const select = document.createElement('select');
+          select.className = 'ya-floating-select';
+          select.setAttribute('aria-label', `Filter ${col.headerName}`);
+          select.addEventListener('change', () => {
+            if (select.value === FLOATING_MULTI_VALUE) return;
+            this.callbacks.onColumnFilterChange(
+              col.colId,
+              select.value ? { filterType: 'set', values: [select.value] } : null,
+            );
+          });
+          this.floatingControls.set(col.colId, select);
+          cell.appendChild(select);
+        } else if (filterType) {
+          const input = document.createElement('input');
+          input.className = 'ya-floating-input';
+          // Number filters take text so comparisons like "<20" or "10-20" can be typed
+          input.type = filterType === 'date' ? 'date' : 'text';
+          if (filterType === 'number') {
+            input.inputMode = 'decimal';
+            input.title = 'A number, a comparison (<20, <=20, >50, >=50, !=0) or a range (10-20)';
           }
+          input.placeholder = `Filter ${col.headerName}…`;
+          input.setAttribute('aria-label', `Filter ${col.headerName}`);
+          input.addEventListener('input', () => {
+            const existingTimer = this.floatingDebounceTimers.get(col.colId);
+            if (existingTimer) clearTimeout(existingTimer);
+            const timer = setTimeout(() => this.applyFloatingInput(col, filterType, input), 150);
+            this.floatingDebounceTimers.set(col.colId, timer);
+          });
+          this.floatingControls.set(col.colId, input);
+          cell.appendChild(input);
+        } else if (resolveColumnFilterType(col)) {
+          // No floating control: show the active filter (set in the column menu) instead
+          this.floatingSummaryCells.set(col.colId, cell);
         }
         container.appendChild(cell);
       }
@@ -1898,6 +1946,134 @@ export class DomRenderer<TData = Record<string, unknown>> {
 
     const centerWidth = zones.center.reduce((sum, c) => sum + c.width, 0);
     this.floatingCenterInnerEl.style.width = `${centerWidth}px`;
+    this.syncFloatingFilterValues(filterModel);
+  }
+
+  /** Commits the text of a floating text, number or date filter input. */
+  private applyFloatingInput(
+    col: ResolvedColDef<TData, unknown>,
+    filterType: Exclude<FilterType, 'set'>,
+    input: HTMLInputElement,
+  ): void {
+    const raw = input.value.trim();
+    if (!raw) {
+      this.callbacks.onColumnFilterChange(col.colId, null);
+      return;
+    }
+    if (filterType === 'number') {
+      const model = parseNumberFilterText(raw);
+      // Incomplete text (e.g. just "<") leaves the current filter alone
+      if (model !== undefined) this.callbacks.onColumnFilterChange(col.colId, model);
+      return;
+    }
+    // Keep an operator chosen in the filter popover (e.g. "starts with"); only blank and
+    // notBlank, which take no value, fall back to the default
+    const existing = this.callbacks.getFilterModel()[col.colId];
+    const reuse =
+      existing &&
+      existing.filterType === filterType &&
+      'operator' in existing &&
+      existing.operator !== 'blank' &&
+      existing.operator !== 'notBlank'
+        ? existing
+        : null;
+    if (filterType === 'date') {
+      this.callbacks.onColumnFilterChange(
+        col.colId,
+        reuse?.filterType === 'date'
+          ? { ...reuse, value: raw }
+          : { filterType: 'date', operator: 'equals', value: raw },
+      );
+    } else {
+      this.callbacks.onColumnFilterChange(
+        col.colId,
+        reuse?.filterType === 'text'
+          ? { ...reuse, value: raw }
+          : { filterType: 'text', operator: 'contains', value: raw },
+      );
+    }
+  }
+
+  /**
+   * Shows the filter model in the floating row: control values (except the focused one),
+   * set filter options, and summaries for columns without a floating control.
+   */
+  private syncFloatingFilterValues(filterModel: FilterModel): void {
+    for (const [colId, control] of this.floatingControls.entries()) {
+      const current = filterModel[colId];
+      if (control instanceof HTMLSelectElement) {
+        this.fillFloatingSelect(control, colId, current);
+        continue;
+      }
+      if (document.activeElement === control) continue;
+      if (current?.filterType === 'number') {
+        control.value = formatNumberFilterText(current);
+      } else {
+        control.value =
+          current && 'value' in current && current.value != null ? String(current.value) : '';
+      }
+    }
+
+    for (const [colId, cell] of this.floatingSummaryCells.entries()) {
+      const model = filterModel[colId];
+      const text = model ? describeFilterModel(model) : '';
+      const existing = cell.querySelector<HTMLElement>(':scope > .ya-floating-summary');
+      if (!model) {
+        existing?.remove();
+        continue;
+      }
+      if (existing?.dataset.yaSummary === text) continue;
+      existing?.remove();
+      const col = this.callbacks.getAllColumns().find((c) => c.colId === colId);
+      const header = col?.headerName ?? colId;
+      const chip = document.createElement('span');
+      chip.className = 'ya-floating-summary';
+      chip.dataset.yaSummary = text;
+      const label = document.createElement('span');
+      label.className = 'ya-floating-summary-text';
+      label.textContent = text;
+      label.title = `${header}: ${text}`;
+      const clear = document.createElement('button');
+      clear.type = 'button';
+      clear.className = 'ya-floating-summary-clear';
+      clear.setAttribute('aria-label', `Clear filter on ${header}`);
+      clear.textContent = '×';
+      clear.addEventListener('click', () => this.callbacks.onColumnFilterChange(colId, null));
+      chip.append(label, clear);
+      cell.appendChild(chip);
+    }
+  }
+
+  /** Options of a floating set filter: All, the values, and "N selected" for multi-value filters. */
+  private fillFloatingSelect(
+    select: HTMLSelectElement,
+    colId: string,
+    current: ColumnFilterModel | undefined,
+  ): void {
+    const distinct = this.callbacks.getDistinctValues(colId);
+    const setValues = current?.filterType === 'set' ? current.values : null;
+    const multi = setValues && setValues.length !== 1 ? `${setValues.length} selected` : null;
+    const single = setValues?.length === 1 ? setValues[0]! : null;
+    const values = single !== null && !distinct.includes(single) ? [single, ...distinct] : distinct;
+    const optionKeys = ['', ...(multi ? [FLOATING_MULTI_VALUE] : []), ...values];
+    const signature = `${multi ?? ''}\u0001${optionKeys.join('\u0001')}`;
+    if (select.dataset.yaOptions !== signature) {
+      select.dataset.yaOptions = signature;
+      select.innerHTML = '';
+      const add = (value: string, text: string, hidden = false) => {
+        const opt = document.createElement('option');
+        opt.value = value;
+        opt.textContent = text;
+        opt.hidden = hidden;
+        select.appendChild(opt);
+      };
+      add('', 'All');
+      // Several values chosen in the column menu: shown, but not offered as a choice
+      if (multi) add(FLOATING_MULTI_VALUE, multi, true);
+      for (const v of values) add(v, v);
+    }
+    select.value = multi ? FLOATING_MULTI_VALUE : (single ?? '');
+    select.classList.toggle('ya-floating-active', Boolean(setValues));
   }
 
   renderBody(cellChanges?: Map<string, CellChangePatch>, mode: RenderBodyMode = 'full'): void {
@@ -2039,7 +2215,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
     mode: RenderBodyMode = 'full',
   ): SuspendedEdit | null {
     // Capture scroll & focused body element before re-rendering so live updates stay seamless
-    const prevScrollTop = this.pendingScrollTop ?? this.bodyViewportEl.scrollTop;
+    const prevScrollTop = this.pendingScrollTop ?? this.getBodyScrollTop();
     const prevScrollLeft = this.bodyCenterEl.scrollLeft;
     let focusedCellKey: { rowId: string; colId: string; isCheckbox: boolean } | null = null;
     const activeEl = document.activeElement;
@@ -2368,7 +2544,8 @@ export class DomRenderer<TData = Record<string, unknown>> {
     }
 
     const appliedScrollTop = win.virtualized ? win.clampedScrollTop : effectiveScrollTop;
-    this.bodyViewportEl.scrollTop = appliedScrollTop;
+    // With page scrolling the body has no scroll position of its own to restore
+    if (!this.pageScroll) this.bodyViewportEl.scrollTop = appliedScrollTop;
     this.bodyCenterEl.scrollLeft = prevScrollLeft;
 
     this.syncAutoRowHeightsAndDetails(appliedScrollTop);
@@ -2524,13 +2701,13 @@ export class DomRenderer<TData = Record<string, unknown>> {
 
     const existingBtn = wrap.querySelector<HTMLButtonElement>(':scope > .ya-tree-toggle-btn');
     const existingSpacer = wrap.querySelector<HTMLSpanElement>(':scope > .ya-tree-leaf-spacer');
-    const label = node.treeGroupKey ?? node.id;
+    const label = this.treeToggleName(node);
 
     if (node.hasChildren) {
       if (existingSpacer) existingSpacer.remove();
       if (existingBtn) {
         existingBtn.setAttribute('aria-expanded', node.expanded ? 'true' : 'false');
-        existingBtn.setAttribute('aria-label', `Toggle ${label}`);
+        existingBtn.setAttribute('aria-label', label);
       } else {
         wrap.prepend(this.createTreeToggleButton(entry.rowId, Boolean(node.expanded), label));
       }
@@ -2562,6 +2739,28 @@ export class DomRenderer<TData = Record<string, unknown>> {
     }
   }
 
+  /**
+   * Accessible name of a tree row's toggle: `Toggle <displayed tree cell text>` (the path
+   * segment for group rows), or the `treeToggleLabel` option's result.
+   */
+  private treeToggleName(node: RowNode<TData>): string {
+    const api = this.callbacks.getApi();
+    const treeColId = this.callbacks.getTreeColumnId();
+    const col = treeColId
+      ? this.callbacks.getAllColumns().find((c) => c.colId === treeColId)
+      : undefined;
+    let label = '';
+    if (!node.isGroupRow && col) {
+      label = getFormattedCellValue(node, col, getRawCellValue(node, col, api), api);
+    }
+    if (!label) label = node.treeGroupKey ?? node.id;
+    const custom = this.callbacks.getTreeToggleLabel();
+    if (custom) {
+      return custom({ node, data: node.data, label, expanded: Boolean(node.expanded), api });
+    }
+    return `Toggle ${label}`;
+  }
+
   private createTreeToggleButton(
     rowId: string,
     expanded: boolean,
@@ -2572,7 +2771,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
     btn.className = 'ya-tree-toggle-btn';
     btn.tabIndex = -1;
     btn.setAttribute('aria-expanded', expanded ? 'true' : 'false');
-    btn.setAttribute('aria-label', `Toggle ${label}`);
+    btn.setAttribute('aria-label', label);
     btn.innerHTML = CHEVRON_ICON_SVG;
     btn.addEventListener('click', (e) => {
       e.stopPropagation();
@@ -2684,7 +2883,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
     return { detailEl, handle: null };
   }
 
-  private syncAutoRowHeightsAndDetails(anchorScrollTop = this.bodyViewportEl.scrollTop): void {
+  private syncAutoRowHeightsAndDetails(anchorScrollTop = this.getBodyScrollTop()): void {
     const hasAutoHeight = this.callbacks.hasAutoHeightColumns();
     const minHeight = this.rowHeightPx;
 
@@ -2726,7 +2925,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
         this.detailResizeObserver?.disconnect();
         this.detailResizeObserver = new ResizeObserver(() => {
           this.positionDetailPanels();
-          this.syncMeasuredHeightsToIndex(this.bodyViewportEl.scrollTop);
+          this.syncMeasuredHeightsToIndex(this.getBodyScrollTop());
         });
         for (const detailEl of this.renderedDetailEls) {
           this.detailResizeObserver.observe(detailEl);
@@ -2805,7 +3004,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
     let anyChanged = false;
     // A viewport scrolled to the end should stay at the end when the measured rows turn out
     // taller or shorter than estimated (e.g. after jumping to the bottom with wrapped text)
-    const viewportHeight = this.bodyViewportEl.clientHeight || 480;
+    const viewportHeight = this.getBodyViewportHeight();
     const wasAtBottom =
       anchorScrollTop > 0 &&
       this.renderedVirtualRange.end >= this.heightIndex.getCount() &&
@@ -2841,7 +3040,9 @@ export class DomRenderer<TData = Record<string, unknown>> {
     );
     this.setZoneVirtualPadding(padTop, padBottom);
 
-    if (wasAtBottom && this.pendingScrollTop === null) {
+    if (this.pageScroll) {
+      // The page scrolls: the browser's own scroll anchoring keeps the visible rows in place
+    } else if (wasAtBottom && this.pendingScrollTop === null) {
       this.bodyViewportEl.scrollTop = Math.max(
         0,
         this.heightIndex.getTotalHeight() - viewportHeight,
@@ -2928,6 +3129,14 @@ export class DomRenderer<TData = Record<string, unknown>> {
       const currentNode = api.getRowNode(entry.rowId) ?? entry.node;
       const val = getRawCellValue(currentNode, col, api);
       this.callbacks.onCellClick(currentNode, col, val, e);
+      if (
+        cell.classList.contains('ya-cell-editable') &&
+        !cell.classList.contains('ya-cell-editing') &&
+        this.callbacks.isSingleClickEdit(col) &&
+        !(e.target as HTMLElement | null)?.closest('button, a, input, select, textarea')
+      ) {
+        this.activateEditableCell(entry.rowId, col.colId, e.target);
+      }
     });
 
     // Editability can change with the row's data (editable callbacks), so the listener is
@@ -3439,13 +3648,17 @@ export class DomRenderer<TData = Record<string, unknown>> {
   private ensureRowRendered(rowIndex: number): void {
     const range = this.renderedVirtualRange;
     if (!range.virtualized || (rowIndex >= range.start && rowIndex < range.end)) return;
-    const viewportHeight = this.bodyViewportEl.clientHeight || 480;
+    const viewportHeight = this.getBodyViewportHeight();
     const rowTop = this.heightIndex.getRowOffset(rowIndex);
     const rowSlotHeight = this.heightIndex.getRowHeight(rowIndex) || this.rowHeightPx;
-    const current = this.bodyViewportEl.scrollTop;
+    const current = this.getBodyScrollTop();
     const nextTop =
       rowTop < current ? rowTop : Math.max(0, rowTop + rowSlotHeight - viewportHeight);
-    this.bodyViewportEl.scrollTop = nextTop;
+    if (this.pageScroll) {
+      this.scrollPageBy(nextTop - current);
+    } else {
+      this.bodyViewportEl.scrollTop = nextTop;
+    }
     this.renderBodyAt(nextTop, 'scroll');
   }
 
@@ -3520,7 +3733,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
         if (level > 0) wrap.classList.add('ya-tree-has-guides');
 
         if (node.hasChildren) {
-          const label = node.treeGroupKey ?? (displayText || node.id);
+          const label = this.treeToggleName(node);
           wrap.appendChild(this.createTreeToggleButton(node.id, Boolean(node.expanded), label));
         } else {
           const spacer = document.createElement('span');
@@ -3592,6 +3805,20 @@ export class DomRenderer<TData = Record<string, unknown>> {
     span.className = 'ya-cell-value';
     span.textContent = displayText;
     contentTarget.appendChild(span);
+
+    const subtitle = getCellSubtitle(node, col, rawValue, api);
+    if (subtitle) {
+      const sub = document.createElement('span');
+      sub.className = 'ya-cell-subtitle';
+      sub.textContent = subtitle;
+      const wrap = document.createElement('span');
+      wrap.className =
+        col.cellSubtitlePosition === 'below' ? 'ya-cell-text ya-cell-text-stacked' : 'ya-cell-text';
+      span.replaceWith(wrap);
+      wrap.append(span, sub);
+      // Full text on hover, as either part may be cut off
+      wrap.title = displayText ? `${displayText} · ${subtitle}` : subtitle;
+    }
   }
 
   /** The always-visible checkbox of an editable checkbox cell. */
@@ -3865,7 +4092,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
   }
 
   private rowsPerViewport(): number {
-    const height = this.bodyViewportEl.clientHeight || 480;
+    const height = this.getBodyViewportHeight();
     return Math.max(1, Math.floor(height / this.rowHeightPx));
   }
 
@@ -4580,6 +4807,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
       document.removeEventListener('keydown', this.keydownEscapeHandler);
     }
     this.resizeObserver?.disconnect();
+    this.removePageScrollListeners();
     this.detailResizeObserver?.disconnect();
     this.destroyMountedComponents();
     this.host.innerHTML = '';

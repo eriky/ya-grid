@@ -10,6 +10,7 @@ import type {
   RowNode,
   SetFilterModel,
   TextFilterModel,
+  TextFilterOperator,
 } from '../api/types.js';
 
 export function getRawCellValue<TData>(
@@ -74,6 +75,20 @@ export function getFormattedCellValue<TData>(
   return String(rawValue);
 }
 
+/** The column's `cellSubtitle` for a cell, or `''`. */
+export function getCellSubtitle<TData>(
+  node: RowNode<TData>,
+  colDef: ResolvedColDef<TData, unknown>,
+  rawValue: unknown,
+  api: GridApi<TData>,
+): string {
+  const sub = colDef.cellSubtitle;
+  if (sub === undefined) return '';
+  if (typeof sub === 'string') return sub;
+  if (node.isGroupRow) return '';
+  return sub({ value: rawValue, data: node.data, node, colDef, api }) ?? '';
+}
+
 export function resolveColumnFilterType<TData>(
   colDef: ResolvedColDef<TData, unknown>,
 ): FilterType | null {
@@ -116,6 +131,8 @@ export function buildQuickFilterHaystack<TData>(
         parts.push(rawStr);
       }
     }
+    const subtitle = getCellSubtitle(node, col, raw, api);
+    if (subtitle) parts.push(subtitle);
   }
   return normalizeForSearch(parts.join(' '));
 }
@@ -132,15 +149,8 @@ function isBlankValue(value: unknown): boolean {
   return value === null || value === undefined || String(value).trim() === '';
 }
 
-function matchesTextFilter(value: unknown, formatted: string, model: TextFilterModel): boolean {
-  if (model.operator === 'blank') return isBlankValue(value) && formatted.trim() === '';
-  if (model.operator === 'notBlank') return !isBlankValue(value) || formatted.trim() !== '';
-
-  const needle = normalizeForSearch((model.value ?? '').trim());
-  if (!needle) return true;
-
-  const target = normalizeForSearch(formatted || (value == null ? '' : String(value)));
-  switch (model.operator) {
+function matchesTextTarget(target: string, needle: string, operator: TextFilterOperator): boolean {
+  switch (operator) {
     case 'contains':
       return target.includes(needle);
     case 'notContains':
@@ -156,6 +166,32 @@ function matchesTextFilter(value: unknown, formatted: string, model: TextFilterM
     default:
       return true;
   }
+}
+
+/**
+ * Text filter on a cell's displayed text and, when the column has one, its subtitle: a
+ * positive operator matches if either text does, a negative one (`notContains`,
+ * `notEqual`) only if both do.
+ */
+function matchesTextFilter(
+  value: unknown,
+  formatted: string,
+  model: TextFilterModel,
+  subtitle = '',
+): boolean {
+  if (model.operator === 'blank') return isBlankValue(value) && formatted.trim() === '';
+  if (model.operator === 'notBlank') return !isBlankValue(value) || formatted.trim() !== '';
+
+  const needle = normalizeForSearch((model.value ?? '').trim());
+  if (!needle) return true;
+
+  const target = normalizeForSearch(formatted || (value == null ? '' : String(value)));
+  const main = matchesTextTarget(target, needle, model.operator);
+  if (!subtitle) return main;
+  const sub = matchesTextTarget(normalizeForSearch(subtitle), needle, model.operator);
+  return model.operator === 'notContains' || model.operator === 'notEqual'
+    ? main && sub
+    : main || sub;
 }
 
 function toNumericValue(value: unknown): number | null {
@@ -255,9 +291,20 @@ function matchesDateFilter(value: unknown, model: DateFilterModel): boolean {
   }
 }
 
+/** Set filter option shown for empty cells. */
+export const BLANK_SET_KEY = '(Blank)';
+
+/**
+ * The set filter key of a cell: its formatted text, or `(Blank)` for empty cells (never
+ * `''`, which would collide with the floating filter's "All" option).
+ */
+export function setFilterKey(value: unknown, formatted: string): string {
+  if (formatted.trim()) return formatted;
+  return isBlankValue(value) ? BLANK_SET_KEY : String(value);
+}
+
 function matchesSetFilter(value: unknown, formatted: string, model: SetFilterModel): boolean {
-  const key = formatted || (value == null ? '(Blank)' : String(value));
-  return model.values.includes(key);
+  return model.values.includes(setFilterKey(value, formatted));
 }
 
 export function matchesColumnFilter<TData>(
@@ -275,7 +322,7 @@ export function matchesColumnFilter<TData>(
   const formatted = getFormattedCellValue(node, colDef, raw, api);
   switch (model.filterType) {
     case 'text':
-      return matchesTextFilter(raw, formatted, model);
+      return matchesTextFilter(raw, formatted, model, getCellSubtitle(node, colDef, raw, api));
     case 'number':
       return matchesNumberFilter(raw, model);
     case 'date':

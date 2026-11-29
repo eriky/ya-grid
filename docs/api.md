@@ -67,12 +67,21 @@ Passed as the second argument to `createGrid(container, options)`, as Signal inp
 
 | Option | Type | Default | Description |
 | --- | --- | --- | --- |
+| `singleClickEdit` | `boolean` | `false` | Start editing on a single click (checkbox cells toggle on a click anywhere in the cell). `ColDef.singleClickEdit` overrides it per column. |
 | `cellEditors` | `Record<string, unknown>` | `undefined` | Custom cell editors by name, used as `cellEditor: 'name'`: React/Angular/Vue components, or `VanillaCellEditorFn`s in vanilla TypeScript (wrap those in `vanillaRenderer()` in React and Vue). See [Custom cell editors](./guides.md#custom-cell-editors). |
 | `undoRedoCellEditing` | `boolean` | `true` | Enables `Cmd/Ctrl+Z` undo and `Cmd/Ctrl+Shift+Z` / `Ctrl+Y` redo for cell edits. |
 | `undoRedoCellEditingLimit` | `number` | `50` | Maximum undo history depth. |
 | `initialState` | `Partial<GridState>` | `undefined` | Restores column order/widths/pins/visibility, sort, filters, search, and pagination on init. |
 | `initialSortModel` | `SortModelItem[]` | `[]` | Initial sort order (when `initialState` is not provided). |
 | `initialFilterModel` | `FilterModel` | `{}` | Initial column filters (when `initialState` is not provided). |
+
+### Layout
+
+| Option | Type | Default | Description |
+| --- | --- | --- | --- |
+| `heightMode` | `'fill' \| 'content'` | `'fill'` | `fill`: fills the container's height and scrolls rows inside. `content`: as tall as the rows; the page (or the nearest scrolling ancestor) scrolls them, still virtualized, with a sticky header and a horizontal scrollbar that sticks to the bottom of the screen. See [Content height](./guides.md#8-content-height-layout--sticky-header). |
+| `maxHeight` | `string` (CSS length) | `undefined` | With `heightMode: 'content'`: grow up to this height, then scroll inside. |
+| `stickyHeader` | `boolean \| { top?: string }` | `true` in page-scroll mode | Keeps group headers, headers, floating filters and pinned top rows at the top of the screen while the page scrolls. `top` is a CSS length for an app bar above it, e.g. `'var(--topbar-h)'`. |
 
 ### Appearance & Accessibility
 
@@ -81,7 +90,7 @@ Passed as the second argument to `createGrid(container, options)`, as Signal inp
 | `rowHeight` | `number` | `40` | Default row height in pixels. |
 | `headerHeight` | `number` | `42` | Leaf header row height in pixels. |
 | `theme` | `'auto' \| 'light' \| 'dark'` | `'auto'` | Color theme mode (`auto` follows `prefers-color-scheme`). |
-| `density` | `'default' \| 'compact'` | `'default'` | Row/padding density preset. |
+| `density` | `'default' \| 'compact' \| 'comfortable'` | `'default'` | Row/padding density preset: 40px rows, 30px (`compact`) or 44px (`comfortable`). |
 | `enableCellChangeFlash` | `boolean` | `false` | Flashes cells green/red when values change via `applyTransaction`. |
 | `ariaLabel` | `string` | `'Data grid'` | Accessible label applied to `role="grid"`. |
 | `noRowsMessage` | `string` | `'No rows to display'` | Body overlay text when dataset is empty. |
@@ -111,8 +120,10 @@ interface ColGroupDef<TData> {
 | `field` | `keyof TData \| string` | Property key (supports dot-paths like `'address.city'`). |
 | `headerName` | `string` | Display title (auto-formatted from `field` if omitted). |
 | `valueGetter` | `(params) => TValue` | Computes cell value dynamically from `params.data`. |
+| `cellSubtitle` | `string \| (params) => string \| null` | Muted secondary text next to (or with `cellSubtitlePosition: 'below'`, under) the value, e.g. an ID. Searched by the quick filter and matched by the column's text filter; shown in the cell tooltip. Sorting, set filters and CSV use the value only. Drawn by the default renderer only. |
 | `valueFormatter` | `(params) => string` | Formats the raw value for display, CSV export, and search. |
 | `cellRenderer` | `CellRenderer` | Custom renderer (DOM function, React component, Angular component, or matched by `<ng-template yaCell="colId">`). |
+| `singleClickEdit` | `boolean` | Per-column override of the grid's `singleClickEdit`. |
 | `editable` | `boolean \| ((params) => boolean)` | Enables inline editing on double-click, `Enter`, or `F2`. |
 | `cellEditor` | `CellEditorSpec \| ((params) => CellEditorSpec \| null \| undefined)` | `'text' \| 'number' \| 'select' \| 'date' \| 'checkbox'`, the name of a custom editor (`cellEditors` option, Angular `yaEditor` template, Vue `#editor-<name>` slot), or `{ component }`. The function form picks one per row (`params`: `value`, `data`, `node`, `colDef`, `api`). Inferred from `dataType` if omitted. Editable `'checkbox'` cells show a checkbox that a click, `Space`, `Enter` or `F2` toggles without an edit state. |
 | `cellEditorParams` | `CellEditorParams \| ((params) => CellEditorParams \| null \| undefined)` | `{ values?, min?, max?, step?, placeholder?, ariaLabel?, ...custom }`, static or per row. `values` may hold strings, numbers, booleans or `{ value, label }` options; non-string values are committed as they are. `ariaLabel` names the editor (and the checkbox of a checkbox cell). Other keys reach custom editors as `editorParams`. |
@@ -129,7 +140,8 @@ interface ColGroupDef<TData> {
 | `dataType` | `'text' \| 'number' \| 'date' \| 'boolean'` | Controls default sort comparator, editor, and filter behavior. Dates: `Date` objects and timestamps are shown, searched and filtered by their **local** calendar day (`YYYY-MM-DD`); `YYYY-MM-DD` strings keep their literal day. The date editor keeps `Date` values as `Date` objects (local midnight). |
 | `comparator` | `(a, b, nodeA, nodeB) => number` | Custom sort comparator. |
 | `filter` | `boolean \| 'text' \| 'number' \| 'date' \| 'set' \| CustomFilterDef` | Enables header filter popover. |
-| `floatingFilter` | `boolean` | Renders an inline filter input/dropdown beneath the column header. |
+| `floatingFilter` | `boolean` | Renders an inline filter input/dropdown beneath the column header. The number input accepts `20`, `<20`, `<=20`, `>50`, `>=50`, `!=0` and ranges `10-20`. Filterable columns without one show their active filter (set in the column menu) as a small summary with a clear button. |
+| `filterValues` | `string[] \| ({ values, colDef, api }) => string[]` | Options of the set filter: an array replaces the values found in the data; a function receives them and returns the list (e.g. to add or reorder values). Empty cells are `'(Blank)'`. |
 | `searchable` | `boolean` | Includes/excludes the column from Global Search (`true` by default). |
 | `getQuickFilterText` | `(params) => string` | Custom search text extraction for Global Search. |
 | `suppressCsvExport` | `boolean` | Leaves the column out of CSV export, even when listed in `CsvExportParams.columnIds` (`false` by default; `actionsColumn()` sets it). Clipboard copy is unaffected. |
