@@ -105,6 +105,28 @@ const RENDER_ONLY_OPTION_KEYS = [
   'paginationPageSizeSelector',
 ] as const satisfies readonly (keyof GridOptions)[];
 
+/** Cell values and the data object of one row, captured before a data update. */
+interface RowSnapshot<TData> {
+  data: TData;
+  values: Map<string, unknown>;
+}
+
+/**
+ * True when a column's rendered cell can change although its own value did not: it has no
+ * field of its own, or derives its output through a getter, formatter, renderer or a per-row
+ * class/editable callback, any of which may read other fields of the row.
+ */
+function dependsOnRowData<TData>(col: ResolvedColDef<TData, unknown>): boolean {
+  return (
+    !col.field ||
+    col.valueGetter !== undefined ||
+    col.valueFormatter !== undefined ||
+    col.cellRenderer !== undefined ||
+    typeof col.cellClass === 'function' ||
+    typeof col.editable === 'function'
+  );
+}
+
 function normalizeVirtualization(
   input?: boolean | VirtualizationConfig,
 ): Required<VirtualizationConfig> {
@@ -307,6 +329,7 @@ export class YaGridCore<TData = Record<string, unknown>> {
       onResizeColumn: (colId, width, finished) => this.api.setColumnWidth(colId, width, finished),
       onAutoSizeColumn: (colId) => this.api.autoSizeColumn(colId),
       onMoveColumn: (colId, toIndex, pinned) => this.api.moveColumn(colId, toIndex, pinned),
+      isPinningCollapsed: () => this.columnController.isPinningCollapsed(),
       onPinColumn: (colId, pinned) => this.api.setColumnPinned(colId, pinned),
       onSetColumnVisible: (colId, visible) => this.api.setColumnVisible(colId, visible),
       onSizeColumnsToFit: () => this.api.sizeColumnsToFit(),
@@ -575,6 +598,11 @@ export class YaGridCore<TData = Record<string, unknown>> {
     const changes = new Map<string, CellChangePatch>([
       [`${node.id}\u0001${colDef.colId}`, { flash }],
     ]);
+    this.addRowDependentRefreshes(
+      changes,
+      node,
+      this.columnController.getAllColumns().filter((c) => !c.isSelectionColumn),
+    );
 
     this.recomputeDataOnly(changes);
 
@@ -717,22 +745,41 @@ export class YaGridCore<TData = Record<string, unknown>> {
     return pruned;
   }
 
-  private snapshotCellValues(): Map<string, Map<string, unknown>> {
-    const snapshot = new Map<string, Map<string, unknown>>();
+  private snapshotCellValues(): Map<string, RowSnapshot<TData>> {
+    const snapshot = new Map<string, RowSnapshot<TData>>();
     const dataCols = this.columnController.getAllColumns().filter((c) => !c.isSelectionColumn);
 
     for (const node of this.rowModel.getAllNodes()) {
-      const rowMap = new Map<string, unknown>();
+      const values = new Map<string, unknown>();
       for (const col of dataCols) {
-        rowMap.set(col.colId, getRawCellValue(node, col, this.api));
+        values.set(col.colId, getRawCellValue(node, col, this.api));
       }
-      snapshot.set(node.id, rowMap);
+      snapshot.set(node.id, { data: node.data, values });
     }
     return snapshot;
   }
 
+  /**
+   * Marks for re-render the cells of `node` whose output can depend on fields other than their
+   * own value (no `field`, a value getter, formatter, renderer or per-row class/editable
+   * callback), e.g. an actions column whose `disabled` predicate reads `data.locked`.
+   */
+  private addRowDependentRefreshes(
+    changes: Map<string, CellChangePatch>,
+    node: RowNode<TData>,
+    dataCols: ResolvedColDef<TData, unknown>[],
+  ): void {
+    // Row-level marker (empty column id): the row's detail panel and measured height are stale
+    changes.set(`${node.id}\u0001`, changes.get(`${node.id}\u0001`) ?? {});
+    for (const col of dataCols) {
+      if (!dependsOnRowData(col)) continue;
+      const key = `${node.id}\u0001${col.colId}`;
+      if (!changes.has(key)) changes.set(key, {});
+    }
+  }
+
   private computeCellChanges(
-    prevSnapshot: Map<string, Map<string, unknown>>,
+    prevSnapshot: Map<string, RowSnapshot<TData>>,
   ): Map<string, CellChangePatch> {
     const changes = new Map<string, CellChangePatch>();
     if (prevSnapshot.size === 0) return changes;
@@ -740,8 +787,10 @@ export class YaGridCore<TData = Record<string, unknown>> {
     const dataCols = this.columnController.getAllColumns().filter((c) => !c.isSelectionColumn);
 
     for (const node of this.rowModel.getAllNodes()) {
-      const prevRow = prevSnapshot.get(node.id);
-      if (!prevRow) continue;
+      const prev = prevSnapshot.get(node.id);
+      if (!prev) continue;
+      const prevRow = prev.values;
+      let rowChanged = prev.data !== node.data;
       for (const col of dataCols) {
         const prevVal = prevRow.get(col.colId);
         const nextVal = getRawCellValue(node, col, this.api);
@@ -756,8 +805,10 @@ export class YaGridCore<TData = Record<string, unknown>> {
             }
           }
           changes.set(`${node.id}\u0001${col.colId}`, { flash });
+          rowChanged = true;
         }
       }
+      if (rowChanged) this.addRowDependentRefreshes(changes, node, dataCols);
     }
     return changes;
   }
@@ -1412,8 +1463,13 @@ export class YaGridCore<TData = Record<string, unknown>> {
 
       sizeColumnsToFit: () => {
         const width = this.renderer.getViewportWidth();
+        const wasCollapsed = this.columnController.isPinningCollapsed();
         if (this.columnController.sizeColumnsToFit(width)) {
-          this.renderer.updateColumnWidthsOnly();
+          if (this.columnController.isPinningCollapsed() !== wasCollapsed) {
+            this.renderer.renderAll();
+          } else {
+            this.renderer.updateColumnWidthsOnly();
+          }
         }
       },
 

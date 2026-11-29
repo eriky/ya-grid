@@ -90,7 +90,7 @@ Override any `--ya-*` token on `.ya-grid` (or a wrapper class) to match your bra
 ## Responsive & Touch Support
 
 - **Automatic pinned-column collapse (`responsivePinning`):** On narrow viewports where pinned columns would leave less than `220px` for the scrollable center zone, left/right pinned columns temporarily fold into the center scroll area so every column remains reachable. Widening the container restores pinning automatically via `ResizeObserver` without altering saved column state. Opt out with `responsivePinning: false` or tune `responsivePinning: { minCenterWidth: 260 }`.
-- **Container queries (`@container ya-grid (max-width: 600px)`):** Compact toolbar, full-width search box, wrapped toolbar controls, tighter pagination, and tighter detail panel padding activate automatically inside narrow containers or mobile viewports.
+- **Narrow grids (`.ya-narrow`, 600px or less):** The grid adds the `ya-narrow` class to its root when it is 600px wide or less, which switches to a compact toolbar, full-width search box, wrapped toolbar controls, tighter pagination and tighter detail panel padding. Target `.ya-grid.ya-narrow` to adjust the narrow layout. (A CSS container query is not used, because the inline-size containment it needs would collapse the grid to zero width inside shrink-to-fit parents.)
 - **Touch devices (`@media (hover: none)`):** Column header filter and menu buttons remain visible and tappable without requiring pointer hover, and popovers clamp to `min(300px, calc(100vw - 24px))`.
 
 ---

@@ -92,6 +92,11 @@ export class AngularMountAdapter implements ComponentMountAdapter {
       viewRef.detectChanges();
 
       return {
+        update: (next) => {
+          const p = next as unknown as DetailCellRendererParams<any>;
+          Object.assign(viewRef.context, { $implicit: p.data, data: p.data, node: p.node });
+          viewRef.detectChanges();
+        },
         destroy: () => {
           this.appRef.detachView(viewRef);
           viewRef.destroy();
@@ -115,6 +120,10 @@ export class AngularMountAdapter implements ComponentMountAdapter {
       compRef.changeDetectorRef.detectChanges();
 
       return {
+        update: (next) => {
+          setParams(compRef, renderer, next);
+          compRef.changeDetectorRef.detectChanges();
+        },
         destroy: () => {
           this.appRef.detachView(compRef.hostView);
           compRef.destroy();
@@ -149,6 +158,16 @@ export class AngularMountAdapter implements ComponentMountAdapter {
       viewRef.detectChanges();
 
       return {
+        update: (next) => {
+          Object.assign(viewRef.context, {
+            $implicit: next.value,
+            value: next.value,
+            formattedValue: next.formattedValue,
+            data: next.data,
+            node: next.node,
+          });
+          viewRef.detectChanges();
+        },
         destroy: () => {
           this.appRef.detachView(viewRef);
           viewRef.destroy();
@@ -172,6 +191,10 @@ export class AngularMountAdapter implements ComponentMountAdapter {
       compRef.changeDetectorRef.detectChanges();
 
       return {
+        update: (next) => {
+          setParams(compRef, renderer, next);
+          compRef.changeDetectorRef.detectChanges();
+        },
         destroy: () => {
           this.appRef.detachView(compRef.hostView);
           compRef.destroy();

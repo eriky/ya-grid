@@ -58,4 +58,18 @@ describe('AngularMountAdapter', () => {
     expect(detachView).toHaveBeenCalledTimes(1);
     app.destroy();
   });
+
+  it('updates a mounted component in place with new params', async () => {
+    const { adapter, app } = await createAdapter();
+    for (const Cell of [PlainFieldCell, DeclaredInputCell]) {
+      const cell = document.createElement('div');
+      const handle = adapter.mount(cell, Cell, params(1));
+      const span = cell.querySelector('span');
+      handle.update?.(params(2));
+      expect(cell.querySelector('span')).toBe(span);
+      expect(span?.textContent).toBe('2');
+      handle.destroy();
+    }
+    app.destroy();
+  });
 });

@@ -212,8 +212,6 @@
 @layer ya-grid.base {
   .ya-grid {
     box-sizing: border-box;
-    container-type: inline-size;
-    container-name: ya-grid;
     display: flex;
     flex-direction: column;
     position: relative;
@@ -820,6 +818,9 @@
     /* Always reserve the vertical scrollbar's space; the header, filter, pinned and
        scrollbar rows reserve the same gutter so right-pinned columns stay aligned */
     scrollbar-gutter: stable;
+    /* The renderer keeps the visible rows in place itself when rows above them change
+       height; the browser's own scroll anchoring would apply the same correction twice */
+    overflow-anchor: none;
     display: flex;
     align-items: flex-start;
     background-color: var(--ya-bg);
@@ -1319,7 +1320,13 @@
     cursor: pointer;
   }
 
-  .ya-menu-item:hover {
+  .ya-menu-item:disabled {
+    color: var(--ya-text-secondary);
+    cursor: not-allowed;
+    opacity: 0.6;
+  }
+
+  .ya-menu-item:hover:not(:disabled) {
     background-color: var(--ya-row-hover);
   }
 
@@ -1425,31 +1432,32 @@
     }
   }
 
-  @container ya-grid (max-width: 600px) {
-    .ya-toolbar {
-      padding: 8px 10px;
-      gap: 8px;
-    }
+  /* Narrow grids (600px or less). The renderer sets .ya-narrow from the grid's measured width;
+     a CSS container query would need inline-size containment on .ya-grid, which makes the grid
+     collapse to zero width inside shrink-to-fit parents (inline-block, unsized flex items). */
+  .ya-grid.ya-narrow .ya-toolbar {
+    padding: 8px 10px;
+    gap: 8px;
+  }
 
-    .ya-search-box {
-      flex: 1 1 100%;
-      max-width: none;
-    }
+  .ya-grid.ya-narrow .ya-search-box {
+    flex: 1 1 100%;
+    max-width: none;
+  }
 
-    .ya-toolbar-meta {
-      width: 100%;
-      margin-left: 0;
-      justify-content: space-between;
-    }
+  .ya-grid.ya-narrow .ya-toolbar-meta {
+    width: 100%;
+    margin-left: 0;
+    justify-content: space-between;
+  }
 
-    .ya-pagination {
-      padding: 8px 10px;
-      gap: 8px;
-    }
+  .ya-grid.ya-narrow .ya-pagination {
+    padding: 8px 10px;
+    gap: 8px;
+  }
 
-    .ya-detail-row {
-      padding: 12px 14px;
-    }
+  .ya-grid.ya-narrow .ya-detail-row {
+    padding: 12px 14px;
   }
 
   /* ================= Select Controls ================= */
@@ -1797,9 +1805,27 @@
   }
 
   .ya-action-btn:focus-visible {
-    outline: none;
+    /* Transparent outline: invisible normally, but forced-colors mode (which drops
+       box-shadow) paints it in the system color so the focus ring stays visible */
+    outline: 2px solid transparent;
+    outline-offset: 1px;
     box-shadow: 0 0 0 2px var(--ya-accent-subtle);
     border-color: var(--ya-accent);
+  }
+
+  @media (forced-colors: active) {
+    .ya-action-btn {
+      border-color: ButtonText;
+    }
+
+    .ya-action-btn:focus-visible {
+      outline-color: Highlight;
+    }
+
+    .ya-action-btn:disabled {
+      border-color: GrayText;
+      color: GrayText;
+    }
   }
 
   .ya-action-btn:disabled {
