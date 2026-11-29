@@ -594,6 +594,7 @@ onBeforeUnmount(() => {
         :row-model-type="rowModelType"
         :server-side-datasource="serverDatasource"
         :master-detail="true"
+        :expand-on-row-click="true"
         :tree-data="isOrgTree"
         :get-data-path="getDataPath"
         tree-column-id="name"

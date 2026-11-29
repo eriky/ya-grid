@@ -166,6 +166,7 @@ const COLUMN_TYPES: Record<string, ColumnTypeDef<Employee>> = {
           [rowModelType]="rowModelType()"
           [serverSideDatasource]="serverDatasource"
           [masterDetail]="true"
+          [expandOnRowClick]="true"
           [treeData]="isOrgTree()"
           [getDataPath]="getDataPath"
           treeColumnId="name"

@@ -102,6 +102,7 @@ const RENDER_ONLY_OPTION_KEYS = [
   'detailRowHeight',
   'detailCellRenderer',
   'isRowMaster',
+  'expandOnRowClick',
   'noRowsMessage',
   'noMatchingRowsMessage',
   'paginationPageSizeSelector',
@@ -270,6 +271,7 @@ export class YaGridCore<TData = Record<string, unknown>> {
       getRowHeightPx: () => this.options.rowHeight ?? (this.density === 'compact' ? 30 : 40),
       getDetailRowHeight: () => this.options.detailRowHeight,
       getDetailCellRenderer: () => this.options.detailCellRenderer,
+      isExpandOnRowClick: () => Boolean(this.options.masterDetail && this.options.expandOnRowClick),
       isRowMaster: (node) =>
         this.options.isRowMaster ? this.options.isRowMaster(node.data, node) : true,
       isRowExpanded: (rowId) => this.expandedRowIds.has(rowId),
@@ -872,10 +874,19 @@ export class YaGridCore<TData = Record<string, unknown>> {
     this.options.onRowClicked?.(payload);
     this.eventBus.emit('rowClicked', payload);
 
+    const target = event.target as HTMLElement | null;
+    if (target?.closest('button, a, input, select, textarea, .ya-cell-editing')) return;
+
+    if (this.options.masterDetail && this.options.expandOnRowClick && !node.isGroupRow) {
+      this.api.toggleRowExpanded(node.id);
+      const rawSel = this.options.rowSelection;
+      const explicitClickSel =
+        typeof rawSel === 'object' && rawSel !== null && rawSel.enableClickSelection === true;
+      if (!explicitClickSel) return;
+    }
+
     const selCfg = this.selectionController.getConfig();
     if (selCfg?.enableClickSelection) {
-      const target = event.target as HTMLElement | null;
-      if (target?.closest('button, a, input, select, textarea, .ya-cell-editing')) return;
       this.handleToggleRowSelection(node, event.shiftKey);
     }
   }

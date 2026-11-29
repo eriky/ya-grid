@@ -630,6 +630,12 @@ export interface GridOptions<TData = Record<string, unknown>> {
   isRowMaster?: (data: TData, node: RowNode<TData>) => boolean;
   detailRowHeight?: number;
   detailCellRenderer?: DetailCellRenderer<TData>;
+  /**
+   * Expands or collapses a row's Master–Detail panel on a single row click (ignoring interactive
+   * controls like checkboxes, buttons, inputs, or active cell editors). When enabled, click-to-select
+   * is suppressed unless `rowSelection.enableClickSelection` is explicitly set to `true`.
+   */
+  expandOnRowClick?: boolean;
 
   // Tree Data (Hierarchical Rows)
   /** Enables hierarchical tree rows built from `getDataPath`. */

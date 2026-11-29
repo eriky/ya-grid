@@ -177,6 +177,42 @@ describe('Tier 2 Power Features', () => {
     api.destroy();
   });
 
+  it('expands detail panel on row click without selecting when expandOnRowClick is true', () => {
+    const el = makeHost();
+    const api = createGrid<Staff>(el, {
+      rowData: STAFF,
+      columnDefs: GROUPED_COLS,
+      getRowId: ({ data }) => String(data.id),
+      masterDetail: true,
+      expandOnRowClick: true,
+      rowSelection: 'multiple',
+      detailCellRenderer: ({ data }) => `Detail:${data.name}`,
+    });
+
+    const nameCell = el.querySelector<HTMLElement>(
+      '.ya-row[data-ya-row-id="1"] .ya-cell[data-ya-col-id="name"]',
+    )!;
+    // Clicking the row expands details and does NOT select the row
+    nameCell.click();
+    expect(api.getExpandedRowIds()).toEqual(['1']);
+    expect(api.getSelectedRows()).toHaveLength(0);
+
+    // Clicking the selection checkbox selects the row without collapsing the detail panel
+    const checkbox = el.querySelector<HTMLInputElement>(
+      '.ya-row[data-ya-row-id="1"] .ya-checkbox',
+    )!;
+    checkbox.click();
+    expect(api.getSelectedRows()).toHaveLength(1);
+    expect(api.getExpandedRowIds()).toEqual(['1']);
+
+    // Clicking the row again collapses the detail panel without changing selection
+    nameCell.click();
+    expect(api.getExpandedRowIds()).toEqual([]);
+    expect(api.getSelectedRows()).toHaveLength(1);
+
+    api.destroy();
+  });
+
   it('renders pinned top/bottom summary rows and auto-updates aggFunc values on filter & live edits', () => {
     const el = makeHost();
     const api = createGrid<Staff>(el, {

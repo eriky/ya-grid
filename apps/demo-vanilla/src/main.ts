@@ -488,6 +488,7 @@ const api = createGrid<Employee>(document.getElementById('grid')!, {
   columnTypes: COLUMN_TYPES,
   getRowId: ({ data }) => String(data.id),
   masterDetail: true,
+  expandOnRowClick: true,
   treeData: false,
   getDataPath: (row) => row.orgPath ?? [row.name],
   treeColumnId: 'name',

@@ -956,6 +956,11 @@
     min-height: var(--ya-row-height);
   }
 
+  .ya-grid.ya-expand-on-row-click
+    .ya-row:where(:not(.ya-row-pinned-summary):not(.ya-row-tree-group)) {
+    cursor: pointer;
+  }
+
   .ya-cell.ya-cell-wrap {
     align-items: flex-start;
     padding-top: 8px;

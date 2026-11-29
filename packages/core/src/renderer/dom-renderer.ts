@@ -75,6 +75,7 @@ export interface RendererCallbacks<TData> {
   getRowHeightPx: () => number;
   getDetailRowHeight: () => number | undefined;
   getDetailCellRenderer: () => DetailCellRenderer<TData> | undefined;
+  isExpandOnRowClick: () => boolean;
   isRowMaster: (node: RowNode<TData>) => boolean;
   isRowExpanded: (rowId: string) => boolean;
   hasExpandedRows: () => boolean;
@@ -669,6 +670,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
     if (this.surfaceEl.getAttribute('role') !== nextRole) {
       this.surfaceEl.setAttribute('role', nextRole);
     }
+    this.rootEl.classList.toggle('ya-expand-on-row-click', this.callbacks.isExpandOnRowClick());
   }
 
   /**

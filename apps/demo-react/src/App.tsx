@@ -744,6 +744,7 @@ export function App() {
           rowModelType={datasetMode === 'serverSide' ? 'serverSide' : 'clientSide'}
           serverSideDatasource={serverDatasource}
           masterDetail
+          expandOnRowClick
           detailCellRenderer={EmployeeDetailPanel}
           treeData={isOrgTree}
           getDataPath={(row) => row.orgPath ?? [row.name]}

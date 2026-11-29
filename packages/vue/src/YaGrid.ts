@@ -374,6 +374,7 @@ const OPTION_KEYS = [
   'masterDetail',
   'detailRowHeight',
   'detailCellRenderer',
+  'expandOnRowClick',
   'treeData',
   'treeColumnId',
   'groupDefaultExpanded',
@@ -439,6 +440,7 @@ export const YaGrid = defineComponent({
       type: [Function, Object, String] as PropType<DetailCellRenderer<any>>,
       default: undefined,
     },
+    expandOnRowClick: { type: Boolean as PropType<boolean | undefined>, default: undefined },
     treeData: { type: Boolean as PropType<boolean | undefined>, default: undefined },
     getDataPath: {
       type: Function as PropType<(data: any) => string[]>,

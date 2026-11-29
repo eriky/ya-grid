@@ -100,6 +100,7 @@ export class YaGridComponent<TData = Record<string, unknown>> {
   );
   readonly detailRowHeight = input<number | undefined>(undefined);
   readonly detailCellRenderer = input<DetailCellRenderer<TData> | undefined>(undefined);
+  readonly expandOnRowClick = input<boolean | undefined>(undefined);
   readonly treeData = input<boolean | undefined>(undefined);
   readonly getDataPath = input<((data: TData) => string[]) | undefined>(undefined);
   readonly treeColumnId = input<string | undefined>(undefined);
@@ -270,6 +271,7 @@ export class YaGridComponent<TData = Record<string, unknown>> {
       isRowMaster: this.isRowMaster(),
       detailRowHeight: this.detailRowHeight(),
       detailCellRenderer: this.detailCellRenderer(),
+      expandOnRowClick: this.expandOnRowClick(),
       treeData: this.treeData(),
       getDataPath: this.getDataPath(),
       treeColumnId: this.treeColumnId(),
