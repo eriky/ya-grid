@@ -167,21 +167,26 @@ export class ColumnController<TData = Record<string, unknown>> {
     let leafIdx = 0;
     let groupCounter = 0;
 
+    // `path` holds only the types currently being expanded (the ancestor chain), so a cycle
+    // such as a -> b -> a stops, while a type listed again by a sibling is still applied in
+    // its left-to-right position.
     const resolveTypeDefs = (
       typeSpec: string | string[] | undefined,
-      visited = new Set<string>(),
+      path = new Set<string>(),
     ): Partial<ColDef<TData, any>> => {
       if (!typeSpec || !columnTypes) return {};
       const names = Array.isArray(typeSpec) ? typeSpec : [typeSpec];
       let acc: Partial<ColDef<TData, any>> = {};
       for (const name of names) {
-        if (visited.has(name)) continue;
+        if (path.has(name)) continue;
+        if (!Object.hasOwn(columnTypes, name)) continue;
         const preset = columnTypes[name];
         if (!preset) continue;
-        visited.add(name);
+        path.add(name);
         if (preset.type) {
-          acc = { ...acc, ...resolveTypeDefs(preset.type, visited) };
+          acc = { ...acc, ...resolveTypeDefs(preset.type, path) };
         }
+        path.delete(name);
         acc = { ...acc, ...preset };
       }
       return acc;
@@ -520,6 +525,7 @@ export class ColumnController<TData = Record<string, unknown>> {
     }
 
     this.recordUserOrder();
+    this.updatePinningCollapse();
     return true;
   }
 
@@ -598,6 +604,7 @@ export class ColumnController<TData = Record<string, unknown>> {
 
     this.columns = ordered;
     this.recordUserOrder();
+    this.updatePinningCollapse();
     return true;
   }
 }

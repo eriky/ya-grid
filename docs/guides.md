@@ -66,6 +66,8 @@ api.applyTransaction({
 
 YA-Grid patches only the changed cells in place without stealing focus from active inputs, filters, or editors, flashes updated values directionally (green up / red down for numbers), and automatically recomputes `pinnedBottomSummary`.
 
+When any field of a row changes (or the row is replaced by a new object), cells that can depend on other fields are rendered again too, even if their own value did not change: columns without a `field`, and columns with a `valueGetter`, `valueFormatter`, `cellRenderer`, or a function `cellClass` / `editable`. An open detail panel of that row is rendered again as well. React and Angular cell components and detail panels receive the new params in place and keep their local state; adapters can support this through the optional `update(params)` method of the handle their `mount` returns.
+
 ---
 
 ## 3. Server-Side / Async Data Source

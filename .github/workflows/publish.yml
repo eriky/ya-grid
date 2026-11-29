@@ -30,17 +30,21 @@ jobs:
           cache: pnpm
 
       - name: Ensure npm >= 11.5.1 for OIDC Trusted Publishing
-        run: npm install -g npm@latest && npm --version
+        run: npm install -g npm@^11.5.1 && npm --version
 
-      - name: Verify release tag matches package version
-        if: github.event_name == 'release'
+      # Runs for manual dispatches too: they must be started from the release tag.
+      # The tag is passed through env, never interpolated into the script.
+      - name: Verify tag matches every package version
+        env:
+          TAG_NAME: ${{ github.event.release.tag_name || github.ref_name }}
         run: |
-          PKG_VERSION=$(node -p "require('./package.json').version")
-          TAG_NAME="${{ github.event.release.tag_name }}"
-          if [ "$TAG_NAME" != "v${PKG_VERSION}" ]; then
-            echo "::error::Release tag ${TAG_NAME} does not match package.json version v${PKG_VERSION}"
-            exit 1
-          fi
+          for DIR in . packages/core packages/angular packages/react packages/vue; do
+            PKG_VERSION=$(node -p "require('./${DIR}/package.json').version")
+            if [ "$TAG_NAME" != "v${PKG_VERSION}" ]; then
+              echo "::error::Tag ${TAG_NAME} does not match ${DIR}/package.json version v${PKG_VERSION}"
+              exit 1
+            fi
+          done
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
@@ -60,13 +64,19 @@ jobs:
       - name: Publish @ya-grid packages in topological order (OIDC)
         env:
           NPM_CONFIG_PROVENANCE: true
+          PRERELEASE: ${{ github.event.release.prerelease || 'false' }}
         run: |
           VERSION=$(node -p "require('./package.json').version")
+          # Prereleases (a GitHub prerelease or a version like 1.0.0-beta.1) must not become `latest`
+          DIST_TAG=latest
+          if [ "$PRERELEASE" = "true" ] || [[ "$VERSION" == *-* ]]; then
+            DIST_TAG=next
+          fi
           for PKG in @ya-grid/core @ya-grid/angular @ya-grid/react @ya-grid/vue; do
             if npm view "${PKG}@${VERSION}" version >/dev/null 2>&1; then
               echo "Skipping ${PKG}@${VERSION} (already published on npm)"
             else
-              echo "Publishing ${PKG}@${VERSION}..."
-              pnpm --filter "${PKG}" publish --access public --no-git-checks
+              echo "Publishing ${PKG}@${VERSION} with dist-tag ${DIST_TAG}..."
+              pnpm --filter "${PKG}" publish --access public --no-git-checks --tag "${DIST_TAG}"
             fi
           done

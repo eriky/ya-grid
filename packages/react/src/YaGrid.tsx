@@ -252,6 +252,14 @@ export function YaGrid<TData = Record<string, unknown>>(props: YaGridProps<TData
     portalMapRef.current.set(id, { id, container: portalHost, renderer, params });
     schedulePortalSync();
     return {
+      // New params for the same component (another field of the row changed): re-render
+      // the portal with them, keeping the component's state
+      update: (nextParams: AnyParams) => {
+        const entry = portalMapRef.current.get(id);
+        if (!entry) return;
+        portalMapRef.current.set(id, { ...entry, params: nextParams });
+        schedulePortalSync();
+      },
       destroy: () => {
         // Detach right away so stale content never shows next to its replacement; React
         // unmounts the portal from the detached host on the next sync.

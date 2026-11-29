@@ -109,7 +109,9 @@ export interface RendererCallbacks<TData> {
   onToggleHeaderCheckbox: () => void;
   onResizeColumn: (colId: string, width: number, finished: boolean) => void;
   onAutoSizeColumn: (colId: string) => void;
-  onMoveColumn: (colId: string, toIndex: number, pinned: PinnedDirection) => void;
+  onMoveColumn: (colId: string, toIndex: number, pinned: PinnedDirection | undefined) => void;
+  /** True while pinned columns are shown in the center zone because the grid is too narrow. */
+  isPinningCollapsed: () => boolean;
   onPinColumn: (colId: string, pinned: PinnedDirection) => void;
   onSetColumnVisible: (colId: string, visible: boolean) => void;
   onSizeColumnsToFit: () => void;
@@ -202,6 +204,27 @@ interface PooledRowEntry<TData> {
   centerSpacerEl: HTMLDivElement | null;
   rightSpacerEl: HTMLDivElement | null;
 }
+
+/**
+ * True when a column's rendered cell can change although its own value did not: it has no
+ * field of its own, or derives its output through a getter, formatter, renderer or a per-row
+ * class/editable callback, any of which may read other fields of the row.
+ */
+export function dependsOnRowData<TData>(col: ResolvedColDef<TData, unknown>): boolean {
+  // Grid-owned columns (checkbox, detail toggle) are built by the renderer, not from data
+  if (col.isSelectionColumn || col.isDetailColumn) return false;
+  return (
+    !col.field ||
+    col.valueGetter !== undefined ||
+    col.valueFormatter !== undefined ||
+    col.cellRenderer !== undefined ||
+    typeof col.cellClass === 'function' ||
+    typeof col.editable === 'function'
+  );
+}
+
+/** Grids at most this wide (px) get the compact `.ya-narrow` toolbar and pagination layout. */
+const NARROW_GRID_WIDTH = 600;
 
 /** Value shown for empty cells in set filters; never a real editor option. */
 const BLANK_SET_VALUE = '(Blank)';
@@ -565,6 +588,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
           }
           const width = Math.floor(entry.contentRect.width);
           if (width > 0) {
+            this.rootEl.classList.toggle('ya-narrow', width <= NARROW_GRID_WIDTH);
             this.callbacks.onViewportResize(width);
             this.updateHorizontalScrollbar();
           }
@@ -659,12 +683,34 @@ export class DomRenderer<TData = Record<string, unknown>> {
   }
 
   private invalidateMeasuredHeightsForChanges(cellChanges: Map<string, CellChangePatch>): void {
-    for (const key of cellChanges.keys()) {
-      const sep = key.indexOf('\u0001');
-      if (sep === -1) continue;
-      const rowId = key.slice(0, sep);
-      this.measuredRowHeights.delete(rowId);
+    // Every changed row has a row-level entry (`<rowId>\u0001`); walk the smaller collection
+    if (this.measuredRowHeights.size === 0) return;
+    for (const rowId of [...this.measuredRowHeights.keys()]) {
+      if (cellChanges.has(`${rowId}\u0001`)) this.measuredRowHeights.delete(rowId);
     }
+  }
+
+  /**
+   * The cells of one rendered row to patch: cells listed in `cellChanges`, plus, when the row
+   * has a row-level entry (its data changed), the cells that can read other fields of the row.
+   * Looks up keys per rendered row, so the cost does not grow with the number of changed rows.
+   */
+  private collectRowPatches(
+    rowId: string,
+    flatCols: ResolvedColDef<TData, unknown>[],
+    cellChanges: Map<string, CellChangePatch>,
+  ): Array<{ colId: string; patch: CellChangePatch }> | undefined {
+    const rowChanged = cellChanges.has(`${rowId}\u0001`);
+    let out: Array<{ colId: string; patch: CellChangePatch }> | undefined;
+    for (const col of flatCols) {
+      const patch =
+        cellChanges.get(`${rowId}\u0001${col.colId}`) ??
+        (rowChanged && dependsOnRowData(col) ? {} : undefined);
+      if (!patch) continue;
+      out ??= [];
+      out.push({ colId: col.colId, patch });
+    }
+    return out;
   }
 
   renderHeaderGroups(): void {
@@ -917,6 +963,20 @@ export class DomRenderer<TData = Record<string, unknown>> {
   }
 
   private rebuildHeightIndex(rows: RowNode<TData>[]): void {
+    // Forget measurements of rows that left the data (streaming data with new ids, replaced
+    // data sets), so the caches stay bounded by the number of rows
+    if (
+      this.measuredRowHeights.size > rows.length ||
+      this.measuredDetailHeights.size > rows.length
+    ) {
+      const ids = new Set(rows.map((r) => r.id));
+      for (const id of this.measuredRowHeights.keys()) {
+        if (!ids.has(id)) this.measuredRowHeights.delete(id);
+      }
+      for (const id of this.measuredDetailHeights.keys()) {
+        if (!ids.has(id)) this.measuredDetailHeights.delete(id);
+      }
+    }
     const hasAutoHeight = this.callbacks.hasAutoHeightColumns();
     this.heightIndex.build(rows.length, (i) =>
       this.getEstimatedRowSlotHeight(rows[i]!.id, hasAutoHeight),
@@ -1007,6 +1067,13 @@ export class DomRenderer<TData = Record<string, unknown>> {
     for (let i = 0; i < visibleSlice.length; i++) {
       if (visibleSlice[i]!.id !== this.renderedRowIds[i]) return false;
     }
+    // A changed row with an open detail panel needs that panel rendered again: leave it to
+    // renderBody, which reconciles detail panels
+    for (const node of visibleSlice) {
+      if (this.rowPool.get(node.id)?.expanded && cellChanges.has(`${node.id}\u0001`)) {
+        return false;
+      }
+    }
 
     const flatCols = this.callbacks.getDisplayedColumnsFlat();
     const colById = new Map<string, { col: ResolvedColDef<TData, unknown>; flatIdx: number }>();
@@ -1045,9 +1112,15 @@ export class DomRenderer<TData = Record<string, unknown>> {
       rowById.set(node.id, { node, rowIdx: win.start + idx });
     });
 
-    for (const [key, patch] of cellChanges.entries()) {
+    const patches: Array<[string, CellChangePatch]> = [];
+    for (const rowId of rowById.keys()) {
+      for (const { colId, patch } of this.collectRowPatches(rowId, flatCols, cellChanges) ?? []) {
+        patches.push([`${rowId}\u0001${colId}`, patch]);
+      }
+    }
+
+    for (const [key, patch] of patches) {
       const sep = key.indexOf('\u0001');
-      if (sep === -1) continue;
       const rowId = key.slice(0, sep);
       const colId = key.slice(sep + 1);
       // Do not clobber a cell actively being edited by the user
@@ -1084,7 +1157,10 @@ export class DomRenderer<TData = Record<string, unknown>> {
     flash?: CellFlashDirection,
   ): void {
     const prevHandle = this.mountedHandleMap.get(handleKey);
-    if (prevHandle) {
+    // A framework component that can take new params is updated in place, keeping its
+    // local state; anything else is unmounted and rendered again
+    const updateInPlace = Boolean(prevHandle?.update) && cellEl.isConnected;
+    if (prevHandle && !updateInPlace) {
       try {
         prevHandle.destroy();
       } catch {
@@ -1093,8 +1169,32 @@ export class DomRenderer<TData = Record<string, unknown>> {
       this.mountedHandleMap.delete(handleKey);
     }
 
-    cellEl.innerHTML = '';
-    this.populateBodyCellContent(cellEl, node, col, handleKey);
+    // Rebuilding the content would drop keyboard focus from a control inside the cell (e.g.
+    // an action button during a live update): remember it and restore it afterwards
+    const active = document.activeElement;
+    const focusInside =
+      active instanceof HTMLElement && active !== cellEl && cellEl.contains(active);
+    const focusedAction = focusInside ? active.dataset.yaAction : undefined;
+
+    if (!updateInPlace) cellEl.innerHTML = '';
+    cellEl.classList.toggle('ya-cell-editable', this.callbacks.isCellEditable(node, col));
+    this.populateBodyCellContent(
+      cellEl,
+      node,
+      col,
+      handleKey,
+      updateInPlace ? prevHandle : undefined,
+    );
+
+    if (focusInside && !cellEl.contains(document.activeElement)) {
+      const same =
+        focusedAction !== undefined
+          ? cellEl.querySelector<HTMLElement>(
+              `[data-ya-action="${escapeAttr(focusedAction)}"]:not(:disabled)`,
+            )
+          : null;
+      (same ?? cellEl).focus();
+    }
 
     // Re-trigger flash animation cleanly if enabled
     cellEl.classList.remove('ya-cell-flash-up', 'ya-cell-flash-down', 'ya-cell-flash-change');
@@ -1501,7 +1601,10 @@ export class DomRenderer<TData = Record<string, unknown>> {
           .filter((c) => c.colId !== sourceId);
         const targetIdx = flatWithout.findIndex((c) => c.colId === col.colId);
         const insertIdx = targetIdx === -1 ? flatWithout.length : targetIdx + (isRightHalf ? 1 : 0);
-        this.callbacks.onMoveColumn(sourceId, insertIdx, col.pinned);
+        // While pinning is collapsed every column is shown in the center zone, so the target's
+        // pin says nothing about where the user dropped: only reorder, keep the source's pin.
+        const targetPinned = this.callbacks.isPinningCollapsed() ? undefined : col.pinned;
+        this.callbacks.onMoveColumn(sourceId, insertIdx, targetPinned);
       });
     }
 
@@ -2074,22 +2177,6 @@ export class DomRenderer<TData = Record<string, unknown>> {
     const colById = new Map<string, ResolvedColDef<TData, unknown>>();
     for (const col of flatCols) colById.set(col.colId, col);
 
-    const changesByRowId = new Map<string, Array<{ colId: string; patch: CellChangePatch }>>();
-    if (canReusePool && cellChanges && cellChanges.size > 0) {
-      for (const [key, patch] of cellChanges.entries()) {
-        const sep = key.indexOf('\u0001');
-        if (sep === -1) continue;
-        const rId = key.slice(0, sep);
-        const cId = key.slice(sep + 1);
-        let list = changesByRowId.get(rId);
-        if (!list) {
-          list = [];
-          changesByRowId.set(rId, list);
-        }
-        list.push({ colId: cId, patch });
-      }
-    }
-
     const desiredLeft: HTMLElement[] = [];
     const desiredCenter: HTMLElement[] = [];
     const desiredRight: HTMLElement[] = [];
@@ -2135,7 +2222,10 @@ export class DomRenderer<TData = Record<string, unknown>> {
         }
 
         // Patch only specifically changed cells on this reused row
-        const rowPatches = changesByRowId.get(node.id);
+        const rowPatches =
+          cellChanges && cellChanges.size > 0
+            ? this.collectRowPatches(node.id, flatCols, cellChanges)
+            : undefined;
         if (rowPatches) {
           for (const { colId, patch } of rowPatches) {
             if (
@@ -2156,8 +2246,23 @@ export class DomRenderer<TData = Record<string, unknown>> {
           }
         }
 
-        // Reconcile Master-Detail expansion state on reused row
-        if (shouldBeExpanded && !entry.expanded) {
+        // Reconcile Master-Detail expansion state on reused row. An open panel of a row
+        // whose data changed gets the new data (in place when its component supports it).
+        if (shouldBeExpanded && entry.expanded && rowPatches) {
+          if (entry.detailHandle?.update) {
+            const detailParams: DetailCellRendererParams<TData> = {
+              data: node.data,
+              node,
+              api: this.callbacks.getApi(),
+              eDetailPanel: entry.detailEl!,
+            };
+            // Adapters receive the same params object they were mounted with
+            entry.detailHandle.update(detailParams as unknown as CellRendererParams<TData>);
+          } else {
+            this.teardownRowDetail(entry, false);
+            newDetailEls.push(this.mountRowDetail(entry, zones));
+          }
+        } else if (shouldBeExpanded && !entry.expanded) {
           newDetailEls.push(this.mountRowDetail(entry, zones));
         } else if (!shouldBeExpanded && entry.expanded) {
           this.teardownRowDetail(entry, true);
@@ -2548,6 +2653,13 @@ export class DomRenderer<TData = Record<string, unknown>> {
     const hasAutoHeight = this.callbacks.hasAutoHeightColumns();
     let scrollAnchorDelta = 0;
     let anyChanged = false;
+    // A viewport scrolled to the end should stay at the end when the measured rows turn out
+    // taller or shorter than estimated (e.g. after jumping to the bottom with wrapped text)
+    const viewportHeight = this.bodyViewportEl.clientHeight || 480;
+    const wasAtBottom =
+      anchorScrollTop > 0 &&
+      this.renderedVirtualRange.end >= this.heightIndex.getCount() &&
+      anchorScrollTop >= this.heightIndex.getTotalHeight() - viewportHeight - 1;
 
     for (const rowId of this.renderedRowIds) {
       const entry = this.rowPool.get(rowId);
@@ -2579,7 +2691,12 @@ export class DomRenderer<TData = Record<string, unknown>> {
     );
     this.setZoneVirtualPadding(padTop, padBottom);
 
-    if (scrollAnchorDelta !== 0 && anchorScrollTop > 0 && this.pendingScrollTop === null) {
+    if (wasAtBottom && this.pendingScrollTop === null) {
+      this.bodyViewportEl.scrollTop = Math.max(
+        0,
+        this.heightIndex.getTotalHeight() - viewportHeight,
+      );
+    } else if (scrollAnchorDelta !== 0 && anchorScrollTop > 0 && this.pendingScrollTop === null) {
       this.bodyViewportEl.scrollTop = Math.max(0, anchorScrollTop + scrollAnchorDelta);
     }
 
@@ -2661,13 +2778,14 @@ export class DomRenderer<TData = Record<string, unknown>> {
       this.callbacks.onCellClick(currentNode, col, val, e);
     });
 
-    if (this.callbacks.isCellEditable(node, col)) {
-      cell.classList.add('ya-cell-editable');
-      cell.addEventListener('dblclick', (e) => {
-        e.stopPropagation();
-        this.startEditingCell(entry.rowId, col.colId);
-      });
-    }
+    // Editability can change with the row's data (editable callbacks), so the listener is
+    // always attached and startEditingCell re-checks it; the class is refreshed on patches
+    cell.classList.toggle('ya-cell-editable', this.callbacks.isCellEditable(node, col));
+    cell.addEventListener('dblclick', (e) => {
+      if (!cell.classList.contains('ya-cell-editable')) return;
+      e.stopPropagation();
+      this.startEditingCell(entry.rowId, col.colId);
+    });
 
     this.populateBodyCellContent(cell, node, col, `${node.id}\u0001${col.colId}`);
     return cell;
@@ -2962,6 +3080,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
     node: RowNode<TData>,
     col: ResolvedColDef<TData, unknown>,
     handleKey: string,
+    existingHandle?: MountedComponentHandle,
   ): void {
     const api = this.callbacks.getApi();
     const rawValue = getRawCellValue(node, col, api);
@@ -3002,6 +3121,11 @@ export class DomRenderer<TData = Record<string, unknown>> {
       api,
       eGridCell: cell,
     };
+
+    if (existingHandle?.update) {
+      existingHandle.update(params);
+      return;
+    }
 
     const mountAdapter = this.callbacks.getMountAdapter();
     if (mountAdapter?.canMount(col.cellRenderer, col.colId)) {
@@ -3276,7 +3400,57 @@ export class DomRenderer<TData = Record<string, unknown>> {
     return Math.max(1, Math.floor(height / this.rowHeightPx));
   }
 
+  /**
+   * Keyboard access to the buttons of an actions cell. The buttons are not tab stops (the grid
+   * uses a roving tabindex), so Enter or F2 on the cell moves focus to its first enabled button,
+   * Left/Right move between buttons and Escape returns to the cell. Returns true if handled.
+   */
+  private handleActionCellKeys(event: KeyboardEvent): boolean {
+    const target = event.target as HTMLElement | null;
+    if (!target || event.ctrlKey || event.metaKey || event.altKey) return false;
+    const enabledButtons = (scope: Element) => [
+      ...scope.querySelectorAll<HTMLButtonElement>(
+        '.ya-actions-cell .ya-action-btn:not(:disabled)',
+      ),
+    ];
+
+    if (target.classList.contains('ya-action-btn')) {
+      const cell = target.closest<HTMLElement>('.ya-cell');
+      if (!cell) return false;
+      if (event.key === 'Escape') {
+        cell.focus();
+        event.preventDefault();
+        event.stopPropagation();
+        return true;
+      }
+      if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') {
+        const buttons = enabledButtons(cell);
+        const next =
+          buttons[
+            buttons.indexOf(target as HTMLButtonElement) + (event.key === 'ArrowRight' ? 1 : -1)
+          ];
+        if (next) {
+          next.focus();
+          event.preventDefault();
+          return true;
+        }
+      }
+      return false;
+    }
+
+    if ((event.key === 'Enter' || event.key === 'F2') && target.classList.contains('ya-cell')) {
+      const first = enabledButtons(target)[0];
+      if (first) {
+        first.focus();
+        event.preventDefault();
+        return true;
+      }
+    }
+    return false;
+  }
+
   private handleGridKeyDown(event: KeyboardEvent): void {
+    if (this.handleActionCellKeys(event)) return;
     const pagination = this.callbacks.getPaginationState();
     this.keyboardNav.handleKeyDown(event, {
       getRowCount: () => this.callbacks.getDisplayedRows().length,
@@ -3506,13 +3680,22 @@ export class DomRenderer<TData = Record<string, unknown>> {
     title.textContent = col.headerName;
     wrap.appendChild(title);
 
-    const addItem = (label: string, onClick: () => void, pressed?: boolean) => {
+    const addItem = (
+      label: string,
+      onClick: () => void,
+      pressed?: boolean,
+      disabledReason?: string,
+    ) => {
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'ya-menu-item';
       btn.textContent = label;
       if (pressed !== undefined) {
         btn.setAttribute('aria-pressed', pressed ? 'true' : 'false');
+      }
+      if (disabledReason) {
+        btn.disabled = true;
+        btn.title = disabledReason;
       }
       btn.addEventListener('click', () => {
         onClick();
@@ -3527,13 +3710,28 @@ export class DomRenderer<TData = Record<string, unknown>> {
       wrap.appendChild(div);
     };
 
-    addItem('Pin Left', () => this.callbacks.onPinColumn(col.colId, 'left'), col.pinned === 'left');
+    // Pinning has no visible effect while the grid is too narrow to show pinned zones
+    const pinBlocked = this.callbacks.isPinningCollapsed()
+      ? 'The grid is too narrow to pin columns'
+      : undefined;
+    addItem(
+      'Pin Left',
+      () => this.callbacks.onPinColumn(col.colId, 'left'),
+      col.pinned === 'left',
+      pinBlocked,
+    );
     addItem(
       'Pin Right',
       () => this.callbacks.onPinColumn(col.colId, 'right'),
       col.pinned === 'right',
+      pinBlocked,
     );
-    addItem('No Pin', () => this.callbacks.onPinColumn(col.colId, null), col.pinned === null);
+    addItem(
+      'No Pin',
+      () => this.callbacks.onPinColumn(col.colId, null),
+      col.pinned === null,
+      pinBlocked,
+    );
 
     addDivider();
 

@@ -14,12 +14,45 @@ function escapeCsvField(value: string, separator: string): string {
 const FORMULA_TRIGGER = /^[=+\-@\t\r]/;
 
 /**
- * Neutralises values a spreadsheet would evaluate as a formula. Plain numbers (including
- * negative or explicitly signed ones) are exported unchanged.
+ * Characters that never appear in `Intl.NumberFormat` output after the leading sign but are
+ * needed to build a spreadsheet formula, expression, function call or DDE payload
+ * (`-1+A1`, `-1+cmd|' /C calc'!A0`).
  */
-function neutraliseFormula(value: string): string {
+const FORMULA_SYNTAX = /[=+\-(|!@"\t\r\n]/;
+
+function isPlainNumberText(value: string): boolean {
+  return value.trim() !== '' && Number.isFinite(Number(value));
+}
+
+/** `true` for a finite number or a string that parses as one (`-1250`, `' 3.5 '`). */
+function isNumericRaw(raw: unknown): boolean {
+  if (typeof raw === 'number') return Number.isFinite(raw);
+  if (typeof raw === 'bigint') return true;
+  return typeof raw === 'string' && isPlainNumberText(raw);
+}
+
+/**
+ * Neutralises values a spreadsheet would evaluate as a formula by prefixing `'`.
+ *
+ * Left unchanged:
+ * - plain numbers, including negative or explicitly signed ones (`-5`, `+1.5`);
+ * - text starting with `+`/`-` that a column's `valueFormatter` produced from a numeric raw
+ *   value (`-$1,250`, `-5%`, `+3.2%`), as long as the rest of the text contains none of
+ *   `= + - ( | ! @ "` or tab/CR/LF. The raw value cannot carry a formula, and the formatter is developer code, so
+ *   the signed text is trusted; the character check still catches a formatter that splices
+ *   other row data into its output. Text starting with `=`, `@`, tab or CR is always
+ *   neutralised, whatever the raw value.
+ */
+function neutraliseFormula(value: string, raw?: unknown): string {
   if (!FORMULA_TRIGGER.test(value)) return value;
-  if (value.trim() !== '' && Number.isFinite(Number(value))) return value;
+  if (isPlainNumberText(value)) return value;
+  if (
+    (value[0] === '-' || value[0] === '+') &&
+    isNumericRaw(raw) &&
+    !FORMULA_SYNTAX.test(value.slice(1))
+  ) {
+    return value;
+  }
   return `'${value}`;
 }
 
@@ -31,11 +64,15 @@ export function buildCsvString<TData>(
 ): string {
   const separator = params.columnSeparator ?? ',';
   const sanitize = params.sanitizeFormulas ?? true;
-  const toField = (value: string) =>
-    escapeCsvField(sanitize ? neutraliseFormula(value) : value, separator);
+  const toField = (value: string, raw?: unknown) =>
+    escapeCsvField(sanitize ? neutraliseFormula(value, raw) : value, separator);
   const targetRows = params.onlySelected ? rows.filter((r) => r.selected) : rows;
 
-  let cols = allColumns.filter((c) => !c.isSelectionColumn && !c.isDetailColumn);
+  // `suppressCsvExport` columns (e.g. `actionsColumn()`) are dropped even when listed in
+  // `params.columnIds`, like the selection and detail columns.
+  let cols = allColumns.filter(
+    (c) => !c.isSelectionColumn && !c.isDetailColumn && !c.suppressCsvExport,
+  );
   if (params.columnIds && params.columnIds.length > 0) {
     const idSet = new Set(params.columnIds);
     cols = cols.filter((c) => idSet.has(c.colId));
@@ -54,7 +91,7 @@ export function buildCsvString<TData>(
       .map((col) => {
         const raw = getRawCellValue(node, col, api);
         const formatted = getFormattedCellValue(node, col, raw, api);
-        return toField(formatted);
+        return toField(formatted, raw);
       })
       .join(separator);
     lines.push(line);

@@ -255,6 +255,11 @@ describe('columnTypes & built-in column presets', () => {
           field: 'trend',
           ...sparklineColumn<MetricRow>({ variant: 'bar', trendColor: true }),
         },
+        {
+          colId: 'trendLine',
+          field: 'trend',
+          ...sparklineColumn<MetricRow>({ variant: 'line', color: 'rgb(1, 2, 3)' }),
+        },
       ],
     });
 
@@ -272,6 +277,20 @@ describe('columnTypes & built-in column presets', () => {
       '.ya-cell[data-ya-col-id="trendBars"] svg rect',
     );
     expect(barSvgs.length).toBe(5 + 5 + 3);
+
+    // Line variant: one stroke path (no filled area) plus the last-point dot; a fixed color
+    // disables trend coloring
+    const lineCells = host.querySelectorAll<HTMLElement>(
+      '.ya-cell[data-ya-col-id="trendLine"] .ya-sparkline-cell',
+    );
+    expect(lineCells.length).toBe(3);
+    const linePaths = lineCells[0]!.querySelectorAll('svg path');
+    expect(linePaths.length).toBe(1);
+    expect(linePaths[0]?.getAttribute('fill')).toBe('none');
+    expect(linePaths[0]?.getAttribute('d')).toMatch(/^M2\.0 \d+(\.\d)? (L[\d.]+ [\d.]+ ?){4}$/);
+    expect(lineCells[0]!.querySelectorAll('svg circle').length).toBe(1);
+    expect(lineCells[0]!.dataset.trend).toBeUndefined();
+    expect(lineCells[0]!.style.color).toBe('rgb(1, 2, 3)');
 
     // Sort ascending by latest series value: Beta (11), Gamma (15), Alpha (22)
     api.setSortModel([{ colId: 'trend', sort: 'asc' }]);
@@ -346,13 +365,15 @@ describe('columnTypes & built-in column presets', () => {
     expect(onRowClicked).not.toHaveBeenCalled();
     expect(api.getSelectedRows().length).toBe(0);
 
-    // Row 2 delete button is disabled and ignores clicks
+    // Row 2 delete button is disabled; the listener's guard ignores clicks that still reach
+    // it (jsdom's .click() is a no-op on disabled buttons, so dispatch the event directly)
     const row2Delete = host.querySelector<HTMLButtonElement>(
       '.ya-row[data-ya-row-id="2"] button[data-ya-action="delete"]',
     )!;
     expect(row2Delete.disabled).toBe(true);
-    row2Delete.click();
+    row2Delete.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
     expect(onDelete).not.toHaveBeenCalled();
+    expect(onRowClicked).not.toHaveBeenCalled();
 
     // Row 3 hides the custom action button
     expect(
@@ -367,9 +388,8 @@ describe('columnTypes & built-in column presets', () => {
     expect(onDelete).toHaveBeenCalledWith(1);
     expect(api.getDisplayedRows().map((n) => n.data.id)).toEqual([2, 3]);
 
-    // CSV export emits empty string for action column
-    const csv = api.getDataAsCsv();
-    expect(csv).toContain('Beta,');
+    // The actions column is left out of CSV export entirely
+    expect(api.getDataAsCsv()).toBe('Name\r\nBeta\r\nGamma');
 
     api.destroy();
   });

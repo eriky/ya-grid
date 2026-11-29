@@ -246,6 +246,31 @@ describe('prop updates', () => {
     expect(errors).toEqual([]);
   });
 
+  it('keeps React cell state when another field of the row changes', async () => {
+    const statefulCols: YaGridProps<Row>['columnDefs'] = [
+      { field: 'v', cellRenderer: StatefulCell },
+      { colId: 'label', valueGetter: ({ data }) => `#${data.id}` },
+    ];
+    const el = mount(
+      <YaGrid<Row>
+        rowData={[{ id: 1, v: 1 }]}
+        columnDefs={statefulCols}
+        getRowId={getRowId}
+        onGridReady={onGridReady}
+      />,
+    );
+    await act(async () => {});
+    const btn = el.querySelector('.stateful-btn') as HTMLButtonElement;
+    await act(async () => btn.click());
+    expect(btn.textContent).toBe('1');
+
+    // Same value for 'v', new row object: the cell re-renders with new params, keeps state
+    await act(async () => probe.api?.applyTransaction({ update: [{ id: 1, v: 1 }] }));
+    expect(el.querySelector('.stateful-btn')).toBe(btn);
+    expect(btn.textContent).toBe('1');
+    expect(errors).toEqual([]);
+  });
+
   it('works under StrictMode double mounting', async () => {
     const el = mount(
       <StrictMode>

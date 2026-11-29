@@ -105,6 +105,12 @@ const RENDER_ONLY_OPTION_KEYS = [
   'paginationPageSizeSelector',
 ] as const satisfies readonly (keyof GridOptions)[];
 
+/** Cell values and the data object of one row, captured before a data update. */
+interface RowSnapshot<TData> {
+  data: TData;
+  values: Map<string, unknown>;
+}
+
 function normalizeVirtualization(
   input?: boolean | VirtualizationConfig,
 ): Required<VirtualizationConfig> {
@@ -307,6 +313,7 @@ export class YaGridCore<TData = Record<string, unknown>> {
       onResizeColumn: (colId, width, finished) => this.api.setColumnWidth(colId, width, finished),
       onAutoSizeColumn: (colId) => this.api.autoSizeColumn(colId),
       onMoveColumn: (colId, toIndex, pinned) => this.api.moveColumn(colId, toIndex, pinned),
+      isPinningCollapsed: () => this.columnController.isPinningCollapsed(),
       onPinColumn: (colId, pinned) => this.api.setColumnPinned(colId, pinned),
       onSetColumnVisible: (colId, visible) => this.api.setColumnVisible(colId, visible),
       onSizeColumnsToFit: () => this.api.sizeColumnsToFit(),
@@ -575,6 +582,7 @@ export class YaGridCore<TData = Record<string, unknown>> {
     const changes = new Map<string, CellChangePatch>([
       [`${node.id}\u0001${colDef.colId}`, { flash }],
     ]);
+    this.markRowChanged(changes, node);
 
     this.recomputeDataOnly(changes);
 
@@ -717,22 +725,33 @@ export class YaGridCore<TData = Record<string, unknown>> {
     return pruned;
   }
 
-  private snapshotCellValues(): Map<string, Map<string, unknown>> {
-    const snapshot = new Map<string, Map<string, unknown>>();
+  private snapshotCellValues(): Map<string, RowSnapshot<TData>> {
+    const snapshot = new Map<string, RowSnapshot<TData>>();
     const dataCols = this.columnController.getAllColumns().filter((c) => !c.isSelectionColumn);
 
     for (const node of this.rowModel.getAllNodes()) {
-      const rowMap = new Map<string, unknown>();
+      const values = new Map<string, unknown>();
       for (const col of dataCols) {
-        rowMap.set(col.colId, getRawCellValue(node, col, this.api));
+        values.set(col.colId, getRawCellValue(node, col, this.api));
       }
-      snapshot.set(node.id, rowMap);
+      snapshot.set(node.id, { data: node.data, values });
     }
     return snapshot;
   }
 
+  /**
+   * Adds a row-level entry (empty column id) for a row whose data changed. The renderer then
+   * re-renders that row's cells that can read other fields of the row (see `dependsOnRowData`
+   * in the renderer) and its open detail panel. Only rendered rows are expanded to cells, so a
+   * full data replacement stays cheap.
+   */
+  private markRowChanged(changes: Map<string, CellChangePatch>, node: RowNode<TData>): void {
+    const key = `${node.id}\u0001`;
+    if (!changes.has(key)) changes.set(key, {});
+  }
+
   private computeCellChanges(
-    prevSnapshot: Map<string, Map<string, unknown>>,
+    prevSnapshot: Map<string, RowSnapshot<TData>>,
   ): Map<string, CellChangePatch> {
     const changes = new Map<string, CellChangePatch>();
     if (prevSnapshot.size === 0) return changes;
@@ -740,8 +759,10 @@ export class YaGridCore<TData = Record<string, unknown>> {
     const dataCols = this.columnController.getAllColumns().filter((c) => !c.isSelectionColumn);
 
     for (const node of this.rowModel.getAllNodes()) {
-      const prevRow = prevSnapshot.get(node.id);
-      if (!prevRow) continue;
+      const prev = prevSnapshot.get(node.id);
+      if (!prev) continue;
+      const prevRow = prev.values;
+      let rowChanged = prev.data !== node.data;
       for (const col of dataCols) {
         const prevVal = prevRow.get(col.colId);
         const nextVal = getRawCellValue(node, col, this.api);
@@ -756,8 +777,10 @@ export class YaGridCore<TData = Record<string, unknown>> {
             }
           }
           changes.set(`${node.id}\u0001${col.colId}`, { flash });
+          rowChanged = true;
         }
       }
+      if (rowChanged) this.markRowChanged(changes, node);
     }
     return changes;
   }
@@ -1412,8 +1435,13 @@ export class YaGridCore<TData = Record<string, unknown>> {
 
       sizeColumnsToFit: () => {
         const width = this.renderer.getViewportWidth();
+        const wasCollapsed = this.columnController.isPinningCollapsed();
         if (this.columnController.sizeColumnsToFit(width)) {
-          this.renderer.updateColumnWidthsOnly();
+          if (this.columnController.isPinningCollapsed() !== wasCollapsed) {
+            this.renderer.renderAll();
+          } else {
+            this.renderer.updateColumnWidthsOnly();
+          }
         }
       },
 

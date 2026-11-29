@@ -32,6 +32,23 @@ function toFiniteNumber(value: unknown): number | null {
   return null;
 }
 
+/**
+ * `Intl.NumberFormat` throws a `RangeError` when `minimumFractionDigits` exceeds
+ * `maximumFractionDigits`. Raise the maximum to the minimum instead, whether the maximum is
+ * the preset default or an explicit, smaller value.
+ */
+function resolveFractionDigits(
+  minimum: number | undefined,
+  maximum: number | undefined,
+  defaultMaximum: number,
+): { minimumFractionDigits: number; maximumFractionDigits: number } {
+  const minimumFractionDigits = minimum ?? 0;
+  return {
+    minimumFractionDigits,
+    maximumFractionDigits: Math.max(maximum ?? defaultMaximum, minimumFractionDigits),
+  };
+}
+
 function signClassFor(value: unknown, colorizeSign: boolean): string[] {
   const classes = ['ya-col-numeric'];
   if (!colorizeSign) return classes;
@@ -50,7 +67,10 @@ export interface CurrencyColumnOptions {
   currency?: string;
   /** Minimum fraction digits (default `0`). */
   minimumFractionDigits?: number;
-  /** Maximum fraction digits (default `2`, or `1` when `compact: true`). */
+  /**
+   * Maximum fraction digits (default `2`, or `1` when `compact: true`). Raised to
+   * `minimumFractionDigits` when smaller.
+   */
   maximumFractionDigits?: number;
   /** `'accounting'` renders negatives in parentheses, e.g. `($1,250)`. */
   currencySign?: 'standard' | 'accounting';
@@ -74,8 +94,6 @@ export function currencyColumn<TData = Record<string, unknown>>(
   const {
     locale = 'en-US',
     currency = 'USD',
-    minimumFractionDigits = 0,
-    maximumFractionDigits = options.compact ? 1 : 2,
     currencySign = 'standard',
     signDisplay = 'auto',
     compact = false,
@@ -86,8 +104,11 @@ export function currencyColumn<TData = Record<string, unknown>>(
   const formatter = new Intl.NumberFormat(locale, {
     style: 'currency',
     currency,
-    minimumFractionDigits,
-    maximumFractionDigits,
+    ...resolveFractionDigits(
+      options.minimumFractionDigits,
+      options.maximumFractionDigits,
+      compact ? 1 : 2,
+    ),
     currencySign,
     signDisplay,
     notation: compact ? 'compact' : 'standard',
@@ -114,7 +135,9 @@ export interface PercentColumnOptions {
   scale?: 'percent' | 'unit';
   /** BCP 47 locale (default `'en-US'`). */
   locale?: string;
+  /** Minimum fraction digits (default `0`). */
   minimumFractionDigits?: number;
+  /** Maximum fraction digits (default `1`). Raised to `minimumFractionDigits` when smaller. */
   maximumFractionDigits?: number;
   signDisplay?: 'auto' | 'always' | 'exceptZero' | 'never';
   /** Apply semantic positive (green) / negative (red) text coloring. */
@@ -129,8 +152,6 @@ export function percentColumn<TData = Record<string, unknown>>(
   const {
     scale = 'percent',
     locale = 'en-US',
-    minimumFractionDigits = 0,
-    maximumFractionDigits = 1,
     signDisplay = 'auto',
     colorizeSign = false,
     align = 'right',
@@ -138,8 +159,7 @@ export function percentColumn<TData = Record<string, unknown>>(
 
   const formatter = new Intl.NumberFormat(locale, {
     style: 'percent',
-    minimumFractionDigits,
-    maximumFractionDigits,
+    ...resolveFractionDigits(options.minimumFractionDigits, options.maximumFractionDigits, 1),
     signDisplay,
   });
 
@@ -326,6 +346,17 @@ export function badgeColumn<TData = Record<string, unknown>>(
   };
 }
 
+const FALSE_STRINGS = new Set(['', 'false', '0', 'no', 'off']);
+
+/**
+ * Truthiness used by `booleanColumn`: strings `'false'`, `'0'`, `'no'`, `'off'` (trimmed,
+ * case-insensitive) and `''` are false, other strings are true; non-strings use `Boolean()`.
+ */
+function toBooleanValue(value: unknown): boolean {
+  if (typeof value === 'string') return !FALSE_STRINGS.has(value.trim().toLowerCase());
+  return Boolean(value);
+}
+
 export interface BooleanColumnOptions {
   /** Visual presentation: `'icon'` (default), `'pill'`, or `'text'`. */
   style?: 'icon' | 'pill' | 'text';
@@ -337,7 +368,11 @@ export interface BooleanColumnOptions {
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
-/** Built-in boolean column preset with checkbox editing and icon/pill/text rendering. */
+/**
+ * Built-in boolean column preset with checkbox editing and icon/pill/text rendering.
+ * `null`/`undefined` render empty. String values `'false'`, `'0'`, `'no'`, `'off'` (trimmed,
+ * case-insensitive) and `''` count as false; any other string counts as true.
+ */
 export function booleanColumn<TData = Record<string, unknown>>(
   options: BooleanColumnOptions = {},
 ): Partial<ColDef<TData, boolean>> {
@@ -346,7 +381,7 @@ export function booleanColumn<TData = Record<string, unknown>>(
   const renderer = markVanillaRenderer<TData, boolean>(
     ({ value }: CellRendererParams<TData, boolean>) => {
       if (value === null || value === undefined) return '';
-      const truthy = Boolean(value);
+      const truthy = toBooleanValue(value);
       const label = truthy ? trueLabel : falseLabel;
 
       if (style === 'text') {
@@ -396,7 +431,7 @@ export function booleanColumn<TData = Record<string, unknown>>(
     cellEditor: 'checkbox',
     valueFormatter: ({ value }) => {
       if (value === null || value === undefined) return '';
-      return value ? trueLabel : falseLabel;
+      return toBooleanValue(value) ? trueLabel : falseLabel;
     },
     cellRenderer: renderer,
   };
@@ -446,7 +481,10 @@ export function sparklineColumn<TData = Record<string, unknown>>(
     color,
     trendColor = true,
     showLastValue = false,
-    valueFormatter = (v: number) => String(Math.round(v * 10) / 10),
+    valueFormatter = (v: number) => {
+      const scaled = v * 10;
+      return String(Number.isFinite(scaled) ? Math.round(scaled) / 10 : v);
+    },
   } = options;
 
   const renderer = markVanillaRenderer<TData, number[]>(
@@ -488,16 +526,19 @@ export function sparklineColumn<TData = Record<string, unknown>>(
 
       const padY = 2.5;
       const innerH = Math.max(1, height - padY * 2);
-      const range = maxVal - minVal;
+      // Work with halved values: `maxVal - minVal` overflows to Infinity for series such as
+      // [-1e308, 1e308], while the difference of the halves is always finite.
+      const halfMin = minVal / 2;
+      const halfRange = maxVal / 2 - halfMin;
 
       if (variant === 'bar') {
         const gap = 1.5;
         const barW = Math.max(1.5, (width - gap * (series.length - 1)) / series.length);
-        const baseline = Math.min(minVal, 0);
-        const barSpan = Math.max(1e-6, maxVal - baseline);
+        const halfBaseline = Math.min(minVal, 0) / 2;
+        const halfBarSpan = Math.max(1e-6, maxVal / 2 - halfBaseline);
         for (let i = 0; i < series.length; i++) {
           const v = series[i]!;
-          const h = Math.max(2, ((v - baseline) / barSpan) * innerH);
+          const h = Math.max(2, ((v / 2 - halfBaseline) / halfBarSpan) * innerH);
           const rect = document.createElementNS(SVG_NS, 'rect');
           rect.setAttribute('x', (i * (barW + gap)).toFixed(1));
           rect.setAttribute('y', (height - padY - h).toFixed(1));
@@ -514,7 +555,7 @@ export function sparklineColumn<TData = Record<string, unknown>>(
         const stepX = series.length > 1 ? innerW / (series.length - 1) : 0;
         const points: Array<[number, number]> = series.map((v, i) => {
           const x = series.length > 1 ? padX + i * stepX : width / 2;
-          const norm = range > 0 ? (v - minVal) / range : 0.5;
+          const norm = halfRange > 0 ? (v / 2 - halfMin) / halfRange : 0.5;
           const y = padY + (1 - norm) * innerH;
           return [x, y];
         });
@@ -572,12 +613,18 @@ export function sparklineColumn<TData = Record<string, unknown>>(
   return {
     sortable: true,
     filter: false,
+    // Sorts by the latest value. Empty / missing series count as blanks and go after
+    // non-empty ones, like blank cells in an ascending sort (the grid negates a custom
+    // comparator for descending sorts, so there they come first).
     comparator: (a, b) => {
       const sa = extractSeries(a);
       const sb = extractSeries(b);
-      const la = sa.length > 0 ? sa[sa.length - 1]! : Number.NEGATIVE_INFINITY;
-      const lb = sb.length > 0 ? sb[sb.length - 1]! : Number.NEGATIVE_INFINITY;
-      return la - lb;
+      const aEmpty = sa.length === 0;
+      const bEmpty = sb.length === 0;
+      if (aEmpty || bEmpty) return aEmpty === bEmpty ? 0 : aEmpty ? 1 : -1;
+      const la = sa[sa.length - 1]!;
+      const lb = sb[sb.length - 1]!;
+      return la < lb ? -1 : la > lb ? 1 : 0;
     },
     valueFormatter: ({ value }) => {
       const series = extractSeries(value);
@@ -699,7 +746,11 @@ function createActionIconNode<TData>(
     return custom;
   }
 
-  const paths = ACTION_ICON_PATHS[icon as BuiltInActionIcon];
+  // Own-property check so names such as 'constructor' or 'toString' render as text instead
+  // of resolving to Object.prototype members.
+  const paths = Object.hasOwn(ACTION_ICON_PATHS, icon)
+    ? ACTION_ICON_PATHS[icon as BuiltInActionIcon]
+    : undefined;
   if (paths) {
     const svg = document.createElementNS(SVG_NS, 'svg');
     svg.setAttribute('class', 'ya-action-icon');
@@ -731,6 +782,10 @@ function createActionIconNode<TData>(
  * Built-in row action buttons column preset with optional built-in or custom icons,
  * per-row disabled/hidden predicates, automatic click propagation stopping, and zero-overhead
  * native DOM rendering across all framework adapters.
+ *
+ * The column is left out of CSV export (`suppressCsvExport: true`). Buttons render as
+ * `button.ya-action-btn[data-ya-action="<id>"]` inside `div.ya-actions-cell`, with
+ * `tabindex="-1"` so they are not separate tab stops.
  */
 export function actionsColumn<TData = Record<string, unknown>>(
   options: ActionsColumnOptions<TData>,
@@ -756,6 +811,9 @@ export function actionsColumn<TData = Record<string, unknown>>(
 
         const btn = document.createElement('button');
         btn.type = 'button';
+        // Not a native tab stop: the grid's roving tabindex owns focus. Keyboard users reach
+        // the buttons from the focused `.ya-actions-cell` cell.
+        btn.tabIndex = -1;
         btn.className = action.iconOnly ? 'ya-action-btn ya-action-btn-icon-only' : 'ya-action-btn';
         btn.dataset.yaAction = action.id;
         btn.dataset.tone = action.tone ?? 'default';
@@ -799,6 +857,7 @@ export function actionsColumn<TData = Record<string, unknown>>(
     filter: false,
     searchable: false,
     editable: false,
+    suppressCsvExport: true,
     align,
     valueFormatter: () => '',
     cellRenderer: renderer,
