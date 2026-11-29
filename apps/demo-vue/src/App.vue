@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import {
+  actionsColumn,
   badgeColumn,
   barColumn,
   booleanColumn,
@@ -40,7 +41,7 @@ import {
 } from './demo-data';
 import SalaryBar from './SalaryBar.vue';
 
-const STATE_KEY = 'ya-grid-demo-state-v4';
+const STATE_KEY = 'ya-grid-demo-state-v5';
 
 const DEFAULT_COL_DEF: Partial<ColDef<Employee>> = {
   sortable: true,
@@ -105,6 +106,7 @@ const serverDatasource = createMockServerDatasource(100000);
 
 let gridApi: GridApi<Employee> | null = null;
 let liveTimer: ReturnType<typeof setInterval> | null = null;
+let nextCloneId = 90001;
 
 const rowModelType = computed(() =>
   datasetMode.value === 'serverSide' ? 'serverSide' : 'clientSide',
@@ -371,7 +373,7 @@ const columnDefs = computed<ColumnDefItem<Employee>[]>(() => {
     },
     {
       groupId: 'totals',
-      headerName: 'Total Comp',
+      headerName: 'Total & Actions',
       children: [
         {
           field: 'totalComp',
@@ -382,6 +384,54 @@ const columnDefs = computed<ColumnDefItem<Employee>[]>(() => {
           valueGetter: ({ data }) => Math.round(data.salary * (1 + data.bonusPct / 100)),
           aggFunc: 'sum',
           summaryFormatter: ({ value }) => `Sum ${formatCompactSalary(value)}`,
+        },
+        {
+          colId: 'actions',
+          headerName: 'Actions',
+          width: 108,
+          pinned: 'right',
+          ...actionsColumn<Employee>({
+            actions: [
+              {
+                id: 'inspect',
+                label: 'Inspect details',
+                icon: 'view',
+                iconOnly: true,
+                onClick: ({ api, node }) => api.toggleRowExpanded(node.id),
+              },
+              {
+                id: 'duplicate',
+                label: 'Duplicate row',
+                icon: 'copy',
+                iconOnly: true,
+                disabled: () => datasetMode.value === 'serverSide',
+                onClick: ({ data }) => {
+                  const clone: Employee = {
+                    ...data,
+                    id: nextCloneId++,
+                    name: `${data.name} (Copy)`,
+                    quarterlyTrend: [...data.quarterlyTrend],
+                  };
+                  const idx = employees.value.findIndex((r) => r.id === data.id);
+                  const next = [...employees.value];
+                  next.splice(idx >= 0 ? idx + 1 : 0, 0, clone);
+                  employees.value = next;
+                },
+              },
+              {
+                id: 'delete',
+                label: 'Delete row',
+                icon: 'delete',
+                iconOnly: true,
+                tone: 'danger',
+                title: 'Delete row (VPs protected)',
+                disabled: ({ data }) => datasetMode.value === 'serverSide' || data.level === 'VP',
+                onClick: ({ data }) => {
+                  employees.value = employees.value.filter((r) => r.id !== data.id);
+                },
+              },
+            ],
+          }),
         },
       ],
     },
@@ -445,8 +495,8 @@ onBeforeUnmount(() => {
       <div>
         <h1>YA-Grid — Vue Playground</h1>
         <p>
-          23 columns · Sparklines · Bars · Accounting currency · 500–50k rows · Server-side 100k ·
-          Master–Detail
+          24 columns · Sparklines · Bars · Accounting currency · Row actions · 500–50k rows ·
+          Server-side 100k
         </p>
       </div>
 

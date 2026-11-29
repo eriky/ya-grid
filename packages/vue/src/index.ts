@@ -1,4 +1,9 @@
 export type {
+  ActionButtonDef,
+  ActionButtonParams,
+  ActionButtonTone,
+  ActionButtonVariant,
+  ActionsColumnOptions,
   AggFunc,
   AggFuncParams,
   BadgeColumnOptions,
@@ -7,6 +12,7 @@ export type {
   BarColumnOptions,
   BarColumnThresholds,
   BooleanColumnOptions,
+  BuiltInActionIcon,
   BuiltInAggFunc,
   CellClassParams,
   CellClickedEvent,
@@ -69,6 +75,7 @@ export type {
   VirtualizationConfig,
 } from '@ya-grid/core';
 export {
+  actionsColumn,
   badgeColumn,
   barColumn,
   booleanColumn,

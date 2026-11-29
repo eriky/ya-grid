@@ -587,6 +587,224 @@ export function sparklineColumn<TData = Record<string, unknown>>(
   };
 }
 
+export type BuiltInActionIcon =
+  | 'edit'
+  | 'delete'
+  | 'view'
+  | 'copy'
+  | 'download'
+  | 'plus'
+  | 'check'
+  | 'external'
+  | 'more';
+
+export type ActionButtonTone = 'default' | 'primary' | 'danger';
+export type ActionButtonVariant = 'ghost' | 'outline' | 'solid';
+
+export interface ActionButtonParams<TData = Record<string, unknown>>
+  extends CellRendererParams<TData, unknown> {
+  event: MouseEvent;
+}
+
+export interface ActionButtonDef<TData = Record<string, unknown>> {
+  /** Stable identifier exposed as `data-ya-action="<id>"`. */
+  id: string;
+  /** Accessible button label (rendered visually unless `iconOnly: true`, always sets `aria-label`/`title`). */
+  label: string;
+  /**
+   * Optional icon: a built-in icon name (`'edit' | 'delete' | 'view' | 'copy' | 'download' | 'plus' | 'check' | 'external' | 'more'`),
+   * any custom text/emoji symbol, or a factory returning a DOM / SVG element.
+   */
+  icon?:
+    | BuiltInActionIcon
+    | (string & {})
+    | ((params: CellRendererParams<TData, unknown>) => HTMLElement | SVGElement | string | null);
+  /** Render only the icon while preserving `label` as `aria-label` and tooltip. */
+  iconOnly?: boolean;
+  /** Visual color intent (default `'default'`). */
+  tone?: ActionButtonTone;
+  /** Visual button style (defaults to `ActionsColumnOptions.variant` or `'ghost'`). */
+  variant?: ActionButtonVariant;
+  /** Custom hover tooltip (defaults to `label` when `iconOnly: true`). */
+  title?: string;
+  /** Disable the button statically or per row. */
+  disabled?: boolean | ((params: CellRendererParams<TData, unknown>) => boolean);
+  /** Hide the button statically or per row. */
+  hidden?: boolean | ((params: CellRendererParams<TData, unknown>) => boolean);
+  /** Invoked on click (event propagation is stopped automatically so row selection is not toggled). */
+  onClick: (params: ActionButtonParams<TData>) => void;
+}
+
+export interface ActionsColumnOptions<TData = Record<string, unknown>> {
+  /** Static list or per-row factory of action buttons. */
+  actions:
+    | ActionButtonDef<TData>[]
+    | ((params: CellRendererParams<TData, unknown>) => ActionButtonDef<TData>[]);
+  /** Default visual variant for buttons that omit `variant` (default `'ghost'`). */
+  variant?: ActionButtonVariant;
+  /** Horizontal alignment of the action button group (default `'center'`). */
+  align?: 'left' | 'center' | 'right';
+  /** Gap between buttons in pixels (default `4`). */
+  gap?: number;
+}
+
+const ACTION_ICON_PATHS: Record<BuiltInActionIcon, string[]> = {
+  edit: ['M11.5 2.5a1.414 1.414 0 0 1 2 2L5.5 12.5 2.5 13.5l1-3 8-8Z', 'M10 4l2 2'],
+  delete: [
+    'M3 4.5h10',
+    'M6 4.5V3a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v1.5',
+    'M4.5 4.5l.6 8.2A1.2 1.2 0 0 0 6.3 13.8h3.4a1.2 1.2 0 0 0 1.2-1.1l.6-8.2',
+    'M6.75 7.25v4',
+    'M9.25 7.25v4',
+  ],
+  view: [
+    'M1.75 8S4.25 3.75 8 3.75 14.25 8 14.25 8 11.75 12.25 8 12.25 1.75 8 1.75 8Z',
+    'M8 9.75a1.75 1.75 0 1 0 0-3.5 1.75 1.75 0 0 0 0 3.5Z',
+  ],
+  copy: [
+    'M6 6h6.5a1 1 0 0 1 1 1v6.5a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1Z',
+    'M3.5 10.5H3a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1h6.5a1 1 0 0 1 1 1v.5',
+  ],
+  download: [
+    'M8 2.5v7.5',
+    'M5.25 7.5 8 10.25 10.75 7.5',
+    'M2.75 11.5v1.25a1 1 0 0 0 1 1h8.5a1 1 0 0 0 1-1V11.5',
+  ],
+  plus: ['M8 3.25v9.5', 'M3.25 8h9.5'],
+  check: ['M3.25 8.5 6.5 11.75 12.75 4.5'],
+  external: [
+    'M9.5 2.5h4v4',
+    'M7 9l6.5-6.5',
+    'M12.5 9v3.5a1 1 0 0 1-1 1h-8a1 1 0 0 1-1-1v-8a1 1 0 0 1 1-1H7',
+  ],
+  more: ['M4 8h.01', 'M8 8h.01', 'M12 8h.01'],
+};
+
+function createActionIconNode<TData>(
+  icon: ActionButtonDef<TData>['icon'],
+  params: CellRendererParams<TData, unknown>,
+): Node | null {
+  if (!icon) return null;
+
+  if (typeof icon === 'function') {
+    const custom = icon(params);
+    if (custom === null || custom === undefined) return null;
+    if (typeof custom === 'string') {
+      const span = document.createElement('span');
+      span.className = 'ya-action-icon';
+      span.setAttribute('aria-hidden', 'true');
+      span.textContent = custom;
+      return span;
+    }
+    return custom;
+  }
+
+  const paths = ACTION_ICON_PATHS[icon as BuiltInActionIcon];
+  if (paths) {
+    const svg = document.createElementNS(SVG_NS, 'svg');
+    svg.setAttribute('class', 'ya-action-icon');
+    svg.setAttribute('width', '14');
+    svg.setAttribute('height', '14');
+    svg.setAttribute('viewBox', '0 0 16 16');
+    svg.setAttribute('fill', 'none');
+    svg.setAttribute('aria-hidden', 'true');
+    for (const d of paths) {
+      const p = document.createElementNS(SVG_NS, 'path');
+      p.setAttribute('d', d);
+      p.setAttribute('stroke', 'currentColor');
+      p.setAttribute('stroke-width', icon === 'more' ? '2.4' : '1.5');
+      p.setAttribute('stroke-linecap', 'round');
+      p.setAttribute('stroke-linejoin', 'round');
+      svg.appendChild(p);
+    }
+    return svg;
+  }
+
+  const span = document.createElement('span');
+  span.className = 'ya-action-icon';
+  span.setAttribute('aria-hidden', 'true');
+  span.textContent = icon;
+  return span;
+}
+
+/**
+ * Built-in row action buttons column preset with optional built-in or custom icons,
+ * per-row disabled/hidden predicates, automatic click propagation stopping, and zero-overhead
+ * native DOM rendering across all framework adapters.
+ */
+export function actionsColumn<TData = Record<string, unknown>>(
+  options: ActionsColumnOptions<TData>,
+): Partial<ColDef<TData, unknown>> {
+  const { actions, variant: defaultVariant = 'ghost', align = 'center', gap = 4 } = options;
+
+  const renderer = markVanillaRenderer<TData, unknown>(
+    (params: CellRendererParams<TData, unknown>) => {
+      const defs = typeof actions === 'function' ? actions(params) : actions;
+      const wrap = document.createElement('div');
+      wrap.className = 'ya-actions-cell';
+      if (gap !== 4) wrap.style.gap = `${gap}px`;
+
+      for (const action of defs) {
+        const isHidden =
+          typeof action.hidden === 'function' ? action.hidden(params) : Boolean(action.hidden);
+        if (isHidden) continue;
+
+        const isDisabled =
+          typeof action.disabled === 'function'
+            ? action.disabled(params)
+            : Boolean(action.disabled);
+
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = action.iconOnly ? 'ya-action-btn ya-action-btn-icon-only' : 'ya-action-btn';
+        btn.dataset.yaAction = action.id;
+        btn.dataset.tone = action.tone ?? 'default';
+        btn.dataset.variant = action.variant ?? defaultVariant;
+        btn.disabled = isDisabled;
+
+        if (action.iconOnly) {
+          btn.setAttribute('aria-label', action.label);
+        }
+        const tooltip = action.title ?? (action.iconOnly ? action.label : undefined);
+        if (tooltip) btn.title = tooltip;
+
+        const iconNode = createActionIconNode(action.icon, params);
+        if (iconNode) btn.appendChild(iconNode);
+
+        if (!action.iconOnly || !iconNode) {
+          const lbl = document.createElement('span');
+          lbl.className = 'ya-action-label';
+          lbl.textContent = action.label;
+          btn.appendChild(lbl);
+        }
+
+        btn.addEventListener('dblclick', (event) => {
+          event.stopPropagation();
+        });
+        btn.addEventListener('click', (event) => {
+          event.stopPropagation();
+          if (btn.disabled) return;
+          action.onClick({ ...params, event });
+        });
+
+        wrap.appendChild(btn);
+      }
+
+      return wrap;
+    },
+  );
+
+  return {
+    sortable: false,
+    filter: false,
+    searchable: false,
+    editable: false,
+    align,
+    valueFormatter: () => '',
+    cellRenderer: renderer,
+  };
+}
+
 /**
  * Convenience map of default built-in column presets ready to pass into `GridOptions.columnTypes`:
  * `currency`, `accounting`, `percent`, `bar`, `badge`, `boolean`, and `sparkline`.

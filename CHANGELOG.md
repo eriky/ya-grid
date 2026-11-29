@@ -5,6 +5,15 @@ All notable changes to **YA-Grid** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.5.0] - 2026-11-29
+
+### Added
+- **`actionsColumn()` built-in preset (`@ya-grid/core`, re-exported by `@ya-grid/angular`, `@ya-grid/react`, `@ya-grid/vue`):**
+  - Declarative row action buttons with optional built-in crisp inline SVG icons (`'edit'`, `'delete'`, `'view'`, `'copy'`, `'download'`, `'plus'`, `'check'`, `'external'`, `'more'`) or any custom text/DOM/SVG icon factory.
+  - Supports icon-only (`iconOnly: true` with `aria-label` + tooltip), icon + label, or text-only buttons, `'ghost' | 'outline' | 'solid'` variants, `'default' | 'primary' | 'danger'` tones, and static or per-row `disabled` / `hidden` predicates.
+  - Automatically stops `click` and `dblclick` propagation (preventing unintended row selection or editing), sets `sortable: false` / `filter: false` / `searchable: false` / `editable: false` / empty CSV export, and renders via native DOM (`VANILLA_RENDERER_SYMBOL`) at 60fps across all framework adapters.
+- **Playgrounds (24 columns, 100% parity):** Wired live right-pinned **Actions** (**Inspect details**, **Duplicate row**, and **Delete row** with VP/server-side protection) into Angular, React, Vue, and Vanilla demos.
+
 ## [0.4.0] - 2026-11-29
 
 ### Added

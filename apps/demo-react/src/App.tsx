@@ -1,4 +1,5 @@
 import {
+  actionsColumn,
   badgeColumn,
   barColumn,
   booleanColumn,
@@ -14,7 +15,7 @@ import {
   sparklineColumn,
   YaGrid,
 } from '@ya-grid/react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   applyRandomLiveTick,
   createMockServerDatasource,
@@ -37,7 +38,7 @@ import {
   WORK_MODES,
 } from './demo-data';
 
-const STATE_KEY = 'ya-grid-demo-state-v4';
+const STATE_KEY = 'ya-grid-demo-state-v5';
 const DEFAULT_COL_DEF: Partial<ColDef<Employee>> = {
   sortable: true,
   resizable: true,
@@ -238,6 +239,7 @@ export function App() {
   const [theme, setTheme] = useState<GridThemeMode>('auto');
   const [density, setDensity] = useState<GridDensity>('default');
   const [selectedCount, setSelectedCount] = useState(0);
+  const nextCloneIdRef = useRef(90001);
 
   const serverDatasource = useMemo(() => createMockServerDatasource(100000), []);
   const savedState = useMemo(() => loadSavedGridState(STATE_KEY), []);
@@ -519,7 +521,7 @@ export function App() {
       },
       {
         groupId: 'totals',
-        headerName: 'Total Comp',
+        headerName: 'Total & Actions',
         children: [
           {
             field: 'totalComp',
@@ -531,10 +533,60 @@ export function App() {
             aggFunc: 'sum',
             summaryFormatter: ({ value }) => `Sum ${formatCompactSalary(value)}`,
           },
+          {
+            colId: 'actions',
+            headerName: 'Actions',
+            width: 108,
+            pinned: 'right',
+            ...actionsColumn<Employee>({
+              actions: [
+                {
+                  id: 'inspect',
+                  label: 'Inspect details',
+                  icon: 'view',
+                  iconOnly: true,
+                  onClick: ({ api, node }) => api.toggleRowExpanded(node.id),
+                },
+                {
+                  id: 'duplicate',
+                  label: 'Duplicate row',
+                  icon: 'copy',
+                  iconOnly: true,
+                  disabled: () => datasetMode === 'serverSide',
+                  onClick: ({ data }) => {
+                    const clone: Employee = {
+                      ...data,
+                      id: nextCloneIdRef.current++,
+                      name: `${data.name} (Copy)`,
+                      quarterlyTrend: [...data.quarterlyTrend],
+                    };
+                    setEmployees((prev) => {
+                      const idx = prev.findIndex((r) => r.id === data.id);
+                      const next = [...prev];
+                      next.splice(idx >= 0 ? idx + 1 : 0, 0, clone);
+                      return next;
+                    });
+                  },
+                },
+                {
+                  id: 'delete',
+                  label: 'Delete row',
+                  icon: 'delete',
+                  iconOnly: true,
+                  tone: 'danger',
+                  title: 'Delete row (VPs protected)',
+                  disabled: ({ data }) => datasetMode === 'serverSide' || data.level === 'VP',
+                  onClick: ({ data }) => {
+                    setEmployees((prev) => prev.filter((r) => r.id !== data.id));
+                  },
+                },
+              ],
+            }),
+          },
         ],
       },
     ];
-  }, [wrapText]);
+  }, [wrapText, datasetMode]);
 
   const toggleBtnStyle = (active: boolean, disabled = false) => ({
     height: 32,
@@ -572,8 +624,8 @@ export function App() {
         <div>
           <h1 style={{ margin: 0, fontSize: 22 }}>YA-Grid — React Playground</h1>
           <p style={{ margin: '4px 0 0', color: '#64748b', fontSize: 13.5 }}>
-            23 columns · Sparklines · Bars · Accounting currency · 500–50k rows · Server-side 100k ·
-            Master–Detail
+            24 columns · Sparklines · Bars · Accounting currency · Row actions · 500–50k rows ·
+            Server-side 100k
           </p>
         </div>
 

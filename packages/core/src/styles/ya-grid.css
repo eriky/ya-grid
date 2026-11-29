@@ -1740,4 +1740,131 @@
     font-variant-numeric: tabular-nums;
     color: var(--ya-text-primary);
   }
+
+  .ya-actions-cell {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    max-width: 100%;
+  }
+
+  .ya-action-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    height: 26px;
+    padding: 0 8px;
+    border: 1px solid transparent;
+    border-radius: 6px;
+    background-color: transparent;
+    color: var(--ya-text-secondary);
+    font-family: inherit;
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 1;
+    white-space: nowrap;
+    cursor: pointer;
+    transition:
+      background-color 120ms ease,
+      border-color 120ms ease,
+      color 120ms ease;
+  }
+
+  .ya-action-btn-icon-only {
+    width: 26px;
+    padding: 0;
+  }
+
+  .ya-action-btn[data-variant="outline"] {
+    border-color: var(--ya-border-strong);
+    background-color: var(--ya-bg);
+    color: var(--ya-text-primary);
+  }
+
+  .ya-action-btn[data-variant="solid"] {
+    background-color: var(--ya-surface);
+    border-color: var(--ya-border-strong);
+    color: var(--ya-text-primary);
+  }
+
+  .ya-action-btn[data-tone="primary"] {
+    color: var(--ya-accent);
+  }
+
+  .ya-action-btn[data-tone="danger"] {
+    color: var(--ya-danger);
+  }
+
+  .ya-action-btn:focus-visible {
+    outline: none;
+    box-shadow: 0 0 0 2px var(--ya-accent-subtle);
+    border-color: var(--ya-accent);
+  }
+
+  .ya-action-btn:disabled {
+    opacity: 0.35;
+    cursor: not-allowed;
+  }
+
+  .ya-action-btn[data-tone="primary"][data-variant="outline"] {
+    border-color: color-mix(in srgb, var(--ya-accent) 45%, transparent);
+  }
+
+  .ya-action-btn[data-tone="primary"][data-variant="solid"] {
+    background-color: var(--ya-accent);
+    border-color: var(--ya-accent);
+    color: #ffffff;
+  }
+
+  .ya-action-btn[data-tone="danger"][data-variant="outline"] {
+    border-color: color-mix(in srgb, var(--ya-danger) 45%, transparent);
+  }
+
+  .ya-action-btn[data-tone="danger"][data-variant="solid"] {
+    background-color: var(--ya-danger);
+    border-color: var(--ya-danger);
+    color: #ffffff;
+  }
+
+  .ya-action-btn:hover:not(:disabled) {
+    background-color: color-mix(in srgb, currentColor 11%, transparent);
+    color: var(--ya-text-primary);
+  }
+
+  .ya-action-btn[data-tone="primary"]:hover:not(:disabled) {
+    color: var(--ya-accent);
+  }
+
+  .ya-action-btn[data-tone="primary"][data-variant="solid"]:hover:not(:disabled) {
+    background-color: color-mix(in srgb, var(--ya-accent) 88%, black);
+    color: #ffffff;
+  }
+
+  .ya-action-btn[data-tone="danger"]:hover:not(:disabled) {
+    color: var(--ya-danger);
+  }
+
+  .ya-action-btn[data-tone="danger"][data-variant="solid"]:hover:not(:disabled) {
+    background-color: color-mix(in srgb, var(--ya-danger) 88%, black);
+    color: #ffffff;
+  }
+
+  .ya-grid[data-ya-density="compact"] .ya-action-btn {
+    height: 22px;
+    padding: 0 6px;
+    font-size: 11.5px;
+  }
+
+  .ya-grid[data-ya-density="compact"] .ya-action-btn-icon-only {
+    width: 22px;
+    padding: 0;
+  }
+
+  .ya-action-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
 }

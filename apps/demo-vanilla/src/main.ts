@@ -1,6 +1,7 @@
 import '@ya-grid/core/styles.css';
 import './styles.css';
 import {
+  actionsColumn,
   badgeColumn,
   barColumn,
   booleanColumn,
@@ -35,7 +36,7 @@ import {
   WORK_MODES,
 } from './demo-data';
 
-const STATE_KEY = 'ya-grid-demo-state-v4';
+const STATE_KEY = 'ya-grid-demo-state-v5';
 
 const COLUMN_TYPES: Record<string, ColumnTypeDef<Employee>> = {
   ...createBuiltInColumnTypes<Employee>(),
@@ -76,7 +77,7 @@ app.innerHTML = `
       <div>
         <h1 style="margin:0; font-size:22px;">YA-Grid — Vanilla TypeScript Playground</h1>
         <p style="margin:4px 0 0; color:#64748b; font-size:13.5px;">
-          23 columns · Sparklines · Bars · Accounting currency · 500–50k rows · Server-side 100k · Master–Detail
+          24 columns · Sparklines · Bars · Accounting currency · Row actions · 500–50k rows · Server-side 100k
         </p>
       </div>
       <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
@@ -113,6 +114,7 @@ const statusColors: Record<Employee['status'], { bg: string; fg: string }> = {
 
 let wrapText = true;
 let datasetMode: DatasetMode = 'standard';
+let nextCloneId = 90001;
 
 function buildColumnDefs(): ColumnDefItem<Employee>[] {
   const wrap = wrapText;
@@ -393,7 +395,7 @@ function buildColumnDefs(): ColumnDefItem<Employee>[] {
     },
     {
       groupId: 'totals',
-      headerName: 'Total Comp',
+      headerName: 'Total & Actions',
       children: [
         {
           field: 'totalComp',
@@ -404,6 +406,54 @@ function buildColumnDefs(): ColumnDefItem<Employee>[] {
           valueGetter: ({ data }) => Math.round(data.salary * (1 + data.bonusPct / 100)),
           aggFunc: 'sum',
           summaryFormatter: ({ value }) => `Sum ${formatCompactSalary(value)}`,
+        },
+        {
+          colId: 'actions',
+          headerName: 'Actions',
+          width: 108,
+          pinned: 'right',
+          ...actionsColumn<Employee>({
+            actions: [
+              {
+                id: 'inspect',
+                label: 'Inspect details',
+                icon: 'view',
+                iconOnly: true,
+                onClick: ({ api: gridApi, node }) => gridApi.toggleRowExpanded(node.id),
+              },
+              {
+                id: 'duplicate',
+                label: 'Duplicate row',
+                icon: 'copy',
+                iconOnly: true,
+                disabled: () => datasetMode === 'serverSide',
+                onClick: ({ api: gridApi, data, node }) => {
+                  const clone: Employee = {
+                    ...data,
+                    id: nextCloneId++,
+                    name: `${data.name} (Copy)`,
+                    quarterlyTrend: [...data.quarterlyTrend],
+                  };
+                  const idx = rows.findIndex((r) => r.id === data.id);
+                  rows.splice(idx >= 0 ? idx + 1 : 0, 0, clone);
+                  gridApi.applyTransaction({ add: [clone], addIndex: node.sourceIndex + 1 });
+                },
+              },
+              {
+                id: 'delete',
+                label: 'Delete row',
+                icon: 'delete',
+                iconOnly: true,
+                tone: 'danger',
+                title: 'Delete row (VPs protected)',
+                disabled: ({ data }) => datasetMode === 'serverSide' || data.level === 'VP',
+                onClick: ({ api: gridApi, data }) => {
+                  rows = rows.filter((r) => r.id !== data.id);
+                  gridApi.applyTransaction({ remove: [data] });
+                },
+              },
+            ],
+          }),
         },
       ],
     },

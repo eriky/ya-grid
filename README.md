@@ -28,7 +28,7 @@ Try all four identical interactive playgrounds directly on GitHub Pages:
 
 ## Features
 
-- **Built-in Column Types & Sparklines:** Reusable `columnTypes` registry (`type: 'currency'` or `type: [...]`) plus tree-shakeable zero-dependency presets: `currencyColumn` (including accounting notation & sign coloring), `percentColumn`, `barColumn` (accessible threshold progress bars), `badgeColumn`, `booleanColumn`, `sparklineColumn` (inline SVG area/line/bar charts with trend coloring), and `createBuiltInColumnTypes()`.
+- **Built-in Column Types, Sparklines & Row Actions:** Reusable `columnTypes` registry (`type: 'currency'` or `type: [...]`) plus tree-shakeable zero-dependency presets: `currencyColumn` (including accounting notation & sign coloring), `percentColumn`, `barColumn` (accessible threshold progress bars), `badgeColumn`, `booleanColumn`, `sparklineColumn` (inline SVG area/line/bar charts with trend coloring), `actionsColumn` (icon/text row action buttons with per-row disabled/hidden state), and `createBuiltInColumnTypes()`.
 - **Built-in Global Search:** One toolbar search box to filter across all searchable fields (multi-term, case- & diacritic-insensitive, debounced, with result count, clear button, `Escape` to clear, and per-column `searchable` / `getQuickFilterText` controls).
 - **Text Wrap & Auto Row Height:** Per-column `wrapText: true` and `autoHeight: true` (plus grid-level defaults) with synchronized row height measurement across pinned-left, center, and pinned-right zones.
 - **Multi-Level Column Headers:** Arbitrary nested `ColGroupDef` (`{ headerName, children: [...] }`) in `columnDefs` with sticky group headers aligned across pinned-left, center, and pinned-right zones, preserving leaf sort, filter, resize, and drag-reorder.

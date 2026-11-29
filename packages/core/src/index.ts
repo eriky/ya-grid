@@ -78,12 +78,19 @@ export type {
 export { isColGroupDef } from './api/types.js';
 export { ColumnController, DETAIL_COL_ID, SELECTION_COL_ID } from './columns/column-controller.js';
 export {
+  type ActionButtonDef,
+  type ActionButtonParams,
+  type ActionButtonTone,
+  type ActionButtonVariant,
+  type ActionsColumnOptions,
+  actionsColumn,
   type BadgeColumnOptions,
   type BadgeStyleConfig,
   type BadgeTone,
   type BarColumnOptions,
   type BarColumnThresholds,
   type BooleanColumnOptions,
+  type BuiltInActionIcon,
   badgeColumn,
   barColumn,
   booleanColumn,

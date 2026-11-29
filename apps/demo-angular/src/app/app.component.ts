@@ -7,6 +7,7 @@ import {
   signal,
 } from '@angular/core';
 import {
+  actionsColumn,
   badgeColumn,
   barColumn,
   booleanColumn,
@@ -49,7 +50,7 @@ import {
 } from './demo-data';
 import { SalaryBarComponent } from './salary-bar.component';
 
-const STATE_KEY = 'ya-grid-demo-state-v4';
+const STATE_KEY = 'ya-grid-demo-state-v5';
 
 const COLUMN_TYPES: Record<string, ColumnTypeDef<Employee>> = {
   ...createBuiltInColumnTypes<Employee>(),
@@ -91,8 +92,8 @@ const COLUMN_TYPES: Record<string, ColumnTypeDef<Employee>> = {
         <div>
           <h1>YA-Grid — Angular Playground</h1>
           <p>
-            23 columns · Sparklines · Bars · Accounting currency · 500–50k rows · Server-side 100k ·
-            Master–Detail
+            24 columns · Sparklines · Bars · Accounting currency · Row actions · 500–50k rows ·
+            Server-side 100k
           </p>
         </div>
 
@@ -461,6 +462,7 @@ export class AppComponent {
 
   private gridApi: GridApi<Employee> | null = null;
   private liveTimer: ReturnType<typeof setInterval> | null = null;
+  private nextCloneId = 90001;
 
   readonly defaultColDef: Partial<ColDef<Employee>> = {
     sortable: true,
@@ -727,7 +729,7 @@ export class AppComponent {
       },
       {
         groupId: 'totals',
-        headerName: 'Total Comp',
+        headerName: 'Total & Actions',
         children: [
           {
             field: 'totalComp',
@@ -738,6 +740,57 @@ export class AppComponent {
             valueGetter: ({ data }) => Math.round(data.salary * (1 + data.bonusPct / 100)),
             aggFunc: 'sum',
             summaryFormatter: ({ value }) => `Sum ${formatCompactSalary(value)}`,
+          },
+          {
+            colId: 'actions',
+            headerName: 'Actions',
+            width: 108,
+            pinned: 'right',
+            ...actionsColumn<Employee>({
+              actions: [
+                {
+                  id: 'inspect',
+                  label: 'Inspect details',
+                  icon: 'view',
+                  iconOnly: true,
+                  onClick: ({ api, node }) => api.toggleRowExpanded(node.id),
+                },
+                {
+                  id: 'duplicate',
+                  label: 'Duplicate row',
+                  icon: 'copy',
+                  iconOnly: true,
+                  disabled: () => this.datasetMode() === 'serverSide',
+                  onClick: ({ data }) => {
+                    const clone: Employee = {
+                      ...data,
+                      id: this.nextCloneId++,
+                      name: `${data.name} (Copy)`,
+                      quarterlyTrend: [...data.quarterlyTrend],
+                    };
+                    this.employees.update((prev) => {
+                      const idx = prev.findIndex((r) => r.id === data.id);
+                      const next = [...prev];
+                      next.splice(idx >= 0 ? idx + 1 : 0, 0, clone);
+                      return next;
+                    });
+                  },
+                },
+                {
+                  id: 'delete',
+                  label: 'Delete row',
+                  icon: 'delete',
+                  iconOnly: true,
+                  tone: 'danger',
+                  title: 'Delete row (VPs protected)',
+                  disabled: ({ data }) =>
+                    this.datasetMode() === 'serverSide' || data.level === 'VP',
+                  onClick: ({ data }) => {
+                    this.employees.update((prev) => prev.filter((r) => r.id !== data.id));
+                  },
+                },
+              ],
+            }),
           },
         ],
       },

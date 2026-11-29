@@ -1,5 +1,6 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  actionsColumn,
   badgeColumn,
   barColumn,
   booleanColumn,
@@ -278,6 +279,97 @@ describe('columnTypes & built-in column presets', () => {
       (el) => el.textContent,
     );
     expect(orderedNames).toEqual(['Beta', 'Gamma', 'Alpha']);
+
+    api.destroy();
+  });
+
+  it('renders actionsColumn buttons with icons, dynamic disabled/hidden, and stops row click propagation', () => {
+    const onRowClicked = vi.fn();
+    const onInspect = vi.fn();
+    const onDelete = vi.fn();
+
+    const preset = actionsColumn<MetricRow>({
+      actions: [
+        {
+          id: 'inspect',
+          label: 'Inspect row',
+          icon: 'view',
+          iconOnly: true,
+          onClick: ({ data }) => onInspect(data.id),
+        },
+        {
+          id: 'custom',
+          label: 'Flag',
+          icon: '★',
+          hidden: ({ data }) => data.id === 3,
+          onClick: () => {},
+        },
+        {
+          id: 'delete',
+          label: 'Delete row',
+          icon: 'delete',
+          iconOnly: true,
+          tone: 'danger',
+          disabled: ({ data }) => data.id === 2,
+          onClick: ({ api, data }) => {
+            onDelete(data.id);
+            api.applyTransaction({ remove: [data] });
+          },
+        },
+      ],
+    });
+
+    expect(preset.sortable).toBe(false);
+    expect(preset.filter).toBe(false);
+    expect(preset.searchable).toBe(false);
+    expect(preset.editable).toBe(false);
+    expect(VANILLA_RENDERER_SYMBOL in (preset.cellRenderer as object)).toBe(true);
+
+    const api = createGrid<MetricRow>(host, {
+      rowData: SAMPLE_ROWS,
+      getRowId: ({ data }) => String(data.id),
+      rowSelection: { mode: 'multiple', enableClickSelection: true },
+      onRowClicked,
+      columnDefs: [{ field: 'name' }, { colId: 'actions', headerName: 'Actions', ...preset }],
+    });
+
+    const row1Inspect = host.querySelector<HTMLButtonElement>(
+      '.ya-row[data-ya-row-id="1"] button[data-ya-action="inspect"]',
+    )!;
+    expect(row1Inspect.getAttribute('aria-label')).toBe('Inspect row');
+    expect(row1Inspect.querySelector('svg.ya-action-icon')).not.toBeNull();
+    expect(row1Inspect.querySelector('.ya-action-label')).toBeNull();
+
+    // Clicking an action button invokes onClick without bubbling to row click or row selection
+    row1Inspect.click();
+    expect(onInspect).toHaveBeenCalledWith(1);
+    expect(onRowClicked).not.toHaveBeenCalled();
+    expect(api.getSelectedRows().length).toBe(0);
+
+    // Row 2 delete button is disabled and ignores clicks
+    const row2Delete = host.querySelector<HTMLButtonElement>(
+      '.ya-row[data-ya-row-id="2"] button[data-ya-action="delete"]',
+    )!;
+    expect(row2Delete.disabled).toBe(true);
+    row2Delete.click();
+    expect(onDelete).not.toHaveBeenCalled();
+
+    // Row 3 hides the custom action button
+    expect(
+      host.querySelector('.ya-row[data-ya-row-id="3"] button[data-ya-action="custom"]'),
+    ).toBeNull();
+
+    // Row 1 delete removes the row cleanly via applyTransaction
+    const row1Delete = host.querySelector<HTMLButtonElement>(
+      '.ya-row[data-ya-row-id="1"] button[data-ya-action="delete"]',
+    )!;
+    row1Delete.click();
+    expect(onDelete).toHaveBeenCalledWith(1);
+    expect(api.getDisplayedRows().map((n) => n.data.id)).toEqual([2, 3]);
+
+    // CSV export emits empty string for action column
+    const csv = api.getDataAsCsv();
+    expect(csv).toContain('Beta,');
 
     api.destroy();
   });
