@@ -1,4 +1,5 @@
 import {
+  type CellEditorComponentParams,
   type CellRendererParams,
   type ComponentMountAdapter,
   createGrid,
@@ -34,7 +35,10 @@ export function vanillaRenderer<TData = Record<string, unknown>, TValue = unknow
   return markVanillaRenderer(fn);
 }
 
-type AnyParams = CellRendererParams<any, any> | DetailCellRendererParams<any>;
+type AnyParams =
+  | CellRendererParams<any, any>
+  | DetailCellRendererParams<any>
+  | CellEditorComponentParams<any, any>;
 
 function isReactCellRenderer(renderer: unknown): boolean {
   if (!renderer) return false;
@@ -277,6 +281,10 @@ export function YaGrid<TData = Record<string, unknown>>(props: YaGridProps<TData
     canMount: (renderer) => isReactCellRenderer(renderer),
     mount: (container, renderer, params) =>
       mountPortal('ya-react-portal', container, renderer, params),
+    // Custom editors: React components given in cellEditors or as { component }
+    canMountEditor: (editor) => isReactCellRenderer(editor),
+    mountEditor: (container, editor, params) =>
+      mountPortal('ya-react-editor-portal', container, editor, params),
     canMountDetail: (renderer) => isReactCellRenderer(renderer),
     mountDetail: (container, renderer, params) =>
       mountPortal('ya-react-detail-portal', container, renderer, params),

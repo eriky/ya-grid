@@ -1142,6 +1142,21 @@
     outline: none;
   }
 
+  /* Custom editors fill the cell; the editor itself decides its look */
+  .ya-cell-editor-custom {
+    display: flex;
+    align-items: center;
+    width: 100%;
+    min-width: 0;
+    height: 100%;
+  }
+
+  .ya-cell-editor-custom.ya-cell-editor-invalid {
+    outline: 2px solid #dc2626;
+    outline-offset: -1px;
+    border-radius: 5px;
+  }
+
   .ya-cell-editor-invalid {
     /* biome-ignore lint/complexity/noImportantStyles: overrides the editor's focus border color */
     border-color: #dc2626 !important;
@@ -1234,6 +1249,11 @@
     height: 15px;
     cursor: pointer;
     margin: 0;
+  }
+
+  /* Always-visible checkbox of an editable checkbox cell; the cell keeps the focus ring */
+  .ya-cell-checkbox {
+    accent-color: var(--ya-accent);
   }
 
   /* ================= Overlays ================= */

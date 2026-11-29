@@ -16,7 +16,11 @@ export type {
   BuiltInAggFunc,
   CellClassParams,
   CellClickedEvent,
+  CellEditorComponentParams,
+  CellEditorOption,
   CellEditorParams,
+  CellEditorSelectorParams,
+  CellEditorSpec,
   CellEditorType,
   CellRenderer,
   CellRendererParams,
@@ -85,6 +89,8 @@ export type {
   ValueGetterParams,
   ValueParserParams,
   ValueSetterParams,
+  VanillaCellEditorFn,
+  VanillaCellEditorInstance,
   VanillaCellRendererFn,
   VanillaDetailCellRendererFn,
   VirtualizationConfig,
@@ -103,9 +109,11 @@ export {
 } from '@ya-grid/core';
 export {
   AngularMountAdapter,
+  type YaCellEditorComponent,
   type YaCellRendererComponent,
   type YaDetailRendererComponent,
 } from './angular-mount-adapter';
 export { YaCellDirective, type YaCellTemplateContext } from './ya-cell.directive';
 export { YaDetailDirective, type YaDetailTemplateContext } from './ya-detail.directive';
+export { YaEditorDirective, type YaEditorTemplateContext } from './ya-editor.directive';
 export { YaGridComponent } from './ya-grid.component';

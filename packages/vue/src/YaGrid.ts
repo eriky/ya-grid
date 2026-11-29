@@ -1,5 +1,6 @@
 import {
   type CellClickedEvent,
+  type CellEditorComponentParams,
   type CellRendererParams,
   type CellValueChangedEvent,
   type ColDef,
@@ -75,7 +76,10 @@ export function vanillaRenderer<TData = Record<string, unknown>, TValue = unknow
   return markVanillaRenderer(fn);
 }
 
-type AnyParams = CellRendererParams<any, any> | DetailCellRendererParams<any>;
+type AnyParams =
+  | CellRendererParams<any, any>
+  | DetailCellRendererParams<any>
+  | CellEditorComponentParams<any, any>;
 
 /** Props passed to a renderer: every params key plus the whole object as `params`. */
 type RendererProps = Record<string, unknown>;
@@ -393,6 +397,7 @@ const OPTION_KEYS = [
   'paginationPageSizeSelector',
   'virtualization',
   'responsivePinning',
+  'cellEditors',
   'undoRedoCellEditing',
   'undoRedoCellEditingLimit',
   'initialState',
@@ -482,6 +487,10 @@ export const YaGrid = defineComponent({
     },
     responsivePinning: {
       type: [Boolean, Object] as PropType<boolean | ResponsivePinningConfig>,
+      default: undefined,
+    },
+    cellEditors: {
+      type: Object as PropType<Record<string, unknown> | undefined>,
       default: undefined,
     },
     undoRedoCellEditing: { type: Boolean as PropType<boolean | undefined>, default: undefined },
@@ -583,6 +592,19 @@ export const YaGrid = defineComponent({
           return mountPortal('ya-vue-slot', container, 'slot', params, slotName);
         }
         return mountPortal('ya-vue-comp', container, 'component', params, undefined, renderer);
+      },
+      // Custom editors: an #editor-<name> slot, or a Vue component from cellEditors /
+      // { component }
+      canMountEditor: (editor, name) => {
+        if (name && typeof slots[`editor-${name}`] === 'function') return true;
+        return isVueRenderer(editor);
+      },
+      mountEditor: (container, editor, params) => {
+        const slotName = params.editorName ? `editor-${params.editorName}` : '';
+        if (slotName && typeof slots[slotName] === 'function') {
+          return mountPortal('ya-vue-editor-slot', container, 'slot', params, slotName);
+        }
+        return mountPortal('ya-vue-editor', container, 'component', params, undefined, editor);
       },
       canMountDetail: (renderer) => {
         if (typeof slots.detail === 'function') return true;

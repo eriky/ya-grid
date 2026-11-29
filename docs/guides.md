@@ -41,7 +41,82 @@ const columnDefs: ColumnDefItem<Employee>[] = [
 - Double-click a cell (or press `Enter` / `F2`) to edit.
 - Press `Tab` / `Shift+Tab` to commit and jump to the next/previous editable cell.
 - Return a non-empty string from `validator` to block invalid commits and display an inline error banner.
+- Cells whose editor is `'checkbox'` (including editable `dataType: 'boolean'` columns) toggle in place: click the checkbox, or press `Space`, `Enter` or `F2` on the cell.
 - Undo/Redo is enabled by default (`Cmd/Ctrl+Z` and `Cmd/Ctrl+Shift+Z` / `Ctrl+Y`). Listen to `cellValueChanged` (or `onCellValueChanged`) to persist edits to your backend; `event.source` distinguishes `'edit'`, `'undo'`, and `'redo'`.
+### Per-row editors
+
+`cellEditor` and `cellEditorParams` also take a function of the row, so one column can mix editors. Group rows of tree data are never editable.
+
+```ts
+{
+  field: 'desired',
+  editable: true,
+  cellEditor: ({ data }) =>
+    data.valueType === 'boolean' ? 'checkbox'
+      : data.valueType === 'number' ? 'number'
+      : data.valueType === 'string[]' ? 'tags' // a custom editor, see below
+      : 'text',
+  cellEditorParams: ({ data }) => ({
+    ariaLabel: `Desired value of ${data.path.join('.')}`,
+    ...data.constraints, // e.g. { min: 4, max: 16 } or { values: [...] }
+  }),
+}
+```
+
+Edited values keep their type: number editors commit numbers, checkboxes booleans, and `select` options given as numbers, booleans or `{ value, label }` commit those values. `onCellValueChanged`, `validator`, `valueSetter` and undo/redo apply to every editor.
+
+### Custom cell editors
+
+Register an editor by name in the `cellEditors` option (or give it directly as `cellEditor: { component: MyEditor }`). It receives `CellEditorComponentParams`: `value`, `data`, `node`, `colDef`, `api`, `editorParams` (the resolved `cellEditorParams`), `editorName`, `eGridCell`, plus:
+
+- `setValue(value)`: the value to commit, kept as is (no `valueParser`);
+- `stopEditing(cancel?)`: commits (returns `false` if the validator rejected the value) or cancels.
+
+The grid keeps the keyboard: `Enter` commits, `Escape` cancels, `Tab` commits and moves to the next editable cell, and focus leaving the cell commits. An editor that needs one of those keys itself (e.g. `Enter` to add a tag) calls `event.stopPropagation()` on it. The first focusable element of the editor gets focus when it opens.
+
+Angular, as a template or a component:
+
+```html
+<ya-grid [rowData]="settings()" [columnDefs]="columnDefs">
+  <ng-template yaEditor="tags" let-p>
+    <app-tags-input [value]="p.value" (valueChange)="p.setValue($event)" />
+  </ng-template>
+</ya-grid>
+```
+
+```ts
+// or: [cellEditors]="{ tags: TagsEditorComponent }", with a `params` input or field
+export class TagsEditorComponent implements YaCellEditorComponent<Setting, string[]> {
+  params?: CellEditorComponentParams<Setting, string[]>;
+}
+```
+
+React (props are the params):
+
+```tsx
+function TagsEditor({ value, setValue }: CellEditorComponentParams<Setting, string[]>) {
+  return <TagsInput autoFocus value={value} onChange={setValue} />;
+}
+<YaGrid cellEditors={{ tags: TagsEditor }} /* ... */ />
+```
+
+Vue: a component in `cellEditors` (declare the params you use as props), or an `#editor-tags` scoped slot.
+
+Vanilla TypeScript: a function that returns an element, or `{ element, getValue?, focus?, destroy? }`:
+
+```ts
+const tags: VanillaCellEditorFn<Setting, string[]> = (params) => {
+  const input = document.createElement('input');
+  input.value = params.value.join(', ');
+  input.addEventListener('input', () =>
+    params.setValue(input.value.split(',').map((s) => s.trim()).filter(Boolean)),
+  );
+  return input;
+};
+createGrid(el, { cellEditors: { tags }, /* ... */ });
+```
+
+Framework adapters implement this with the optional `canMountEditor` / `mountEditor` methods of `ComponentMountAdapter`.
 
 ---
 

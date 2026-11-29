@@ -5,6 +5,18 @@ All notable changes to **YA-Grid** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.7.0] - 2026-11-29
+
+### Added
+- **Per-row cell editors:** `cellEditor` and `cellEditorParams` accept a function of the row (`value`, `data`, `node`, `colDef`, `api`), so one column can mix checkbox, number, text, select and custom editors. Group rows stay non-editable.
+- **Custom cell editors:** register editors by name with the new `cellEditors` option, or pass `cellEditor: { component }`. Editors get `CellEditorComponentParams` with `setValue` and `stopEditing`, and commit typed values through the normal pipeline (`validator`, `valueSetter`, `onCellValueChanged`, undo/redo). Supported as Angular `<ng-template yaEditor="name">` templates (`YaEditorDirective`) and components, React components, Vue components and `#editor-<name>` slots, and vanilla `VanillaCellEditorFn`s. `ComponentMountAdapter` gets optional `canMountEditor` / `mountEditor` methods.
+- **`select` editor options with typed values:** `cellEditorParams.values` takes numbers, booleans and `{ value, label }` options as well as strings; non-string values are committed as they are.
+- **`cellEditorParams.ariaLabel`** names the editor control and the checkbox of checkbox cells.
+
+### Changed
+- **Checkbox cells toggle in place.** Editable cells whose editor is `'checkbox'` (including editable `dataType: 'boolean'` and `booleanColumn()` columns) no longer open an editor: a click on the checkbox, or `Space`, `Enter`, `F2` or a double-click on the cell, toggles the value. On those cells `Space` toggles the value instead of the row selection. Without a `cellRenderer` the cell shows a real checkbox.
+- **The number and date editors are chosen per cell:** parsing of typed text follows the editor the cell actually used (`dataType` still applies).
+
 ## [0.6.0] - 2026-11-29
 
 ### Added

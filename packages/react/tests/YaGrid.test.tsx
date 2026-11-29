@@ -1,4 +1,4 @@
-import type { CellRendererParams, GridApi } from '@ya-grid/core';
+import type { CellEditorComponentParams, CellRendererParams, GridApi } from '@ya-grid/core';
 import { act, type ReactNode, StrictMode, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -331,6 +331,51 @@ describe('prop updates', () => {
     expect(btn10After.textContent).toBe('1');
     expect(el.querySelector('.stateful-btn[data-row="0"]')).toBeNull();
     expect(el.querySelector('.stateful-btn[data-row="18"]')).not.toBeNull();
+    expect(errors).toEqual([]);
+  });
+});
+
+function ReactStepEditor(props: CellEditorComponentParams<Row, number>) {
+  const [n, setN] = useState(props.value);
+  return (
+    <button
+      type="button"
+      className="step-editor"
+      onClick={() => {
+        setN(n + 5);
+        props.setValue(n + 5);
+      }}
+    >
+      {n}
+    </button>
+  );
+}
+
+describe('React custom cell editors', () => {
+  it('mounts a React component editor by name, focuses it and commits its typed value', async () => {
+    const changed: unknown[] = [];
+    const el = mount(
+      <YaGrid<Row>
+        rowData={[{ id: 1, v: 1 }]}
+        columnDefs={[{ field: 'v', editable: true, cellEditor: () => 'step' }]}
+        cellEditors={{ step: ReactStepEditor }}
+        getRowId={getRowId}
+        onGridReady={onGridReady}
+        onCellValueChanged={(e) => changed.push(e.newValue)}
+      />,
+    );
+    await act(async () => {});
+    await act(async () => probe.api?.startEditingCell({ rowId: '1', colId: 'v' }));
+    await act(async () => new Promise((r) => setTimeout(r, 0)));
+    const btn = el.querySelector('.step-editor') as HTMLButtonElement;
+    expect(btn.textContent).toBe('1');
+    expect(document.activeElement).toBe(btn);
+    await act(async () => btn.click());
+    expect(btn.textContent).toBe('6');
+    await act(async () => probe.api?.stopEditing());
+    expect(changed).toEqual([6]);
+    expect(el.querySelector('.step-editor')).toBeNull();
+    expect(el.querySelector('.ya-cell[data-ya-col-id="v"]')?.textContent).toBe('6');
     expect(errors).toEqual([]);
   });
 });

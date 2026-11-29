@@ -1,4 +1,5 @@
 import type {
+  CellEditorType,
   CellValueChangedEvent,
   ColumnDefItem,
   ColumnFilterModel,
@@ -22,6 +23,7 @@ import type {
   VirtualizationConfig,
 } from '../api/types.js';
 import { ColumnController } from '../columns/column-controller.js';
+import { resolveCellEditor } from '../editing/cell-editors.js';
 import { UndoRedoStack } from '../editing/undo-redo-stack.js';
 import { buildCsvString, buildTsvString, downloadCsvFile } from '../export/csv-exporter.js';
 import {
@@ -306,7 +308,14 @@ export class YaGridCore<TData = Record<string, unknown>> {
       },
       onResetState: () => this.api.resetState(),
       onRetryServerSide: () => this.api.refreshServerSide(),
-      onCommitCellEdit: (rowId, colId, rawVal) => this.handleCommitCellEdit(rowId, colId, rawVal),
+      onCommitCellEdit: (rowId, colId, value, textEditorType) =>
+        this.handleCommitCellEdit(rowId, colId, value, textEditorType),
+      resolveCellEditor: (node, colDef) =>
+        resolveCellEditor(node, colDef, {
+          api: this.api,
+          registry: this.options.cellEditors,
+          mountAdapter: this.options.componentMountAdapter,
+        }),
       onCopy: (rowIndex, colIndex) => this.handleCopy(rowIndex, colIndex),
       onUndo: () => this.api.undoCellEditing(),
       onRedo: () => this.api.redoCellEditing(),
@@ -536,13 +545,14 @@ export class YaGridCore<TData = Record<string, unknown>> {
     };
   }
 
+  /** Parses text typed into a built-in text, number, date or select editor. */
   private parseCellValue(
     node: RowNode<TData>,
     colDef: ResolvedColDef<TData, unknown>,
     oldValue: unknown,
-    rawInputValue: string | boolean,
+    rawInputValue: string,
+    editorType: CellEditorType,
   ): unknown {
-    if (typeof rawInputValue === 'boolean') return rawInputValue;
     if (colDef.valueParser) {
       return colDef.valueParser({
         oldValue,
@@ -553,12 +563,12 @@ export class YaGridCore<TData = Record<string, unknown>> {
         api: this.api,
       });
     }
-    if (colDef.dataType === 'number' || colDef.cellEditor === 'number') {
+    if (colDef.dataType === 'number' || editorType === 'number') {
       if (rawInputValue.trim() === '') return null;
       const num = Number(rawInputValue);
       return Number.isNaN(num) ? rawInputValue : num;
     }
-    if (colDef.dataType === 'date' || colDef.cellEditor === 'date') {
+    if (colDef.dataType === 'date' || editorType === 'date') {
       if (rawInputValue.trim() === '') return null;
       // Keep Date-typed data as Date objects instead of replacing them with strings
       if (oldValue instanceof Date) return parseLocalDate(rawInputValue) ?? rawInputValue;
@@ -567,17 +577,26 @@ export class YaGridCore<TData = Record<string, unknown>> {
     return rawInputValue;
   }
 
+  /**
+   * Commits an edited value. `textEditorType` is set when `value` is text from a built-in
+   * editor that still needs parsing; other values (checkbox booleans, typed select options,
+   * custom editors) are committed as they are.
+   */
   private handleCommitCellEdit(
     rowId: string,
     colId: string,
-    rawInputValue: string | boolean,
+    value: unknown,
+    textEditorType?: CellEditorType,
   ): { ok: true } | { ok: false; error: string } {
     const node = this.rowModel.getNodeById(rowId);
     const colDef = this.columnController.getColumn(colId);
     if (!node || !colDef) return { ok: true };
 
     const oldValue = getRawCellValue(node, colDef, this.api);
-    const newValue = this.parseCellValue(node, colDef, oldValue, rawInputValue);
+    const newValue =
+      textEditorType && typeof value === 'string'
+        ? this.parseCellValue(node, colDef, oldValue, value, textEditorType)
+        : value;
 
     if (colDef.validator) {
       const error = colDef.validator({

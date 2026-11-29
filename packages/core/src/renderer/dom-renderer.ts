@@ -1,5 +1,7 @@
 import { type GridFocusPosition, KeyboardNavigationController } from '../a11y/keyboard-nav.js';
 import type {
+  CellEditorComponentParams,
+  CellEditorType,
   CellRendererParams,
   ColumnFilterModel,
   ComponentMountAdapter,
@@ -20,9 +22,15 @@ import type {
   RowSelectionConfig,
   SortModelItem,
   TextFilterOperator,
+  VanillaCellEditorInstance,
   VirtualizationConfig,
 } from '../api/types.js';
 import type { ColumnZones, HeaderGroupRowZones } from '../columns/column-controller.js';
+import {
+  isCheckedValue,
+  normalizeEditorOptions,
+  type ResolvedCellEditor,
+} from '../editing/cell-editors.js';
 import {
   formatLocalDate,
   getFormattedCellValue,
@@ -98,11 +106,20 @@ export interface RendererCallbacks<TData> {
   onExportCsv: () => void;
   onResetState: () => void;
   onRetryServerSide: () => void;
+  /**
+   * `textEditorType` is set when `value` is text from a built-in editor that still needs
+   * parsing; other values are committed as they are.
+   */
   onCommitCellEdit: (
     rowId: string,
     colId: string,
-    rawInputValue: string | boolean,
+    value: unknown,
+    textEditorType?: CellEditorType,
   ) => { ok: true } | { ok: false; error: string };
+  resolveCellEditor: (
+    node: RowNode<TData>,
+    col: ResolvedColDef<TData, unknown>,
+  ) => ResolvedCellEditor;
   onCopy: (rowIndex: number, colIndex: number) => void;
   onUndo: () => boolean;
   onRedo: () => boolean;
@@ -191,7 +208,11 @@ function escapeAttr(value: string): string {
 interface SuspendedEdit {
   rowId: string;
   colId: string;
-  value: string | boolean;
+  value: unknown;
+  /** Set when `value` is editor text that still needs parsing. */
+  textEditorType?: CellEditorType;
+  /** Whether the value differs from the cell value when editing started. */
+  changed: boolean;
   focused: boolean;
 }
 
@@ -227,7 +248,9 @@ export function dependsOnRowData<TData>(col: ResolvedColDef<TData, unknown>): bo
     col.valueFormatter !== undefined ||
     col.cellRenderer !== undefined ||
     typeof col.cellClass === 'function' ||
-    typeof col.editable === 'function'
+    typeof col.editable === 'function' ||
+    typeof col.cellEditor === 'function' ||
+    typeof col.cellEditorParams === 'function'
   );
 }
 
@@ -1891,9 +1914,15 @@ export class DomRenderer<TData = Record<string, unknown>> {
     }
     // The row left the rendered window (or the data set): commit as a blur would. Deferred
     // so the commit's own re-render does not run inside this one.
+    if (!edit.changed) return;
     queueMicrotask(() => {
       if (this.destroyed) return;
-      const res = this.callbacks.onCommitCellEdit(edit.rowId, edit.colId, edit.value);
+      const res = this.callbacks.onCommitCellEdit(
+        edit.rowId,
+        edit.colId,
+        edit.value,
+        edit.textEditorType,
+      );
       if (!res.ok) this.announce(`Edit not saved: ${res.error}`);
     });
   }
@@ -2907,11 +2936,81 @@ export class DomRenderer<TData = Record<string, unknown>> {
     cell.addEventListener('dblclick', (e) => {
       if (!cell.classList.contains('ya-cell-editable')) return;
       e.stopPropagation();
-      this.startEditingCell(entry.rowId, col.colId);
+      this.activateEditableCell(entry.rowId, col.colId, e.target);
     });
 
     this.populateBodyCellContent(cell, node, col, `${node.id}\u0001${col.colId}`);
     return cell;
+  }
+
+  /** Whether the cell is an editable cell whose editor is the built-in checkbox. */
+  private isCheckboxCell(node: RowNode<TData>, col: ResolvedColDef<TData, unknown>): boolean {
+    if (!this.callbacks.isCellEditable(node, col)) return false;
+    const editor = this.callbacks.resolveCellEditor(node, col);
+    return editor.kind === 'builtin' && editor.type === 'checkbox';
+  }
+
+  /**
+   * Double-click on an editable cell: toggles a checkbox cell (unless the click was on the
+   * checkbox itself, which toggles on its own), otherwise starts editing.
+   */
+  private activateEditableCell(rowId: string, colId: string, target?: EventTarget | null): void {
+    const api = this.callbacks.getApi();
+    const node = api.getRowNode(rowId);
+    const col = this.callbacks.getDisplayedColumnsFlat().find((c) => c.colId === colId);
+    if (!node || !col) return;
+    if (this.isCheckboxCell(node, col)) {
+      if (target instanceof HTMLElement && target.closest('.ya-cell-checkbox')) return;
+      this.toggleCheckboxCell(rowId, colId);
+      return;
+    }
+    this.startEditingCell(rowId, colId);
+  }
+
+  /**
+   * Toggles a checkbox cell through the normal edit pipeline (validator, valueSetter,
+   * onCellValueChanged, undo/redo) and keeps focus on the cell.
+   */
+  toggleCheckboxCell(rowId: string, colId: string): boolean {
+    if (this.editingCell && !this.editingCell.commit()) return false;
+    const api = this.callbacks.getApi();
+    const node = api.getRowNode(rowId);
+    const col = this.callbacks.getDisplayedColumnsFlat().find((c) => c.colId === colId);
+    if (!node || !col || !this.isCheckboxCell(node, col)) return false;
+    const next = !isCheckedValue(getRawCellValue(node, col, api));
+    const res = this.callbacks.onCommitCellEdit(rowId, colId, next);
+    if (!res.ok) this.announce(`Edit not saved: ${res.error}`);
+    const cell = this.findBodyCell(rowId, colId);
+    if (cell) {
+      this.focusGridCell({
+        rowIndex: Number(cell.dataset.yaRowIndex),
+        colIndex: Number(cell.dataset.yaColIndex),
+      });
+      this.keyboardNav.setPosition({
+        rowIndex: Number(cell.dataset.yaRowIndex),
+        colIndex: Number(cell.dataset.yaColIndex),
+      });
+    }
+    return res.ok;
+  }
+
+  /** Space, Enter and F2 on a checkbox cell toggle it. Returns true when handled. */
+  private handleCheckboxCellKeys(event: KeyboardEvent): boolean {
+    if (event.key !== ' ' && event.key !== 'Enter' && event.key !== 'F2') return false;
+    if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return false;
+    const target = event.target as HTMLElement | null;
+    const cell = target?.closest<HTMLElement>('.ya-cell[data-ya-row-index]');
+    if (!cell || cell.classList.contains('ya-cell-editing')) return false;
+    if (target !== cell && !target?.classList.contains('ya-cell-checkbox')) return false;
+    const rowIndex = Number(cell.dataset.yaRowIndex);
+    if (rowIndex < 0) return false;
+    const node = this.callbacks.getDisplayedRows()[rowIndex];
+    const col = this.callbacks.getDisplayedColumnsFlat()[Number(cell.dataset.yaColIndex)];
+    if (!node || !col || !this.isCheckboxCell(node, col)) return false;
+    event.preventDefault();
+    event.stopPropagation();
+    this.toggleCheckboxCell(node.id, col.colId);
+    return true;
   }
 
   startEditingCell(rowId: string, colId: string, resume?: SuspendedEdit): boolean {
@@ -2928,6 +3027,19 @@ export class DomRenderer<TData = Record<string, unknown>> {
     const cellEl = this.findBodyCell(rowId, colId);
     if (!cellEl) return false;
 
+    const editor = this.callbacks.resolveCellEditor(node, col);
+    const editorParams = editor.params;
+
+    // Checkbox cells have no edit state: they toggle in place. Starting an edit on one
+    // (API, Tab from a neighbouring editor) only moves focus to it.
+    if (editor.kind === 'builtin' && editor.type === 'checkbox') {
+      this.focusGridCell({
+        rowIndex: Number(cellEl.dataset.yaRowIndex),
+        colIndex: Number(cellEl.dataset.yaColIndex),
+      });
+      return true;
+    }
+
     const handleKey = `${rowId}\u0001${colId}`;
     const prevHandle = this.mountedHandleMap.get(handleKey);
     if (prevHandle) {
@@ -2940,79 +3052,202 @@ export class DomRenderer<TData = Record<string, unknown>> {
     }
 
     const rawVal = getRawCellValue(node, col, api);
-    const editorType =
-      col.cellEditor ??
-      (col.dataType === 'number'
-        ? 'number'
-        : col.dataType === 'date'
-          ? 'date'
-          : col.dataType === 'boolean'
-            ? 'checkbox'
-            : resolveColumnFilterType(col) === 'set'
-              ? 'select'
-              : 'text');
+    const ariaLabel = editorParams.ariaLabel ?? `Edit ${col.headerName}`;
+    const listeners = new AbortController();
 
     cellEl.classList.add('ya-cell-editing');
     cellEl.innerHTML = '';
 
-    let control: HTMLInputElement | HTMLSelectElement;
-    if (editorType === 'select') {
-      const select = document.createElement('select');
-      select.className = 'ya-cell-editor-select';
-      select.setAttribute('aria-label', `Edit ${col.headerName}`);
-      // Copy: never mutate the user's cellEditorParams.values
-      const options = col.cellEditorParams?.values
-        ? [...col.cellEditorParams.values]
-        : this.callbacks.getDistinctValues(col.colId).filter((v) => v !== BLANK_SET_VALUE);
-      const currentStr = rawVal == null ? '' : String(rawVal);
-      if (!options.includes(currentStr)) {
-        // Includes '' for empty cells, so opening and leaving the editor writes nothing
-        options.unshift(currentStr);
+    /** The editor's DOM root inside the cell; refreshing the cell is skipped once it is gone. */
+    let root: HTMLElement;
+    /** Current editor value; for text editors, the text still to be parsed. */
+    let readValue: () => unknown;
+    /** Whether the value differs from the cell value when editing started. */
+    let isChanged: () => boolean;
+    let textEditorType: CellEditorType | undefined;
+    let focusEditor: (preventScroll: boolean) => void;
+    let destroyEditor: () => void = () => {};
+    /** The single built-in control, for its blur and change handling. */
+    let control: HTMLInputElement | HTMLSelectElement | null = null;
+
+    if (editor.kind === 'custom') {
+      const wrapper = document.createElement('div');
+      wrapper.className = 'ya-cell-editor-custom';
+      cellEl.appendChild(wrapper);
+      root = wrapper;
+
+      let pending: unknown = resume ? resume.value : rawVal;
+      let instance: VanillaCellEditorInstance | null = null;
+      let handle: { destroy(): void } | null = null;
+
+      const params: CellEditorComponentParams<TData, unknown> = {
+        value: pending,
+        data: node.data,
+        node,
+        colDef: col,
+        api,
+        editorParams,
+        editorName: editor.name,
+        eGridCell: cellEl,
+        setValue: (value) => {
+          pending = value;
+        },
+        stopEditing: (cancelEdit = false) => {
+          if (cancelEdit) {
+            cancel();
+            return true;
+          }
+          return commit();
+        },
+      };
+
+      const mountAdapter = this.callbacks.getMountAdapter();
+      try {
+        if (editor.viaAdapter && mountAdapter?.mountEditor) {
+          handle = mountAdapter.mountEditor(wrapper, editor.component, params);
+        } else {
+          const result = (
+            editor.component as (
+              p: CellEditorComponentParams<TData, unknown>,
+            ) => HTMLElement | VanillaCellEditorInstance
+          )(params);
+          instance = result instanceof HTMLElement ? { element: result } : result;
+          wrapper.appendChild(instance.element);
+        }
+      } catch (err) {
+        console.error('[ya-grid] A cell editor threw an error while mounting', err);
       }
-      for (const optVal of options) {
-        const opt = document.createElement('option');
-        opt.value = optVal;
-        opt.textContent = optVal;
-        opt.selected = optVal === currentStr;
-        select.appendChild(opt);
-      }
-      control = select;
+
+      readValue = () => (instance?.getValue ? instance.getValue() : pending);
+      isChanged = () => !Object.is(readValue(), rawVal);
+      destroyEditor = () => {
+        try {
+          handle?.destroy();
+          instance?.destroy?.();
+        } catch {
+          // ignore
+        }
+      };
+      const focusInside = (preventScroll: boolean) => {
+        // Only while focus is still on the cell (or nowhere): never pull it back from
+        // somewhere the user moved it, nor from inside the editor
+        const active = document.activeElement;
+        if (finished || (active && active !== cellEl && active !== document.body)) return;
+        if (instance?.focus) {
+          instance.focus();
+          return;
+        }
+        wrapper
+          .querySelector<HTMLElement>(
+            'input:not([disabled]), select:not([disabled]), textarea:not([disabled]), button:not([disabled]), [contenteditable="true"], [tabindex]:not([tabindex="-1"])',
+          )
+          ?.focus({ preventScroll });
+      };
+      // Framework editors render on a microtask (React, Vue): try again once they have
+      focusEditor = (preventScroll) => {
+        focusInside(preventScroll);
+        queueMicrotask(() => focusInside(preventScroll));
+        setTimeout(() => focusInside(preventScroll), 0);
+      };
+
+      // Focus moving out of the cell commits, as a blur does for the built-in editors
+      cellEl.addEventListener(
+        'focusout',
+        (event) => {
+          const next = (event as FocusEvent).relatedTarget as Node | null;
+          if (next && cellEl.contains(next)) return;
+          setTimeout(() => {
+            if (finished) return;
+            const active = document.activeElement;
+            if (active && active !== cellEl && cellEl.contains(active)) return;
+            commit(undefined, true);
+          }, 0);
+        },
+        { signal: listeners.signal },
+      );
     } else {
-      const input = document.createElement('input');
-      if (editorType === 'checkbox') {
-        input.type = 'checkbox';
-        input.className = 'ya-checkbox';
-        input.checked = Boolean(rawVal);
+      const editorType = editor.type;
+      if (editorType === 'select') {
+        const select = document.createElement('select');
+        select.className = 'ya-cell-editor-select';
+        select.setAttribute('aria-label', ariaLabel);
+        const options = editorParams.values
+          ? normalizeEditorOptions(editorParams.values)
+          : this.callbacks
+              .getDistinctValues(col.colId)
+              .filter((v) => v !== BLANK_SET_VALUE)
+              .map((v) => ({ value: v as unknown, label: v }));
+        const currentStr = rawVal == null ? '' : String(rawVal);
+        let selectedIdx = options.findIndex((o) => Object.is(o.value, rawVal));
+        if (selectedIdx === -1) {
+          selectedIdx = options.findIndex(
+            (o) => typeof o.value === 'string' && o.value === currentStr,
+          );
+        }
+        if (selectedIdx === -1) {
+          // Includes '' for empty cells, so opening and leaving the editor writes nothing
+          options.unshift({ value: currentStr, label: currentStr });
+          selectedIdx = 0;
+        }
+        options.forEach((opt, idx) => {
+          const el = document.createElement('option');
+          el.value = opt.value == null ? '' : String(opt.value);
+          el.textContent = opt.label;
+          el.selected = idx === selectedIdx;
+          select.appendChild(el);
+        });
+        const initialIdx = selectedIdx;
+        if (resume) {
+          const resumeIdx = options.findIndex((o) => Object.is(o.value, resume.value));
+          if (resumeIdx !== -1) select.selectedIndex = resumeIdx;
+        }
+        const selected = () => options[select.selectedIndex] ?? options[initialIdx]!;
+        readValue = () => selected().value;
+        isChanged = () => select.selectedIndex !== initialIdx;
+        control = select;
+        root = select;
+        // Plain string options go through valueParser like typed text; typed options do not
+        const updateTextType = () => {
+          textEditorType = typeof selected().value === 'string' ? 'select' : undefined;
+        };
+        updateTextType();
+        select.addEventListener('change', updateTextType, { signal: listeners.signal });
       } else {
+        const input = document.createElement('input');
         input.type = editorType === 'number' ? 'number' : editorType === 'date' ? 'date' : 'text';
         input.className = 'ya-cell-editor-input';
         input.value = toEditorInputValue(rawVal, editorType);
-        if (col.cellEditorParams?.min !== undefined) input.min = String(col.cellEditorParams.min);
-        if (col.cellEditorParams?.max !== undefined) input.max = String(col.cellEditorParams.max);
-        if (col.cellEditorParams?.step !== undefined)
-          input.step = String(col.cellEditorParams.step);
-        if (col.cellEditorParams?.placeholder) input.placeholder = col.cellEditorParams.placeholder;
+        if (editorParams.min !== undefined) input.min = String(editorParams.min);
+        if (editorParams.max !== undefined) input.max = String(editorParams.max);
+        if (editorParams.step !== undefined) input.step = String(editorParams.step);
+        if (editorParams.placeholder) input.placeholder = editorParams.placeholder;
+        input.setAttribute('aria-label', ariaLabel);
+        const initialText = input.value;
+        if (resume && typeof resume.value === 'string') input.value = resume.value;
+        readValue = () => input.value;
+        // Unchanged input: nothing to write (avoids e.g. '' replacing null)
+        isChanged = () => input.value !== initialText;
+        textEditorType = editorType;
+        control = input;
+        root = input;
       }
-      input.setAttribute('aria-label', `Edit ${col.headerName}`);
-      control = input;
-    }
-
-    const readValue = (): string | boolean =>
-      control instanceof HTMLInputElement && control.type === 'checkbox'
-        ? control.checked
-        : control.value;
-    const initialValue = readValue();
-    if (resume) {
-      if (typeof resume.value === 'boolean' && control instanceof HTMLInputElement) {
-        control.checked = resume.value;
-      } else if (typeof resume.value === 'string') {
-        control.value = resume.value;
-      }
+      cellEl.appendChild(root);
+      const builtIn = control;
+      focusEditor = (preventScroll) => {
+        builtIn.focus({ preventScroll });
+        if (
+          !resume &&
+          builtIn instanceof HTMLInputElement &&
+          (builtIn.type === 'text' || builtIn.type === 'number')
+        ) {
+          builtIn.select();
+        }
+      };
     }
 
     let errorEl: HTMLDivElement | null = null;
     const showError = (msg: string) => {
-      control.classList.add('ya-cell-editor-invalid');
+      root.classList.add('ya-cell-editor-invalid');
       if (!errorEl) {
         errorEl = document.createElement('div');
         errorEl.className = 'ya-cell-editor-error';
@@ -3022,33 +3257,21 @@ export class DomRenderer<TData = Record<string, unknown>> {
       errorEl.textContent = msg;
     };
 
-    const restoreCell = (focusCell: boolean) => {
-      this.editingCell = null;
-      cellEl.classList.remove('ya-cell-editing');
-      cellEl.innerHTML = '';
-      const latestNode = api.getRowNode(rowId) ?? node;
-      this.populateBodyCellContent(cellEl, latestNode, col, handleKey);
-      if (focusCell) {
-        cellEl.tabIndex = 0;
-        cellEl.focus({ preventScroll: true });
-      }
-    };
-
     let finished = false;
     let committing = false;
-    const cancel = () => {
-      if (finished) return;
-      finished = true;
-      restoreCell(true);
-    };
 
-    const suspend = (): SuspendedEdit | null => {
-      if (finished) return null;
+    /** Ends the session: removes listeners and the editor, and re-renders the cell. */
+    const finish = (refresh: boolean) => {
       finished = true;
       this.editingCell = null;
-      // A commit in flight re-renders the body itself; nothing to restore afterwards
-      if (committing) return null;
-      return { rowId, colId, value: readValue(), focused: document.activeElement === control };
+      listeners.abort();
+      destroyEditor();
+      cellEl.classList.remove('ya-cell-editing');
+      if (refresh) {
+        cellEl.innerHTML = '';
+        const latestNode = api.getRowNode(rowId) ?? node;
+        this.populateBodyCellContent(cellEl, latestNode, col, handleKey);
+      }
     };
 
     const focusAfterEdit = () => {
@@ -3059,34 +3282,51 @@ export class DomRenderer<TData = Record<string, unknown>> {
       }
     };
 
+    const cancel = () => {
+      if (finished) return;
+      finish(true);
+      cellEl.tabIndex = 0;
+      cellEl.focus({ preventScroll: true });
+    };
+
+    const suspend = (): SuspendedEdit | null => {
+      if (finished) return null;
+      const snapshot: SuspendedEdit = {
+        rowId,
+        colId,
+        value: readValue(),
+        textEditorType,
+        changed: isChanged(),
+        focused: cellEl.contains(document.activeElement) && document.activeElement !== cellEl,
+      };
+      finished = true;
+      this.editingCell = null;
+      listeners.abort();
+      destroyEditor();
+      // A commit in flight re-renders the body itself; nothing to restore afterwards
+      if (committing) return null;
+      return snapshot;
+    };
+
     const commit = (moveNext?: 1 | -1, fromBlur = false): boolean => {
       if (finished) return true;
-      const val = readValue();
-      // Unchanged input: nothing to write (avoids e.g. '' replacing null)
-      if (val !== initialValue) {
+      if (isChanged()) {
         committing = true;
         let res: ReturnType<RendererCallbacks<TData>['onCommitCellEdit']>;
         try {
-          res = this.callbacks.onCommitCellEdit(rowId, colId, val);
+          res = this.callbacks.onCommitCellEdit(rowId, colId, readValue(), textEditorType);
         } finally {
           committing = false;
         }
         if (!res.ok) {
           if (finished) return false;
           showError(res.error);
-          control.focus();
+          focusEditor(true);
           return false;
         }
       }
-      finished = true;
-      this.editingCell = null;
-      cellEl.classList.remove('ya-cell-editing');
-      // Refresh this cell's DOM if not already re-rendered by commit
-      if (cellEl.isConnected && cellEl.contains(control)) {
-        cellEl.innerHTML = '';
-        const latestNode = api.getRowNode(rowId) ?? node;
-        this.populateBodyCellContent(cellEl, latestNode, col, handleKey);
-      }
+      // Refresh this cell's DOM if the commit did not already re-render it
+      finish(cellEl.isConnected && cellEl.contains(root));
       if (moveNext) {
         // No further editable cell (or it could not be shown): keep focus in the grid
         if (!this.moveEditToAdjacentCell(rowId, colId, moveNext)) focusAfterEdit();
@@ -3097,44 +3337,45 @@ export class DomRenderer<TData = Record<string, unknown>> {
       return true;
     };
 
-    control.addEventListener('keydown', (event: Event) => {
-      const e = event as KeyboardEvent;
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        e.stopPropagation();
-        cancel();
-      } else if (e.key === 'Enter') {
-        e.preventDefault();
-        e.stopPropagation();
-        commit();
-      } else if (e.key === 'Tab') {
-        e.preventDefault();
-        e.stopPropagation();
-        commit(e.shiftKey ? -1 : 1);
-      }
-    });
+    // Keys are handled on the cell, so custom editors can keep a key (e.g. Enter to add a
+    // tag) by stopping its propagation
+    cellEl.addEventListener(
+      'keydown',
+      (event: Event) => {
+        const e = event as KeyboardEvent;
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          e.stopPropagation();
+          cancel();
+        } else if (e.key === 'Enter') {
+          e.preventDefault();
+          e.stopPropagation();
+          commit();
+        } else if (e.key === 'Tab') {
+          e.preventDefault();
+          e.stopPropagation();
+          commit(e.shiftKey ? -1 : 1);
+        }
+      },
+      { signal: listeners.signal },
+    );
 
-    control.addEventListener('blur', () => {
-      if (!finished) {
-        commit(undefined, true);
+    if (control) {
+      control.addEventListener(
+        'blur',
+        () => {
+          if (!finished) commit(undefined, true);
+        },
+        { signal: listeners.signal },
+      );
+      if (control instanceof HTMLSelectElement) {
+        control.addEventListener('change', () => commit(), { signal: listeners.signal });
       }
-    });
-
-    if (control instanceof HTMLSelectElement) {
-      control.addEventListener('change', () => commit());
     }
 
-    cellEl.appendChild(control);
     this.editingCell = { rowId, colId, cancel, commit: () => commit(), suspend };
     if (resume && !resume.focused) return true;
-    control.focus({ preventScroll: Boolean(resume) });
-    if (
-      !resume &&
-      control instanceof HTMLInputElement &&
-      (control.type === 'text' || control.type === 'number')
-    ) {
-      control.select();
-    }
+    focusEditor(Boolean(resume));
     return true;
   }
 
@@ -3322,10 +3563,41 @@ export class DomRenderer<TData = Record<string, unknown>> {
       return;
     }
 
+    if (col.editable && this.isCheckboxCell(node, col)) {
+      contentTarget.appendChild(this.createCellCheckbox(node, col, rawValue));
+      return;
+    }
+
     const span = document.createElement('span');
     span.className = 'ya-cell-value';
     span.textContent = displayText;
     contentTarget.appendChild(span);
+  }
+
+  /** The always-visible checkbox of an editable checkbox cell. */
+  private createCellCheckbox(
+    node: RowNode<TData>,
+    col: ResolvedColDef<TData, unknown>,
+    rawValue: unknown,
+  ): HTMLInputElement {
+    const box = document.createElement('input');
+    box.type = 'checkbox';
+    box.className = 'ya-checkbox ya-cell-checkbox';
+    // Focus stays on the cell (roving tab stop); the cell handles Space, Enter and F2
+    box.tabIndex = -1;
+    box.checked = isCheckedValue(rawValue);
+    const params = this.callbacks.resolveCellEditor(node, col).params;
+    box.setAttribute('aria-label', params.ariaLabel ?? col.headerName);
+    const rowId = node.id;
+    box.addEventListener('mousedown', (e) => e.preventDefault());
+    box.addEventListener('click', (e) => {
+      // The commit re-renders the cell with the new state; never toggle natively, and keep
+      // the click away from row selection, row expansion and row click handlers
+      e.preventDefault();
+      e.stopPropagation();
+      this.toggleCheckboxCell(rowId, col.colId);
+    });
+    return box;
   }
 
   renderPagination(): void {
@@ -3628,6 +3900,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
 
   private handleGridKeyDown(event: KeyboardEvent): void {
     if (this.handleActionCellKeys(event)) return;
+    if (this.handleCheckboxCellKeys(event)) return;
     const pagination = this.callbacks.getPaginationState();
     this.keyboardNav.handleKeyDown(event, {
       getRowCount: () => this.callbacks.getDisplayedRows().length,
