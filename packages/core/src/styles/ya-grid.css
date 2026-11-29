@@ -71,7 +71,7 @@
     --ya-scrollbar-thumb: var(--ya-scrollbar-thumb-light);
 
     /* Typography & sizing tokens */
-    --ya-font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    /* --ya-font-family is unset by default: the grid uses the host page's font */
     --ya-font-size: 13.5px;
     --ya-header-font-size: 12.5px;
     --ya-row-height: 40px;
@@ -80,6 +80,12 @@
     --ya-cell-padding-x: 12px;
     --ya-border-radius: 10px;
     --ya-focus-ring: 2px solid var(--ya-accent);
+    /* Column group header and detail panel labels */
+    --ya-header-group-font-size: 11px;
+    --ya-header-group-text-transform: uppercase;
+    --ya-header-group-letter-spacing: 0.04em;
+    --ya-detail-label-text-transform: uppercase;
+    --ya-detail-label-letter-spacing: 0.03em;
 
     color-scheme: light dark;
     background-color: var(--ya-bg);
@@ -218,6 +224,15 @@
     --ya-floating-filter-height: 30px;
     --ya-cell-padding-x: 8px;
   }
+
+  .ya-grid[data-ya-density="comfortable"] {
+    --ya-font-size: 14px;
+    --ya-header-font-size: 13px;
+    --ya-row-height: 44px;
+    --ya-header-height: 46px;
+    --ya-floating-filter-height: 40px;
+    --ya-cell-padding-x: 14px;
+  }
 }
 
 @layer ya-grid.base {
@@ -229,7 +244,8 @@
     width: 100%;
     height: 100%;
     min-height: 200px;
-    font-family: var(--ya-font-family);
+    /* Unset token: inherit the host page's font */
+    font-family: var(--ya-font-family, inherit);
     font-size: var(--ya-font-size);
     line-height: 1.4;
     border: 1px solid var(--ya-border-color);
@@ -462,10 +478,10 @@
     height: 32px;
     padding: 0 var(--ya-cell-padding-x);
     border-right: 1px solid var(--ya-border-color);
-    font-size: 11px;
+    font-size: var(--ya-header-group-font-size);
     font-weight: 700;
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
+    letter-spacing: var(--ya-header-group-letter-spacing);
+    text-transform: var(--ya-header-group-text-transform);
     color: var(--ya-text-secondary);
     user-select: none;
     white-space: nowrap;
@@ -821,6 +837,52 @@
     box-shadow: 0 0 0 2px var(--ya-accent-subtle);
   }
 
+  /* Active filter of a column without a floating control (set in the column menu) */
+  .ya-floating-summary {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    max-width: 100%;
+    height: 22px;
+    padding: 0 2px 0 8px;
+    border-radius: 11px;
+    background-color: var(--ya-accent-subtle);
+    color: var(--ya-accent);
+    font-size: 12px;
+    font-weight: 500;
+  }
+
+  .ya-floating-summary-text {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .ya-floating-summary-clear {
+    flex-shrink: 0;
+    width: 18px;
+    height: 18px;
+    padding: 0;
+    border: none;
+    border-radius: 50%;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    font-size: 14px;
+    line-height: 1;
+    cursor: pointer;
+  }
+
+  .ya-floating-summary-clear:hover {
+    background-color: var(--ya-accent-subtle);
+  }
+
+  .ya-floating-summary-clear:focus-visible {
+    outline: var(--ya-focus-ring);
+    outline-offset: 1px;
+  }
+
   /* ================= Body Viewport ================= */
   .ya-body-viewport {
     position: relative;
@@ -1042,8 +1104,8 @@
   .ya-detail-default-label {
     font-size: 11px;
     font-weight: 600;
-    text-transform: uppercase;
-    letter-spacing: 0.03em;
+    text-transform: var(--ya-detail-label-text-transform);
+    letter-spacing: var(--ya-detail-label-letter-spacing);
     color: var(--ya-text-secondary);
   }
 
@@ -1244,6 +1306,37 @@
     text-overflow: ellipsis;
   }
 
+  /* Value plus cellSubtitle */
+  .ya-cell-text {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+    min-inline-size: 0;
+    max-inline-size: 100%;
+  }
+
+  .ya-cell-text > .ya-cell-value {
+    flex: 0 1 auto;
+  }
+
+  .ya-cell-subtitle {
+    /* Gives way first when the cell is narrow */
+    flex: 0 100 auto;
+    min-inline-size: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--ya-text-secondary);
+    font-size: 0.86em;
+  }
+
+  .ya-cell-text-stacked {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0;
+    line-height: 1.25;
+  }
+
   .ya-checkbox {
     width: 15px;
     height: 15px;
@@ -1286,7 +1379,7 @@
     background-color: var(--ya-surface-elevated);
     color: var(--ya-text-primary);
     box-shadow: 0 10px 28px var(--ya-shadow-color);
-    font-family: var(--ya-font-family);
+    font-family: var(--ya-font-family, inherit);
     font-size: 13px;
     z-index: 1000;
   }
@@ -2110,5 +2203,71 @@
     min-inline-size: 18px;
     padding: 0 5px;
     font-size: 10.5px;
+  }
+
+  /* ================= Layout: heightMode, maxHeight, stickyHeader ================= */
+  .ya-header-stack {
+    display: contents;
+  }
+
+  /* As tall as the rows (capped by maxHeight, set inline) */
+  .ya-grid[data-ya-height="content"] {
+    height: auto;
+    min-height: 0;
+  }
+
+  /* An empty grid still has room for its "no rows" / loading overlay */
+  .ya-grid[data-ya-height="content"] .ya-body-viewport:has(> .ya-overlay:not([hidden])) {
+    min-height: 120px;
+  }
+
+  /* Page scrolling: the body grows with its rows and the page (or a scrolling ancestor)
+     scrolls them. `clip` instead of `hidden` so the grid is no scroll container and sticky
+     parts stick to the page. */
+  .ya-grid[data-ya-page-scroll] {
+    overflow: clip;
+  }
+
+  .ya-grid[data-ya-page-scroll] .ya-body-viewport {
+    flex: none;
+    overflow-x: clip;
+    overflow-y: visible;
+    /* The page's own scroll anchoring keeps visible rows in place */
+    overflow-anchor: auto;
+  }
+
+  /* No vertical scrollbar in the body, so no gutter to line the other rows up with */
+  .ya-grid[data-ya-page-scroll] :is(
+      .ya-body-viewport,
+      .ya-header-root,
+      .ya-floating-root,
+      .ya-header-groups-root,
+      .ya-pinned-top-root,
+      .ya-pinned-bottom-root,
+      .ya-hscroll
+    ) {
+    scrollbar-gutter: auto;
+  }
+
+  .ya-grid[data-ya-page-scroll] .ya-hscroll {
+    position: sticky;
+    bottom: 0;
+    z-index: 6;
+  }
+
+  .ya-grid[data-ya-sticky] .ya-header-stack {
+    display: flex;
+    flex-direction: column;
+    flex-shrink: 0;
+    position: sticky;
+    top: var(--ya-sticky-top, 0px);
+    z-index: 7;
+    background-color: var(--ya-surface);
+  }
+
+  /* Keyboard navigation scrolls focused cells clear of the sticky header and scrollbar */
+  .ya-grid[data-ya-sticky] .ya-cell {
+    scroll-margin-top: calc(var(--ya-sticky-top, 0px) + var(--ya-header-stack-height, 0px));
+    scroll-margin-bottom: 16px;
   }
 }

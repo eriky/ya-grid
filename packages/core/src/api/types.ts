@@ -91,6 +91,15 @@ export interface RowNode<TData = Record<string, unknown>> {
   treeGroupKey?: string;
 }
 
+export interface TreeToggleLabelParams<TData = Record<string, unknown>> {
+  node: RowNode<TData>;
+  data: TData;
+  /** The tree cell's displayed text (the path segment for group rows). */
+  label: string;
+  expanded: boolean;
+  api: GridApi<TData>;
+}
+
 export interface ValueGetterParams<TData = Record<string, unknown>> {
   data: TData;
   node: RowNode<TData>;
@@ -509,6 +518,15 @@ export interface ColDef<TData = Record<string, unknown>, TValue = unknown> {
   // Data access & formatting
   valueGetter?: (params: ValueGetterParams<TData>) => TValue;
   valueFormatter?: (params: ValueFormatterParams<TData, TValue>) => string;
+  /**
+   * Secondary text shown muted next to the value (e.g. an ID beside a device name). It is
+   * searched by the quick filter and matched by the column's text filter, and shown in
+   * the cell's tooltip. Sorting, set filters and CSV export use the value only. Only drawn
+   * by the default renderer; a `cellRenderer` draws the cell itself.
+   */
+  cellSubtitle?: string | ((params: ValueFormatterParams<TData, TValue>) => string | null | undefined);
+  /** Where `cellSubtitle` goes: `'inline'` (after the value, default) or `'below'` it. */
+  cellSubtitlePosition?: 'inline' | 'below';
   cellRenderer?: CellRenderer<TData, TValue>;
 
   // Inline Editing
@@ -556,6 +574,19 @@ export interface ColDef<TData = Record<string, unknown>, TValue = unknown> {
   sortBlanksLast?: boolean | ((value: TValue) => boolean);
   filter?: boolean | FilterType | CustomFilterDef<TData>;
   floatingFilter?: boolean;
+  /**
+   * Options of this column's set filter (the floating dropdown and the menu's checkbox
+   * list), as the texts cells display. An array replaces the values found in the data; a
+   * function receives those (`values`) and returns the list to show, e.g. to add values
+   * that do not occur yet or to sort them in a domain order. Empty cells are `'(Blank)'`.
+   */
+  filterValues?:
+    | string[]
+    | ((params: {
+        values: string[];
+        colDef: ResolvedColDef<TData, TValue>;
+        api: GridApi<TData>;
+      }) => string[]);
 
   // Global search
   searchable?: boolean;
@@ -627,7 +658,7 @@ export interface RowSelectionConfig<TData = Record<string, unknown>> {
 }
 
 export type GridThemeMode = 'auto' | 'light' | 'dark';
-export type GridDensity = 'default' | 'compact';
+export type GridDensity = 'default' | 'compact' | 'comfortable';
 
 export interface GridReadyEvent<TData = Record<string, unknown>> {
   api: GridApi<TData>;
@@ -768,6 +799,11 @@ export interface GridOptions<TData = Record<string, unknown>> {
   treeShowChildCount?: boolean;
   /** Indentation in pixels per hierarchy level in `treeData` mode. Defaults to `22`. */
   treeIndentPx?: number;
+  /**
+   * Accessible name of a tree row's expand/collapse button. Defaults to `Toggle <label>`,
+   * where the label is the tree cell's displayed value (the path segment for group rows).
+   */
+  treeToggleLabel?: (params: TreeToggleLabelParams<TData>) => string;
 
   // Pinned Summary Rows
   pinnedTopRowData?: TData[];
@@ -804,6 +840,27 @@ export interface GridOptions<TData = Record<string, unknown>> {
   initialState?: Partial<GridState>;
   initialSortModel?: SortModelItem[];
   initialFilterModel?: FilterModel;
+
+  // Layout
+  /**
+   * `'fill'` (default): the grid fills its container's height and scrolls its rows inside.
+   * `'content'`: the grid is as tall as its rows. Without `maxHeight` the page (or the
+   * nearest scrolling ancestor) scrolls them, rows are still virtualized against what is on
+   * screen, the header sticks (see `stickyHeader`) and the horizontal scrollbar sticks to
+   * the bottom of the screen. With `maxHeight` it grows up to that height and then scrolls
+   * inside.
+   */
+  heightMode?: 'fill' | 'content';
+  /** CSS length (e.g. `'70vh'`, `'600px'`) capping a `heightMode: 'content'` grid. */
+  maxHeight?: string;
+  /**
+   * In `heightMode: 'content'` without `maxHeight`: keeps the group headers, column
+   * headers, floating filters and pinned top rows at the top of the screen while the page
+   * scrolls. `top` is a CSS length for content above it, such as an app bar
+   * (`'var(--topbar-h)'`). Default `true` in that mode; ignored otherwise, as the body then
+   * scrolls by itself under a fixed header.
+   */
+  stickyHeader?: boolean | { top?: string };
 
   // Appearance & accessibility
   rowHeight?: number;

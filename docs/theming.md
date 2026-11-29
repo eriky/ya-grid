@@ -64,15 +64,20 @@ Override any `--ya-*` token on `.ya-grid` (or a wrapper class) to match your bra
 
 | Token | Default | Description |
 | --- | --- | --- |
-| `--ya-font-family` | `system-ui, -apple-system, ...` | Base grid font stack |
+| `--ya-font-family` | unset (inherits the page font) | Grid font. Set it to use a different font than the host page. |
 | `--ya-font-size` | `13.5px` | Cell text size |
 | `--ya-header-font-size` | `12.5px` | Header text size |
-| `--ya-row-height` | `40px` | Default row height (`30px` in compact density). Virtual scrolling reads the effective value, so overriding it in a theme is safe. |
+| `--ya-row-height` | `40px` | Default row height (`30px` in compact, `44px` in comfortable density). Virtual scrolling reads the effective value, so overriding it in a theme is safe. |
 | `--ya-header-height` | `42px` | Leaf header row height |
 | `--ya-floating-filter-height` | `36px` | Floating filter row height |
 | `--ya-cell-padding-x` | `12px` | Horizontal cell padding |
 | `--ya-border-radius` | `10px` | Outer grid border radius |
 | `--ya-focus-ring` | `2px solid var(--ya-accent)` | Keyboard focus outline |
+| `--ya-header-group-font-size` | `11px` | Column group header text size |
+| `--ya-header-group-text-transform` | `uppercase` | Column group header case; `none` keeps the header names as written |
+| `--ya-header-group-letter-spacing` | `0.04em` | Column group header letter spacing |
+| `--ya-detail-label-text-transform` | `uppercase` | Labels of the default detail panel |
+| `--ya-detail-label-letter-spacing` | `0.03em` | Letter spacing of those labels |
 
 ## Custom Brand Example
 

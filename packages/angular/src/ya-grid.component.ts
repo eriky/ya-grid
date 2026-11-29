@@ -109,6 +109,7 @@ export class YaGridComponent<TData = Record<string, unknown>> {
   readonly groupDefaultExpanded = input<number | undefined>(undefined);
   readonly treeShowChildCount = input<boolean | undefined>(undefined);
   readonly treeIndentPx = input<number | undefined>(undefined);
+  readonly treeToggleLabel = input<GridOptions<TData>['treeToggleLabel']>(undefined);
   readonly pinnedTopRowData = input<TData[] | undefined>(undefined);
   readonly pinnedBottomRowData = input<TData[] | undefined>(undefined);
   readonly pinnedBottomSummary = input<boolean | PinnedSummaryConfig | undefined>(undefined);
@@ -131,6 +132,9 @@ export class YaGridComponent<TData = Record<string, unknown>> {
   readonly initialState = input<Partial<GridState> | undefined>(undefined);
   readonly initialSortModel = input<SortModelItem[] | undefined>(undefined);
   readonly initialFilterModel = input<FilterModel | undefined>(undefined);
+  readonly heightMode = input<'fill' | 'content' | undefined>(undefined);
+  readonly maxHeight = input<string | undefined>(undefined);
+  readonly stickyHeader = input<boolean | { top?: string } | undefined>(undefined);
   readonly rowHeight = input<number | undefined>(undefined);
   readonly headerHeight = input<number | undefined>(undefined);
   // Unbound inputs stay undefined so the grid's own defaults (and values set through the
@@ -288,6 +292,7 @@ export class YaGridComponent<TData = Record<string, unknown>> {
       groupDefaultExpanded: this.groupDefaultExpanded(),
       treeShowChildCount: this.treeShowChildCount(),
       treeIndentPx: this.treeIndentPx(),
+      treeToggleLabel: this.treeToggleLabel(),
       pinnedTopRowData: this.pinnedTopRowData(),
       pinnedBottomRowData: this.pinnedBottomRowData(),
       pinnedBottomSummary: this.pinnedBottomSummary(),
@@ -307,6 +312,9 @@ export class YaGridComponent<TData = Record<string, unknown>> {
       initialState: this.initialState(),
       initialSortModel: this.initialSortModel(),
       initialFilterModel: this.initialFilterModel(),
+      heightMode: this.heightMode(),
+      maxHeight: this.maxHeight(),
+      stickyHeader: this.stickyHeader(),
       rowHeight: this.rowHeight(),
       headerHeight: this.headerHeight(),
       theme: this.theme(),

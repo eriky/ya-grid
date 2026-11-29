@@ -81,7 +81,7 @@ Passed as the second argument to `createGrid(container, options)`, as Signal inp
 | `rowHeight` | `number` | `40` | Default row height in pixels. |
 | `headerHeight` | `number` | `42` | Leaf header row height in pixels. |
 | `theme` | `'auto' \| 'light' \| 'dark'` | `'auto'` | Color theme mode (`auto` follows `prefers-color-scheme`). |
-| `density` | `'default' \| 'compact'` | `'default'` | Row/padding density preset. |
+| `density` | `'default' \| 'compact' \| 'comfortable'` | `'default'` | Row/padding density preset: 40px rows, 30px (`compact`) or 44px (`comfortable`). |
 | `enableCellChangeFlash` | `boolean` | `false` | Flashes cells green/red when values change via `applyTransaction`. |
 | `ariaLabel` | `string` | `'Data grid'` | Accessible label applied to `role="grid"`. |
 | `noRowsMessage` | `string` | `'No rows to display'` | Body overlay text when dataset is empty. |

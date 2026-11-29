@@ -85,6 +85,7 @@ export type {
   TextFilterModel,
   TextFilterOperator,
   TreeNodeToggledEvent,
+  TreeToggleLabelParams,
   ValueFormatterParams,
   ValueGetterParams,
   ValueParserParams,
