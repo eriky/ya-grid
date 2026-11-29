@@ -205,6 +205,24 @@ interface PooledRowEntry<TData> {
   rightSpacerEl: HTMLDivElement | null;
 }
 
+/**
+ * True when a column's rendered cell can change although its own value did not: it has no
+ * field of its own, or derives its output through a getter, formatter, renderer or a per-row
+ * class/editable callback, any of which may read other fields of the row.
+ */
+export function dependsOnRowData<TData>(col: ResolvedColDef<TData, unknown>): boolean {
+  // Grid-owned columns (checkbox, detail toggle) are built by the renderer, not from data
+  if (col.isSelectionColumn || col.isDetailColumn) return false;
+  return (
+    !col.field ||
+    col.valueGetter !== undefined ||
+    col.valueFormatter !== undefined ||
+    col.cellRenderer !== undefined ||
+    typeof col.cellClass === 'function' ||
+    typeof col.editable === 'function'
+  );
+}
+
 /** Grids at most this wide (px) get the compact `.ya-narrow` toolbar and pagination layout. */
 const NARROW_GRID_WIDTH = 600;
 
@@ -665,12 +683,34 @@ export class DomRenderer<TData = Record<string, unknown>> {
   }
 
   private invalidateMeasuredHeightsForChanges(cellChanges: Map<string, CellChangePatch>): void {
-    for (const key of cellChanges.keys()) {
-      const sep = key.indexOf('\u0001');
-      if (sep === -1) continue;
-      const rowId = key.slice(0, sep);
-      this.measuredRowHeights.delete(rowId);
+    // Every changed row has a row-level entry (`<rowId>\u0001`); walk the smaller collection
+    if (this.measuredRowHeights.size === 0) return;
+    for (const rowId of [...this.measuredRowHeights.keys()]) {
+      if (cellChanges.has(`${rowId}\u0001`)) this.measuredRowHeights.delete(rowId);
     }
+  }
+
+  /**
+   * The cells of one rendered row to patch: cells listed in `cellChanges`, plus, when the row
+   * has a row-level entry (its data changed), the cells that can read other fields of the row.
+   * Looks up keys per rendered row, so the cost does not grow with the number of changed rows.
+   */
+  private collectRowPatches(
+    rowId: string,
+    flatCols: ResolvedColDef<TData, unknown>[],
+    cellChanges: Map<string, CellChangePatch>,
+  ): Array<{ colId: string; patch: CellChangePatch }> | undefined {
+    const rowChanged = cellChanges.has(`${rowId}\u0001`);
+    let out: Array<{ colId: string; patch: CellChangePatch }> | undefined;
+    for (const col of flatCols) {
+      const patch =
+        cellChanges.get(`${rowId}\u0001${col.colId}`) ??
+        (rowChanged && dependsOnRowData(col) ? {} : undefined);
+      if (!patch) continue;
+      out ??= [];
+      out.push({ colId: col.colId, patch });
+    }
+    return out;
   }
 
   renderHeaderGroups(): void {
@@ -1029,9 +1069,10 @@ export class DomRenderer<TData = Record<string, unknown>> {
     }
     // A changed row with an open detail panel needs that panel rendered again: leave it to
     // renderBody, which reconciles detail panels
-    for (const key of cellChanges.keys()) {
-      const sep = key.indexOf('\u0001');
-      if (sep !== -1 && this.rowPool.get(key.slice(0, sep))?.expanded) return false;
+    for (const node of visibleSlice) {
+      if (this.rowPool.get(node.id)?.expanded && cellChanges.has(`${node.id}\u0001`)) {
+        return false;
+      }
     }
 
     const flatCols = this.callbacks.getDisplayedColumnsFlat();
@@ -1071,9 +1112,15 @@ export class DomRenderer<TData = Record<string, unknown>> {
       rowById.set(node.id, { node, rowIdx: win.start + idx });
     });
 
-    for (const [key, patch] of cellChanges.entries()) {
+    const patches: Array<[string, CellChangePatch]> = [];
+    for (const rowId of rowById.keys()) {
+      for (const { colId, patch } of this.collectRowPatches(rowId, flatCols, cellChanges) ?? []) {
+        patches.push([`${rowId}\u0001${colId}`, patch]);
+      }
+    }
+
+    for (const [key, patch] of patches) {
       const sep = key.indexOf('\u0001');
-      if (sep === -1) continue;
       const rowId = key.slice(0, sep);
       const colId = key.slice(sep + 1);
       // Do not clobber a cell actively being edited by the user
@@ -1122,6 +1169,13 @@ export class DomRenderer<TData = Record<string, unknown>> {
       this.mountedHandleMap.delete(handleKey);
     }
 
+    // Rebuilding the content would drop keyboard focus from a control inside the cell (e.g.
+    // an action button during a live update): remember it and restore it afterwards
+    const active = document.activeElement;
+    const focusInside =
+      active instanceof HTMLElement && active !== cellEl && cellEl.contains(active);
+    const focusedAction = focusInside ? active.dataset.yaAction : undefined;
+
     if (!updateInPlace) cellEl.innerHTML = '';
     cellEl.classList.toggle('ya-cell-editable', this.callbacks.isCellEditable(node, col));
     this.populateBodyCellContent(
@@ -1131,6 +1185,16 @@ export class DomRenderer<TData = Record<string, unknown>> {
       handleKey,
       updateInPlace ? prevHandle : undefined,
     );
+
+    if (focusInside && !cellEl.contains(document.activeElement)) {
+      const same =
+        focusedAction !== undefined
+          ? cellEl.querySelector<HTMLElement>(
+              `[data-ya-action="${escapeAttr(focusedAction)}"]:not(:disabled)`,
+            )
+          : null;
+      (same ?? cellEl).focus();
+    }
 
     // Re-trigger flash animation cleanly if enabled
     cellEl.classList.remove('ya-cell-flash-up', 'ya-cell-flash-down', 'ya-cell-flash-change');
@@ -2113,22 +2177,6 @@ export class DomRenderer<TData = Record<string, unknown>> {
     const colById = new Map<string, ResolvedColDef<TData, unknown>>();
     for (const col of flatCols) colById.set(col.colId, col);
 
-    const changesByRowId = new Map<string, Array<{ colId: string; patch: CellChangePatch }>>();
-    if (canReusePool && cellChanges && cellChanges.size > 0) {
-      for (const [key, patch] of cellChanges.entries()) {
-        const sep = key.indexOf('\u0001');
-        if (sep === -1) continue;
-        const rId = key.slice(0, sep);
-        const cId = key.slice(sep + 1);
-        let list = changesByRowId.get(rId);
-        if (!list) {
-          list = [];
-          changesByRowId.set(rId, list);
-        }
-        list.push({ colId: cId, patch });
-      }
-    }
-
     const desiredLeft: HTMLElement[] = [];
     const desiredCenter: HTMLElement[] = [];
     const desiredRight: HTMLElement[] = [];
@@ -2174,7 +2222,10 @@ export class DomRenderer<TData = Record<string, unknown>> {
         }
 
         // Patch only specifically changed cells on this reused row
-        const rowPatches = changesByRowId.get(node.id);
+        const rowPatches =
+          cellChanges && cellChanges.size > 0
+            ? this.collectRowPatches(node.id, flatCols, cellChanges)
+            : undefined;
         if (rowPatches) {
           for (const { colId, patch } of rowPatches) {
             if (

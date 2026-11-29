@@ -111,22 +111,6 @@ interface RowSnapshot<TData> {
   values: Map<string, unknown>;
 }
 
-/**
- * True when a column's rendered cell can change although its own value did not: it has no
- * field of its own, or derives its output through a getter, formatter, renderer or a per-row
- * class/editable callback, any of which may read other fields of the row.
- */
-function dependsOnRowData<TData>(col: ResolvedColDef<TData, unknown>): boolean {
-  return (
-    !col.field ||
-    col.valueGetter !== undefined ||
-    col.valueFormatter !== undefined ||
-    col.cellRenderer !== undefined ||
-    typeof col.cellClass === 'function' ||
-    typeof col.editable === 'function'
-  );
-}
-
 function normalizeVirtualization(
   input?: boolean | VirtualizationConfig,
 ): Required<VirtualizationConfig> {
@@ -598,11 +582,7 @@ export class YaGridCore<TData = Record<string, unknown>> {
     const changes = new Map<string, CellChangePatch>([
       [`${node.id}\u0001${colDef.colId}`, { flash }],
     ]);
-    this.addRowDependentRefreshes(
-      changes,
-      node,
-      this.columnController.getAllColumns().filter((c) => !c.isSelectionColumn),
-    );
+    this.markRowChanged(changes, node);
 
     this.recomputeDataOnly(changes);
 
@@ -760,22 +740,14 @@ export class YaGridCore<TData = Record<string, unknown>> {
   }
 
   /**
-   * Marks for re-render the cells of `node` whose output can depend on fields other than their
-   * own value (no `field`, a value getter, formatter, renderer or per-row class/editable
-   * callback), e.g. an actions column whose `disabled` predicate reads `data.locked`.
+   * Adds a row-level entry (empty column id) for a row whose data changed. The renderer then
+   * re-renders that row's cells that can read other fields of the row (see `dependsOnRowData`
+   * in the renderer) and its open detail panel. Only rendered rows are expanded to cells, so a
+   * full data replacement stays cheap.
    */
-  private addRowDependentRefreshes(
-    changes: Map<string, CellChangePatch>,
-    node: RowNode<TData>,
-    dataCols: ResolvedColDef<TData, unknown>[],
-  ): void {
-    // Row-level marker (empty column id): the row's detail panel and measured height are stale
-    changes.set(`${node.id}\u0001`, changes.get(`${node.id}\u0001`) ?? {});
-    for (const col of dataCols) {
-      if (!dependsOnRowData(col)) continue;
-      const key = `${node.id}\u0001${col.colId}`;
-      if (!changes.has(key)) changes.set(key, {});
-    }
+  private markRowChanged(changes: Map<string, CellChangePatch>, node: RowNode<TData>): void {
+    const key = `${node.id}\u0001`;
+    if (!changes.has(key)) changes.set(key, {});
   }
 
   private computeCellChanges(
@@ -808,7 +780,7 @@ export class YaGridCore<TData = Record<string, unknown>> {
           rowChanged = true;
         }
       }
-      if (rowChanged) this.addRowDependentRefreshes(changes, node, dataCols);
+      if (rowChanged) this.markRowChanged(changes, node);
     }
     return changes;
   }

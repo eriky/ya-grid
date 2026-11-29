@@ -1,5 +1,6 @@
 import {
   type ApplicationRef,
+  ChangeDetectorRef,
   type ComponentRef,
   createComponent,
   type EnvironmentInjector,
@@ -42,6 +43,8 @@ function setParams(compRef: ComponentRef<unknown>, renderer: Type<unknown>, para
     compRef.setInput('params', params);
   } else {
     (compRef.instance as { params?: unknown }).params = params;
+    // A plain field assignment does not mark an OnPush component dirty (setInput does)
+    compRef.injector.get(ChangeDetectorRef).markForCheck();
   }
 }
 

@@ -144,6 +144,25 @@ describe('cells that read other fields of their row', () => {
 });
 
 describe('detail panels of changed rows', () => {
+  it('keep the expand/collapse buttons of updated rows', () => {
+    const el = host();
+    const api = createGrid<Row>(el, {
+      rowData: rows(),
+      getRowId: ({ data }) => String(data.id),
+      columnDefs: [{ field: 'name' }],
+      masterDetail: true,
+    });
+    api.setRowExpanded('1', true);
+    api.applyTransaction({
+      update: [
+        { ...rows()[0]!, name: 'x' },
+        { ...rows()[1]!, name: 'y' },
+      ],
+    });
+    expect(el.querySelectorAll('.ya-body-viewport .ya-detail-toggle-btn')).toHaveLength(2);
+    api.destroy();
+  });
+
   it('show the new data after a live update', () => {
     const el = host();
     const api = createGrid<Row>(el, {
@@ -346,6 +365,18 @@ describe('actionsColumn', () => {
 
     api.applyTransaction({ update: [{ ...rows()[0]!, locked: true }] });
     expect(button('1', 'delete').disabled).toBe(true);
+    api.destroy();
+  });
+
+  it('keeps keyboard focus on an action button when its row updates', () => {
+    const { api, button } = makeGrid(() => {});
+    button('1', 'edit').focus();
+    api.applyTransaction({ update: [{ ...rows()[0]!, name: 'renamed' }] });
+    expect(document.activeElement).toBe(button('1', 'edit'));
+    // The focused button became disabled: focus falls back to the cell
+    button('1', 'delete').focus();
+    api.applyTransaction({ update: [{ ...rows()[0]!, locked: true }] });
+    expect(document.activeElement).toBe(button('1', 'delete').closest('.ya-cell'));
     api.destroy();
   });
 

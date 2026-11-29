@@ -1,5 +1,9 @@
 import '@angular/compiler';
-import { Component, provideExperimentalZonelessChangeDetection } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  provideExperimentalZonelessChangeDetection,
+} from '@angular/core';
 import { createApplication } from '@angular/platform-browser';
 import type { CellRendererParams } from '@ya-grid/core';
 import { describe, expect, it, vi } from 'vitest';
@@ -24,6 +28,16 @@ Component({
   inputs: ['params'],
   template: '<span class="declared">{{ params?.value }}</span>',
 })(DeclaredInputCell);
+
+class OnPushPlainFieldCell {
+  params?: CellRendererParams<unknown, number>;
+}
+Component({
+  selector: 'on-push-plain-field-cell',
+  standalone: true,
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  template: '<span class="on-push">{{ params?.value }}</span>',
+})(OnPushPlainFieldCell);
 
 async function createAdapter() {
   const app = await createApplication({
@@ -61,7 +75,7 @@ describe('AngularMountAdapter', () => {
 
   it('updates a mounted component in place with new params', async () => {
     const { adapter, app } = await createAdapter();
-    for (const Cell of [PlainFieldCell, DeclaredInputCell]) {
+    for (const Cell of [PlainFieldCell, DeclaredInputCell, OnPushPlainFieldCell]) {
       const cell = document.createElement('div');
       const handle = adapter.mount(cell, Cell, params(1));
       const span = cell.querySelector('span');
