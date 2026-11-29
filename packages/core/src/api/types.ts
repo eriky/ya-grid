@@ -524,7 +524,9 @@ export interface ColDef<TData = Record<string, unknown>, TValue = unknown> {
    * the cell's tooltip. Sorting, set filters and CSV export use the value only. Only drawn
    * by the default renderer; a `cellRenderer` draws the cell itself.
    */
-  cellSubtitle?: string | ((params: ValueFormatterParams<TData, TValue>) => string | null | undefined);
+  cellSubtitle?:
+    | string
+    | ((params: ValueFormatterParams<TData, TValue>) => string | null | undefined);
   /** Where `cellSubtitle` goes: `'inline'` (after the value, default) or `'below'` it. */
   cellSubtitlePosition?: 'inline' | 'below';
   cellRenderer?: CellRenderer<TData, TValue>;
@@ -532,6 +534,8 @@ export interface ColDef<TData = Record<string, unknown>, TValue = unknown> {
   // Inline Editing
   /** Enables inline cell editing via double-click, `Enter`, or `F2`. */
   editable?: boolean | ((params: EditableParams<TData>) => boolean);
+  /** Per-column override of `GridOptions.singleClickEdit`. */
+  singleClickEdit?: boolean;
   /**
    * Editor for this column, or a function that picks one per row (e.g. by the row's value
    * type). Defaults to an editor that fits `dataType`. Cells whose editor is `'checkbox'`
@@ -828,6 +832,11 @@ export interface GridOptions<TData = Record<string, unknown>> {
   responsivePinning?: boolean | ResponsivePinningConfig;
 
   // Inline Editing & Undo/Redo
+  /**
+   * Start editing with a single click instead of a double click (checkbox cells toggle on a
+   * click anywhere in the cell). `ColDef.singleClickEdit` overrides it per column.
+   */
+  singleClickEdit?: boolean;
   /**
    * Custom cell editors by name, for use as `cellEditor: 'name'` (also from the function
    * form). Values are framework components or, in vanilla TypeScript, {@link VanillaCellEditorFn}s.

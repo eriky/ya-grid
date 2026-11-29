@@ -34,17 +34,17 @@ import {
   type ResolvedCellEditor,
 } from '../editing/cell-editors.js';
 import {
-  describeFilterModel,
-  formatNumberFilterText,
-  parseNumberFilterText,
-} from '../pipeline/filter-text.js';
-import {
   formatLocalDate,
   getCellSubtitle,
   getFormattedCellValue,
   getRawCellValue,
   resolveColumnFilterType,
 } from '../pipeline/filter-engine.js';
+import {
+  describeFilterModel,
+  formatNumberFilterText,
+  parseNumberFilterText,
+} from '../pipeline/filter-text.js';
 import type { HeaderCheckboxState } from '../selection/selection-controller.js';
 import { VirtualHeightIndex } from './virtual-height-index.js';
 
@@ -79,6 +79,7 @@ export interface RendererCallbacks<TData> {
   getTreeColumnId: () => string | null;
   getTreeShowChildCount: () => boolean;
   getTreeIndentPx: () => number;
+  isSingleClickEdit: (col: ResolvedColDef<TData, unknown>) => boolean;
   getTreeToggleLabel: () => ((params: TreeToggleLabelParams<TData>) => string) | undefined;
   onToggleTreeNodeExpanded: (rowId: string) => void;
   onSetTreeNodeExpanded: (rowId: string, expanded: boolean) => void;
@@ -3128,6 +3129,14 @@ export class DomRenderer<TData = Record<string, unknown>> {
       const currentNode = api.getRowNode(entry.rowId) ?? entry.node;
       const val = getRawCellValue(currentNode, col, api);
       this.callbacks.onCellClick(currentNode, col, val, e);
+      if (
+        cell.classList.contains('ya-cell-editable') &&
+        !cell.classList.contains('ya-cell-editing') &&
+        this.callbacks.isSingleClickEdit(col) &&
+        !(e.target as HTMLElement | null)?.closest('button, a, input, select, textarea')
+      ) {
+        this.activateEditableCell(entry.rowId, col.colId, e.target);
+      }
     });
 
     // Editability can change with the row's data (editable callbacks), so the listener is
@@ -3804,9 +3813,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
       sub.textContent = subtitle;
       const wrap = document.createElement('span');
       wrap.className =
-        col.cellSubtitlePosition === 'below'
-          ? 'ya-cell-text ya-cell-text-stacked'
-          : 'ya-cell-text';
+        col.cellSubtitlePosition === 'below' ? 'ya-cell-text ya-cell-text-stacked' : 'ya-cell-text';
       span.replaceWith(wrap);
       wrap.append(span, sub);
       // Full text on hover, as either part may be cut off

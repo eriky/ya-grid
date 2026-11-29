@@ -127,6 +127,7 @@ export class YaGridComponent<TData = Record<string, unknown>> {
   readonly responsivePinning = input<boolean | ResponsivePinningConfig | undefined>(undefined);
   /** Custom cell editors by name (Angular components); see also `<ng-template yaEditor>`. */
   readonly cellEditors = input<Record<string, unknown> | undefined>(undefined);
+  readonly singleClickEdit = input<boolean | undefined>(undefined);
   readonly undoRedoCellEditing = input<boolean | undefined>(undefined);
   readonly undoRedoCellEditingLimit = input<number | undefined>(undefined);
   readonly initialState = input<Partial<GridState> | undefined>(undefined);
@@ -307,6 +308,7 @@ export class YaGridComponent<TData = Record<string, unknown>> {
       virtualization: this.virtualization(),
       responsivePinning: this.responsivePinning(),
       cellEditors: this.cellEditors(),
+      singleClickEdit: this.singleClickEdit(),
       undoRedoCellEditing: this.undoRedoCellEditing(),
       undoRedoCellEditingLimit: this.undoRedoCellEditingLimit(),
       initialState: this.initialState(),

@@ -333,3 +333,33 @@ const initialState = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? 'null') ?? 
 ```
 
 Reset back to defaults at any time with `api.resetState()`, or trigger programmatic CSV exports with `api.exportDataAsCsv({ onlySelected: true })`.
+
+---
+
+## 8. Content-Height Layout & Sticky Header
+
+By default the grid fills its container and scrolls its rows inside. To let the page scroll instead (no scroll area inside a scrolling page), use `heightMode: 'content'`:
+
+```ts
+createGrid(el, {
+  heightMode: 'content',
+  // Leave room for a sticky app bar above the grid (any CSS length)
+  stickyHeader: { top: 'var(--topbar-h)' },
+  // ...
+});
+```
+
+- The grid is as tall as its rows. Rows are still virtualized, against the part of the page (or of the nearest scrolling ancestor) that is on screen.
+- Group headers, column headers, floating filters and pinned top rows stick together at `top`; `stickyHeader: false` turns that off.
+- The horizontal scrollbar sticks to the bottom of the screen.
+- Keyboard navigation scrolls the page and keeps the focused cell clear of the sticky header.
+- Add `maxHeight: '70vh'` (any CSS length) to grow only up to that height and scroll inside from there; the header then stays at the top of the grid by itself.
+
+Make sure no ancestor between the grid and the scrolling element has `overflow: hidden`, which would stop the header from sticking (`overflow: clip` is fine).
+
+## 9. Tree Data Details
+
+- The expand/collapse button of a tree row is named `Toggle <displayed value of the tree cell>` (the path segment for group rows). `treeToggleLabel: ({ node, data, label, expanded, api }) => string` changes it.
+- Set filters skip empty values of parent rows in tree data: parents stay visible while a descendant matches, so a blank choice for them would filter nothing.
+- When rows change (new `rowData`, `applyTransaction`, edits), the aggregated values of their ancestor group rows are re-rendered too.
+

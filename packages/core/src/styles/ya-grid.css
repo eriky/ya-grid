@@ -1315,12 +1315,8 @@
     max-inline-size: 100%;
   }
 
-  .ya-cell-text > .ya-cell-value {
-    flex: 0 1 auto;
-  }
-
+  /* The value keeps its width; the subtitle gives way first when the cell is narrow */
   .ya-cell-subtitle {
-    /* Gives way first when the cell is narrow */
     flex: 0 100 auto;
     min-inline-size: 0;
     overflow: hidden;
@@ -2216,11 +2212,6 @@
     min-height: 0;
   }
 
-  /* An empty grid still has room for its "no rows" / loading overlay */
-  .ya-grid[data-ya-height="content"] .ya-body-viewport:has(> .ya-overlay:not([hidden])) {
-    min-height: 120px;
-  }
-
   /* Page scrolling: the body grows with its rows and the page (or a scrolling ancestor)
      scrolls them. `clip` instead of `hidden` so the grid is no scroll container and sticky
      parts stick to the page. */
@@ -2236,8 +2227,14 @@
     overflow-anchor: auto;
   }
 
+  /* An empty grid still has room for its "no rows" / loading overlay */
+  .ya-grid[data-ya-height="content"] .ya-body-viewport:has(> .ya-overlay:not([hidden])) {
+    min-height: 120px;
+  }
+
   /* No vertical scrollbar in the body, so no gutter to line the other rows up with */
-  .ya-grid[data-ya-page-scroll] :is(
+  .ya-grid[data-ya-page-scroll]
+    :is(
       .ya-body-viewport,
       .ya-header-root,
       .ya-floating-root,

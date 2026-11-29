@@ -262,6 +262,7 @@ export class YaGridCore<TData = Record<string, unknown>> {
       getTreeShowChildCount: () => this.options.treeShowChildCount !== false,
       getTreeIndentPx: () => this.options.treeIndentPx ?? 22,
       getTreeToggleLabel: () => this.options.treeToggleLabel,
+      isSingleClickEdit: (col) => col.singleClickEdit ?? this.options.singleClickEdit ?? false,
       onToggleTreeNodeExpanded: (rowId) => this.api.toggleTreeNodeExpanded(rowId),
       onSetTreeNodeExpanded: (rowId, expanded) => this.api.setTreeNodeExpanded(rowId, expanded),
       getSortModel: () => this.sortModel,
@@ -295,7 +296,11 @@ export class YaGridCore<TData = Record<string, unknown>> {
         if (!col) return [];
         const fv = col.filterValues;
         if (Array.isArray(fv)) return [...fv];
-        const values = this.rowModel.getDistinctValues(col, this.api, Boolean(this.options.treeData));
+        const values = this.rowModel.getDistinctValues(
+          col,
+          this.api,
+          Boolean(this.options.treeData),
+        );
         return typeof fv === 'function' ? fv({ values, colDef: col, api: this.api }) : values;
       },
       getMountAdapter: () => this.options.componentMountAdapter,
@@ -888,8 +893,37 @@ export class YaGridCore<TData = Record<string, unknown>> {
       this.buildTreeConfig(),
     );
     const selectionPruned = this.syncSelectionAndExpansion();
+    if (cellChanges && cellChanges.size > 0 && this.options.treeData) {
+      this.addTreeAncestorChanges(cellChanges);
+    }
     this.renderer.renderDataUpdate(cellChanges, bodyMode);
     if (selectionPruned) this.emitSelectionChanged();
+  }
+
+  /**
+   * Tree data: a changed row also changes its ancestors' aggregates (and group rows are
+   * rebuilt with the same ids), so mark the ancestors of changed rows as changed too.
+   */
+  private addTreeAncestorChanges(cellChanges: Map<string, CellChangePatch>): void {
+    const displayed = this.rowModel.getDisplayedNodes();
+    const byId = new Map<string, RowNode<TData>>();
+    for (const node of displayed) byId.set(node.id, node);
+    const aggCols = this.columnController.getAllColumns().filter((c) => c.aggFunc);
+    const changedRowIds = new Set<string>();
+    for (const key of cellChanges.keys()) changedRowIds.add(key.slice(0, key.indexOf('\u0001')));
+    const marked = new Set<string>();
+    for (const rowId of changedRowIds) {
+      let parentId = byId.get(rowId)?.parentId ?? this.rowModel.getNodeById(rowId)?.parentId;
+      while (parentId && !marked.has(parentId)) {
+        marked.add(parentId);
+        if (!cellChanges.has(`${parentId}\u0001`)) cellChanges.set(`${parentId}\u0001`, {});
+        for (const col of aggCols) {
+          const key = `${parentId}\u0001${col.colId}`;
+          if (!cellChanges.has(key)) cellChanges.set(key, {});
+        }
+        parentId = byId.get(parentId)?.parentId;
+      }
+    }
   }
 
   private handleRowClick(node: RowNode<TData>, event: MouseEvent): void {
