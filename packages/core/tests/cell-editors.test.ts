@@ -371,8 +371,11 @@ describe('custom editors', () => {
     hosts.push(outside);
     const { api, cell } = policyGrid();
     const id = 'network.sim.allowedCarriers';
+    // Editing started from elsewhere (e.g. a toolbar button): the editor still gets focus
+    outside.focus();
     api.startEditingCell({ rowId: id, colId: 'desired' });
     const input = cell(id).querySelector<HTMLInputElement>('.tags-input')!;
+    expect(document.activeElement).toBe(input);
     input.value = 'A,B';
     input.dispatchEvent(new Event('input'));
     outside.focus();
@@ -397,6 +400,42 @@ describe('custom editors', () => {
     expect(resumed.value).toBe('A,B');
     key(resumed, 'Enter');
     expect(dataOf(api, id).desired).toEqual(['A', 'B']);
+    api.destroy();
+  });
+
+  it('take new data while open and untouched, and never write the old value back', () => {
+    const { api, changes, cell } = policyGrid();
+    const id = 'network.sim.allowedCarriers';
+    const ssid = 'network.wifi.managedSsid';
+    const fresh = () =>
+      settings().map((r) =>
+        r.type === 'list'
+          ? { ...r, desired: ['Odido'] }
+          : r.type === 'string'
+            ? { ...r, desired: 'Corp-2' }
+            : r,
+      );
+
+    // Custom editor: a full re-render suspends and resumes the edit
+    api.startEditingCell({ rowId: id, colId: 'desired' });
+    api.updateOptions({ rowData: fresh(), columnDefs: [{ ...desiredCol }] });
+    const tags = cell(id).querySelector<HTMLInputElement>('.tags-input')!;
+    expect(tags.value).toBe('Odido');
+    key(tags, 'Enter');
+    expect(dataOf(api, id).desired).toEqual(['Odido']);
+
+    // Built-in text editor
+    api.startEditingCell({ rowId: ssid, colId: 'desired' });
+    api.updateOptions({ rowData: fresh(), columnDefs: [{ ...desiredCol }] });
+    api.updateOptions({
+      rowData: settings().map((r) => (r.type === 'string' ? { ...r, desired: 'Corp-3' } : r)),
+      columnDefs: [{ ...desiredCol }],
+    });
+    const text = cell(ssid).querySelector<HTMLInputElement>('input')!;
+    expect(text.value).toBe('Corp-3');
+    key(text, 'Enter');
+    expect(dataOf(api, ssid).desired).toBe('Corp-3');
+    expect(changes).toHaveLength(0);
     api.destroy();
   });
 

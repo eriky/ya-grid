@@ -42,14 +42,19 @@ export interface YaEditorTemplateContext<TData = Record<string, unknown>, TValue
   selector: 'ng-template[yaEditor]',
   standalone: true,
 })
-export class YaEditorDirective<TData = Record<string, unknown>, TValue = unknown> {
+export class YaEditorDirective {
   readonly name = input.required<string>({ alias: 'yaEditor' });
-  readonly templateRef = inject(TemplateRef<YaEditorTemplateContext<TData, TValue>>);
+  readonly templateRef = inject(TemplateRef<YaEditorTemplateContext<any, any>>);
 
-  static ngTemplateContextGuard<TData, TValue>(
-    _dir: YaEditorDirective<TData, TValue>,
+  /**
+   * An editor template can serve rows and values of any type (the function form of
+   * `cellEditor` picks it per row), so its context is loosely typed: `p.value` binds to any
+   * input without `$any()`. Use a component in `cellEditors` for a fully typed editor.
+   */
+  static ngTemplateContextGuard(
+    _dir: YaEditorDirective,
     ctx: unknown,
-  ): ctx is YaEditorTemplateContext<TData, TValue> {
+  ): ctx is YaEditorTemplateContext<any, any> {
     return true;
   }
 }

@@ -84,8 +84,10 @@ Angular, as a template or a component:
 </ya-grid>
 ```
 
+The template context (`let-p`: `value`, `setValue`, `stopEditing`, `data`, `editorParams`, …) is loosely typed, because one template can serve rows of any type. For a fully typed editor, use a component:
+
 ```ts
-// or: [cellEditors]="{ tags: TagsEditorComponent }", with a `params` input or field
+// [cellEditors]="{ tags: TagsEditorComponent }", with a `params` input or field
 export class TagsEditorComponent implements YaCellEditorComponent<Setting, string[]> {
   params?: CellEditorComponentParams<Setting, string[]>;
 }

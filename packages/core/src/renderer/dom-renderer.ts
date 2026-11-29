@@ -3076,7 +3076,8 @@ export class DomRenderer<TData = Record<string, unknown>> {
       cellEl.appendChild(wrapper);
       root = wrapper;
 
-      let pending: unknown = resume ? resume.value : rawVal;
+      // An untouched editor resumes with the fresh value, so it never writes back stale data
+      let pending: unknown = resume?.changed ? resume.value : rawVal;
       let instance: VanillaCellEditorInstance | null = null;
       let handle: { destroy(): void } | null = null;
 
@@ -3121,18 +3122,18 @@ export class DomRenderer<TData = Record<string, unknown>> {
       readValue = () => (instance?.getValue ? instance.getValue() : pending);
       isChanged = () => !Object.is(readValue(), rawVal);
       destroyEditor = () => {
+        const [h, i] = [handle, instance];
+        handle = null;
+        instance = null;
         try {
-          handle?.destroy();
-          instance?.destroy?.();
+          h?.destroy();
+          i?.destroy?.();
         } catch {
           // ignore
         }
       };
       const focusInside = (preventScroll: boolean) => {
-        // Only while focus is still on the cell (or nowhere): never pull it back from
-        // somewhere the user moved it, nor from inside the editor
-        const active = document.activeElement;
-        if (finished || (active && active !== cellEl && active !== document.body)) return;
+        if (finished) return;
         if (instance?.focus) {
           instance.focus();
           return;
@@ -3143,12 +3144,31 @@ export class DomRenderer<TData = Record<string, unknown>> {
           )
           ?.focus({ preventScroll });
       };
-      // Framework editors render on a microtask (React, Vue): try again once they have
+      // Framework editors render on a microtask (React, Vue): try again once they have, but
+      // only while focus has not moved since editing started (never pull it back from
+      // somewhere the user moved it, nor from inside the editor)
       focusEditor = (preventScroll) => {
+        const activeAtStart = document.activeElement;
         focusInside(preventScroll);
-        queueMicrotask(() => focusInside(preventScroll));
-        setTimeout(() => focusInside(preventScroll), 0);
+        const retry = () => {
+          if (editorHadFocus) return;
+          const active = document.activeElement;
+          if (active && active !== activeAtStart && active !== cellEl && active !== document.body)
+            return;
+          focusInside(preventScroll);
+        };
+        queueMicrotask(retry);
+        setTimeout(retry, 0);
       };
+
+      let editorHadFocus = false;
+      wrapper.addEventListener(
+        'focusin',
+        () => {
+          editorHadFocus = true;
+        },
+        { signal: listeners.signal },
+      );
 
       // Focus moving out of the cell commits, as a blur does for the built-in editors
       cellEl.addEventListener(
@@ -3197,7 +3217,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
           select.appendChild(el);
         });
         const initialIdx = selectedIdx;
-        if (resume) {
+        if (resume?.changed) {
           const resumeIdx = options.findIndex((o) => Object.is(o.value, resume.value));
           if (resumeIdx !== -1) select.selectedIndex = resumeIdx;
         }
@@ -3223,7 +3243,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
         if (editorParams.placeholder) input.placeholder = editorParams.placeholder;
         input.setAttribute('aria-label', ariaLabel);
         const initialText = input.value;
-        if (resume && typeof resume.value === 'string') input.value = resume.value;
+        if (resume?.changed && typeof resume.value === 'string') input.value = resume.value;
         readValue = () => input.value;
         // Unchanged input: nothing to write (avoids e.g. '' replacing null)
         isChanged = () => input.value !== initialText;
