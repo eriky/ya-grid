@@ -122,6 +122,60 @@ describe('tree group aggregates', () => {
   });
 });
 
+describe('tree group aggregates, other changes', () => {
+  it('follow removed and added rows, edits and transactions', () => {
+    const { api, cell } = grid();
+    expect(cell(':o1', 'drift')).toBeNull(); // o1 is a real row, not a group
+    expect(cell(':g', 'drift')!.textContent).toBe('1');
+    // applyTransaction update
+    api.applyTransaction({ update: [{ ...devices()[3]!, drift: 3 }] });
+    expect(cell(':g', 'drift')!.textContent).toBe('3');
+    // add a row under the same group
+    api.applyTransaction({
+      add: [
+        { id: 'd4', path: ['g', 'd4'], name: 'X', devId: '', type: 'Phone', battery: 1, drift: 2 },
+      ],
+    });
+    expect(cell(':g', 'drift')!.textContent).toBe('5');
+    // remove it again
+    api.applyTransaction({ remove: [{ id: 'd4' } as Device] });
+    expect(cell(':g', 'drift')!.textContent).toBe('3');
+    // rowData with one row fewer
+    api.updateOptions({
+      rowData: devices()
+        .filter((d) => d.id !== 'd3')
+        .concat([
+          {
+            id: 'd5',
+            path: ['g', 'd5'],
+            name: 'Y',
+            devId: '',
+            type: 'Phone',
+            battery: 1,
+            drift: 7,
+          },
+        ]),
+    });
+    expect(cell(':g', 'drift')!.textContent).toBe('7');
+    api.destroy();
+  });
+
+  it('follow an edit of a leaf', () => {
+    const { api, cell } = grid({
+      columnDefs: [
+        { field: 'name' },
+        { field: 'drift', aggFunc: 'sum', editable: true, dataType: 'number' },
+      ],
+    });
+    api.startEditingCell({ rowId: 'd3', colId: 'drift' });
+    const input = cell('d3', 'drift')!.querySelector<HTMLInputElement>('input')!;
+    input.value = '4';
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    expect(cell(':g', 'drift')!.textContent).toBe('4');
+    api.destroy();
+  });
+});
+
 describe('set filter options', () => {
   it('shows blanks as (Blank), never as the "All" value, and skips blank tree parents', () => {
     const el = host();
@@ -135,12 +189,14 @@ describe('set filter options', () => {
     expect(api.getFilteredRowCount()).toBe(2);
     api.destroy();
 
-    // Tree: the owner row (a parent) has no type; d3 is a leaf with no type
-    const t = grid();
+    // Tree: the owner row (a parent) has no type; with every leaf typed, no (Blank) choice
+    const t = grid({
+      rowData: devices().map((d) => (d.id === 'd3' ? { ...d, type: 'Rugged' } : d)),
+    });
     const opts = [...t.el.querySelector<HTMLSelectElement>('.ya-floating-select')!.options].map(
       (o) => o.value,
     );
-    expect(opts).toEqual(['', '(Blank)', 'Phone', 'Tablet']);
+    expect(opts).toEqual(['', 'Phone', 'Rugged', 'Tablet']);
     t.api.destroy();
   });
 

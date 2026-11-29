@@ -339,7 +339,12 @@ export function YaGrid<TData = Record<string, unknown>>(props: YaGridProps<TData
       <div
         ref={hostRef}
         className={className}
-        style={{ width: '100%', height: '100%', ...style }}
+        style={{
+          width: '100%',
+          // Content height: the host follows the grid instead of filling its container
+          height: gridOptions.heightMode === 'content' ? 'auto' : '100%',
+          ...style,
+        }}
       />
       {portals.map((entry) =>
         createPortal(

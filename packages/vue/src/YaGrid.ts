@@ -762,7 +762,8 @@ export const YaGrid = defineComponent({
             {
               ref: hostRef,
               class: 'ya-grid-vue-host',
-              style: { width: '100%', height: '100%' },
+              // Content height: the host follows the grid instead of filling its container
+              style: { width: '100%', height: props.heightMode === 'content' ? 'auto' : '100%' },
             },
             attrs,
           ),

@@ -64,6 +64,8 @@ import { YaEditorDirective, type YaEditorTemplateContext } from './ya-editor.dir
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `<div #gridHost class="ya-grid-angular-host"></div>`,
+  // Content height: the host follows the grid instead of filling its container
+  host: { '[class.ya-grid-content-height]': "heightMode() === 'content'" },
   styles: `
     :host {
       display: block;
@@ -73,6 +75,10 @@ import { YaEditorDirective, type YaEditorTemplateContext } from './ya-editor.dir
     .ya-grid-angular-host {
       width: 100%;
       height: 100%;
+    }
+    :host(.ya-grid-content-height),
+    :host(.ya-grid-content-height) .ya-grid-angular-host {
+      height: auto;
     }
   `,
 })

@@ -884,6 +884,7 @@ export class YaGridCore<TData = Record<string, unknown>> {
     bodyMode?: RenderBodyMode,
   ): void {
     if (this.destroyed) return;
+    const aggBefore = cellChanges ? this.snapshotTreeAggregates() : null;
     this.rowModel.recompute(
       this.columnController.getAllColumns(),
       this.filterModel,
@@ -893,35 +894,50 @@ export class YaGridCore<TData = Record<string, unknown>> {
       this.buildTreeConfig(),
     );
     const selectionPruned = this.syncSelectionAndExpansion();
-    if (cellChanges && cellChanges.size > 0 && this.options.treeData) {
-      this.addTreeAncestorChanges(cellChanges);
-    }
+    if (cellChanges && aggBefore) this.addTreeAggregateChanges(cellChanges, aggBefore);
     this.renderer.renderDataUpdate(cellChanges, bodyMode);
     if (selectionPruned) this.emitSelectionChanged();
   }
 
   /**
-   * Tree data: a changed row also changes its ancestors' aggregates (and group rows are
-   * rebuilt with the same ids), so mark the ancestors of changed rows as changed too.
+   * Tree data: aggregated values of the displayed rows with children, by row and column.
+   * Group rows are rebuilt with the same ids when their descendants change, so a patch that
+   * only follows changed leaves would leave their aggregates stale.
    */
-  private addTreeAncestorChanges(cellChanges: Map<string, CellChangePatch>): void {
-    const displayed = this.rowModel.getDisplayedNodes();
-    const byId = new Map<string, RowNode<TData>>();
-    for (const node of displayed) byId.set(node.id, node);
+  private snapshotTreeAggregates(): Map<string, unknown[]> | null {
+    if (!this.options.treeData) return null;
     const aggCols = this.columnController.getAllColumns().filter((c) => c.aggFunc);
-    const changedRowIds = new Set<string>();
-    for (const key of cellChanges.keys()) changedRowIds.add(key.slice(0, key.indexOf('\u0001')));
-    const marked = new Set<string>();
-    for (const rowId of changedRowIds) {
-      let parentId = byId.get(rowId)?.parentId ?? this.rowModel.getNodeById(rowId)?.parentId;
-      while (parentId && !marked.has(parentId)) {
-        marked.add(parentId);
-        if (!cellChanges.has(`${parentId}\u0001`)) cellChanges.set(`${parentId}\u0001`, {});
-        for (const col of aggCols) {
-          const key = `${parentId}\u0001${col.colId}`;
-          if (!cellChanges.has(key)) cellChanges.set(key, {});
-        }
-        parentId = byId.get(parentId)?.parentId;
+    if (aggCols.length === 0) return null;
+    const out = new Map<string, unknown[]>();
+    for (const node of this.rowModel.getDisplayedNodes()) {
+      if (!node.isGroupRow && !node.hasChildren) continue;
+      out.set(
+        node.id,
+        aggCols.map((c) => getRawCellValue(node, c, this.api)),
+      );
+    }
+    return out;
+  }
+
+  /** Marks the aggregate cells (and rows) whose values differ from the snapshot. */
+  private addTreeAggregateChanges(
+    cellChanges: Map<string, CellChangePatch>,
+    before: Map<string, unknown[]>,
+  ): void {
+    const aggCols = this.columnController.getAllColumns().filter((c) => c.aggFunc);
+    for (const node of this.rowModel.getDisplayedNodes()) {
+      if (!node.isGroupRow && !node.hasChildren) continue;
+      const prev = before.get(node.id);
+      let rowChanged = !prev;
+      aggCols.forEach((col, i) => {
+        const value = getRawCellValue(node, col, this.api);
+        if (prev && Object.is(prev[i], value)) return;
+        rowChanged = true;
+        const key = `${node.id}\u0001${col.colId}`;
+        if (!cellChanges.has(key)) cellChanges.set(key, {});
+      });
+      if (rowChanged && !cellChanges.has(`${node.id}\u0001`)) {
+        cellChanges.set(`${node.id}\u0001`, {});
       }
     }
   }

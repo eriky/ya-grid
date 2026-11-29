@@ -8,7 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [0.8.0] - 2026-11-29
 
 ### Added
-- **Content-height layout:** `heightMode: 'content'` makes the grid as tall as its rows and lets the page (or the nearest scrolling ancestor) scroll them, still virtualized against what is on screen. `maxHeight` caps the height, after which the grid scrolls inside. Forwarded by all adapters.
+- **Content-height layout:** `heightMode: 'content'` makes the grid as tall as its rows and lets the page (or the nearest scrolling ancestor) scroll them, still virtualized against what is on screen. `maxHeight` caps the height, after which the grid scrolls inside. Forwarded by all adapters, whose host elements then follow the grid's height instead of filling their container.
 - **Sticky header:** in content mode the group headers, column headers, floating filters and pinned top rows stick together at the top of the screen (`stickyHeader: boolean | { top }`, e.g. `{ top: 'var(--topbar-h)' }` below an app bar). The horizontal scrollbar sticks to the bottom of the screen, and keyboard navigation keeps the focused cell clear of the header.
 - **`ColDef.cellSubtitle`** (and `cellSubtitlePosition: 'inline' | 'below'`): muted secondary text next to the value, such as an ID beside a name. It is searched by the quick filter, matched by the column's text filter and shown in the cell tooltip.
 - **`ColDef.filterValues`:** set filter options supplied by the column, as an array or as a function of the values found in the data.
