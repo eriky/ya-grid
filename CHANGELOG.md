@@ -5,6 +5,22 @@ All notable changes to **YA-Grid** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.6.0] - 2026-11-29
+
+### Added
+- **Tree Data / Hierarchical Rows (`@ya-grid/core`, forwarded by `@ya-grid/angular`, `@ya-grid/react`, `@ya-grid/vue`):**
+  - Enable hierarchical org charts (`CEO → VP → Lead → Team`) and folder/category trees with `treeData: true`, `getDataPath: (data) => string[]`, `treeColumnId`, `groupDefaultExpanded` (`0`, `n`, or `-1`), `treeShowChildCount`, and `treeIndentPx`.
+  - Supports both real parent rows and auto-synthesized filler group rows with `aggFunc` rollups (`sum`, `avg`, `min`, `max`, `count`, or custom) without double-counting summary totals.
+  - Sibling-only sorting at each level, ancestor-preserving search and column filtering with automatic branch expansion, live `applyTransaction` tree updates, and imperative APIs (`setTreeNodeExpanded`, `toggleTreeNodeExpanded`, `expandAllTreeNodes`, `collapseAllTreeNodes`, `getExpandedTreeNodeIds`) plus `treeNodeToggled` / `onTreeNodeToggled` event (`TreeNodeToggledEvent`).
+  - Full WAI-ARIA `treegrid` semantics (`role="treegrid"`, `aria-level`, `aria-expanded`) and `ArrowRight` / `ArrowLeft` keyboard expand/collapse and parent navigation, with indented vertical guide lines, animated chevrons, and descendant count pills.
+- **`expandOnRowClick` option:** Toggle a row's Master–Detail panel on single row click while suppressing click-to-select (keeping checkboxes, tree chevrons, action buttons, and active cell editors independent). Forwarded in Angular, React, and Vue adapters and enabled by default across all 4 playgrounds.
+- **Custom CSS theme examples & Org Tree dataset across all 4 playgrounds:** Added `Nordic Teal`, `Blueprint`, `Trading Desk`, and `Midnight Plum` theme examples plus an interactive 43-person 4-level Org Tree dataset with Expand All / Collapse All controls.
+
+### Changed
+- **Bottom bar & sparse-row framing:** Moved the horizontal scrollbar strip directly beneath `.ya-body-viewport` and above `.ya-pinned-bottom-root`, removing the floating white gap between Summary and Pagination on overlay scrollbars, stretching pinned left/right zone dividers (`min-height: 100%`) and scroll shadows cleanly to the footer on sparse tables, and styling scrollbars with standard `scrollbar-width`/`scrollbar-color` plus WebKit fallback.
+- **Editable cell cursor:** Removed the spreadsheet `+` (`cursor: cell`) override on `.ya-cell-editable` so rows show a consistent `pointer` (with `expandOnRowClick`) or default cursor across all columns.
+- **Demo density polish:** Hid the verbose `Notes` column by default across all 4 playgrounds (still inspectable in Master–Detail and toggleable via Columns chooser).
+
 ## [0.5.1] - 2026-11-29
 
 ### Fixed
