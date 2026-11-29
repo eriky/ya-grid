@@ -9,6 +9,7 @@ import {
   type Type,
 } from '@angular/core';
 import type {
+  CellEditorComponentParams,
   CellRendererParams,
   ComponentMountAdapter,
   DetailCellRendererParams,
@@ -16,9 +17,15 @@ import type {
 } from '@ya-grid/core';
 import type { YaCellTemplateContext } from './ya-cell.directive';
 import type { YaDetailTemplateContext } from './ya-detail.directive';
+import type { YaEditorTemplateContext } from './ya-editor.directive';
 
 export interface YaCellRendererComponent<TData = Record<string, unknown>, TValue = unknown> {
   params?: CellRendererParams<TData, TValue>;
+}
+
+/** A component used as a custom cell editor receives the editor params as `params`. */
+export interface YaCellEditorComponent<TData = Record<string, unknown>, TValue = unknown> {
+  params?: CellEditorComponentParams<TData, TValue>;
 }
 
 export interface YaDetailRendererComponent<TData = Record<string, unknown>> {
@@ -51,6 +58,7 @@ function setParams(compRef: ComponentRef<unknown>, renderer: Type<unknown>, para
 export class AngularMountAdapter implements ComponentMountAdapter {
   private templateMap = new Map<string, TemplateRef<YaCellTemplateContext<any, any>>>();
   private detailTemplate: TemplateRef<YaDetailTemplateContext<any>> | null = null;
+  private editorTemplateMap = new Map<string, TemplateRef<YaEditorTemplateContext<any, any>>>();
 
   constructor(
     private readonly appRef: ApplicationRef,
@@ -59,6 +67,72 @@ export class AngularMountAdapter implements ComponentMountAdapter {
 
   setTemplates(map: Map<string, TemplateRef<YaCellTemplateContext<any, any>>>): void {
     this.templateMap = map;
+  }
+
+  setEditorTemplates(map: Map<string, TemplateRef<YaEditorTemplateContext<any, any>>>): void {
+    this.editorTemplateMap = map;
+  }
+
+  canMountEditor(editor: unknown, name: string | undefined): boolean {
+    if (name && this.editorTemplateMap.has(name)) return true;
+    return isAngularComponentClass(editor);
+  }
+
+  mountEditor(
+    container: HTMLElement,
+    editor: unknown,
+    params: CellEditorComponentParams<any, any>,
+  ): MountedComponentHandle {
+    const templateRef = params.editorName
+      ? this.editorTemplateMap.get(params.editorName)
+      : undefined;
+    if (templateRef) {
+      const context: YaEditorTemplateContext<any, any> = {
+        $implicit: params,
+        params,
+        value: params.value,
+        data: params.data,
+        node: params.node,
+        colDef: params.colDef,
+        api: params.api,
+        editorParams: params.editorParams,
+        setValue: params.setValue,
+        stopEditing: params.stopEditing,
+      };
+      const viewRef = templateRef.createEmbeddedView(context);
+      this.appRef.attachView(viewRef);
+      for (const node of viewRef.rootNodes) {
+        container.appendChild(node);
+      }
+      viewRef.detectChanges();
+      return {
+        destroy: () => {
+          this.appRef.detachView(viewRef);
+          viewRef.destroy();
+        },
+      };
+    }
+
+    if (isAngularComponentClass(editor)) {
+      const host = document.createElement('div');
+      host.style.display = 'contents';
+      container.appendChild(host);
+      const compRef = createComponent(editor, {
+        environmentInjector: this.envInjector,
+        hostElement: host,
+      });
+      setParams(compRef, editor, params);
+      this.appRef.attachView(compRef.hostView);
+      compRef.changeDetectorRef.detectChanges();
+      return {
+        destroy: () => {
+          this.appRef.detachView(compRef.hostView);
+          compRef.destroy();
+        },
+      };
+    }
+
+    return { destroy: () => {} };
   }
 
   setDetailTemplate(tpl: TemplateRef<YaDetailTemplateContext<any>> | null): void {

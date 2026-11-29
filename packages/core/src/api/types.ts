@@ -239,6 +239,17 @@ export interface ComponentMountAdapter {
     renderer: unknown,
     params: CellRendererParams<any, any>,
   ) => MountedComponentHandle;
+  /**
+   * Whether the adapter mounts this custom editor. `editor` is the component (from
+   * `{ component }` or `GridOptions.cellEditors`), or `undefined` for a name that is only
+   * known to the adapter (e.g. an Angular `yaEditor` template).
+   */
+  canMountEditor?: (editor: unknown, name: string | undefined) => boolean;
+  mountEditor?: (
+    container: HTMLElement,
+    editor: unknown,
+    params: CellEditorComponentParams<any, any>,
+  ) => MountedComponentHandle;
   canMountDetail?: (renderer: unknown) => boolean;
   mountDetail?: (
     container: HTMLElement,
@@ -254,13 +265,103 @@ export interface CustomFilterDef<TData = Record<string, unknown>> {
 
 export type CellEditorType = 'text' | 'number' | 'select' | 'date' | 'checkbox';
 
+/**
+ * Which editor a cell uses:
+ * - a built-in {@link CellEditorType};
+ * - the name of a custom editor registered in `GridOptions.cellEditors` (or, in
+ *   `@ya-grid/angular`, an `<ng-template yaEditor="name">`; in `@ya-grid/vue`, an
+ *   `#editor-name` slot);
+ * - `{ component }`: a custom editor given directly (a framework component, or in vanilla
+ *   TypeScript a {@link VanillaCellEditorFn}).
+ */
+export type CellEditorSpec =
+  | CellEditorType
+  // `string & {}` keeps editor-name autocompletion for the built-in types
+  | (string & {})
+  | { component: unknown };
+
+/** Passed to function forms of `cellEditor` and `cellEditorParams`. */
+export interface CellEditorSelectorParams<TData = Record<string, unknown>, TValue = unknown> {
+  /** The cell's current value. */
+  value: TValue;
+  data: TData;
+  node: RowNode<TData>;
+  colDef: ResolvedColDef<TData, TValue>;
+  api: GridApi<TData>;
+}
+
+/** A `select` editor option whose value is not a plain string. */
+export interface CellEditorOption {
+  value: unknown;
+  /** Text shown in the list. Defaults to `String(value)`. */
+  label?: string;
+}
+
 export interface CellEditorParams {
-  values?: string[];
+  /**
+   * Options for the `select` editor. Strings are committed as strings (through
+   * `valueParser` when the column has one); numbers, booleans and {@link CellEditorOption}
+   * values are committed as they are.
+   */
+  values?: ReadonlyArray<string | number | boolean | CellEditorOption>;
   min?: number;
   max?: number;
   step?: number;
   placeholder?: string;
+  /**
+   * Accessible name of the editor control (and of the always-visible checkbox of a
+   * `checkbox` cell). Defaults to the column's header name. Use the function form of
+   * `cellEditorParams` to name it after the row, e.g. `Desired value of passcodeMinLength`.
+   */
+  ariaLabel?: string;
+  /** Anything else is passed through to custom editors as `editorParams`. */
+  [key: string]: unknown;
 }
+
+/** Params given to a custom cell editor (framework component, template or vanilla factory). */
+export interface CellEditorComponentParams<TData = Record<string, unknown>, TValue = unknown> {
+  /** The value when editing started (or the unsaved value, when an edit is resumed). */
+  value: TValue;
+  data: TData;
+  node: RowNode<TData>;
+  colDef: ResolvedColDef<TData, TValue>;
+  api: GridApi<TData>;
+  /** The resolved `cellEditorParams` for this cell. */
+  editorParams: CellEditorParams;
+  /** The editor name when the editor was chosen by name, otherwise `undefined`. */
+  editorName: string | undefined;
+  /** The cell element the editor is rendered in. */
+  eGridCell: HTMLElement;
+  /**
+   * Sets the value that will be committed. Values keep their type: no `valueParser` runs.
+   * `validator`, `valueSetter`, `onCellValueChanged` and undo/redo apply as for any edit.
+   */
+  setValue: (value: TValue) => void;
+  /**
+   * Ends editing. Commits the value given to `setValue` (nothing is written when it was
+   * never called), or discards it with `cancel: true`. Returns `false` when the validator
+   * rejected the value; the editor then stays open and shows the message.
+   */
+  stopEditing: (cancel?: boolean) => boolean;
+}
+
+/** What a {@link VanillaCellEditorFn} returns when it needs more than an element. */
+export interface VanillaCellEditorInstance {
+  element: HTMLElement;
+  /** Value to commit. Without it, the last value given to `params.setValue` is used. */
+  getValue?: () => unknown;
+  /** Focuses the editor. Without it, the first focusable element inside it is focused. */
+  focus?: () => void;
+  destroy?: () => void;
+}
+
+/**
+ * A plain DOM custom editor. In `@ya-grid/react` and `@ya-grid/vue`, wrap it in
+ * `vanillaRenderer()` (or `markVanillaRenderer()`) so it is not mounted as a component.
+ */
+export type VanillaCellEditorFn<TData = Record<string, unknown>, TValue = unknown> = (
+  params: CellEditorComponentParams<TData, TValue>,
+) => HTMLElement | VanillaCellEditorInstance;
 
 export interface EditableParams<TData = Record<string, unknown>> {
   data: TData;
@@ -413,8 +514,19 @@ export interface ColDef<TData = Record<string, unknown>, TValue = unknown> {
   // Inline Editing
   /** Enables inline cell editing via double-click, `Enter`, or `F2`. */
   editable?: boolean | ((params: EditableParams<TData>) => boolean);
-  cellEditor?: CellEditorType;
-  cellEditorParams?: CellEditorParams;
+  /**
+   * Editor for this column, or a function that picks one per row (e.g. by the row's value
+   * type). Defaults to an editor that fits `dataType`. Cells whose editor is `'checkbox'`
+   * show a checkbox that a click, `Space`, `Enter` or `F2` toggles without an edit state
+   * (unless the column has a `cellRenderer`, which is shown instead; the keys still toggle).
+   */
+  cellEditor?:
+    | CellEditorSpec
+    | ((params: CellEditorSelectorParams<TData, TValue>) => CellEditorSpec | null | undefined);
+  /** Editor options, or a function that returns them per row. */
+  cellEditorParams?:
+    | CellEditorParams
+    | ((params: CellEditorSelectorParams<TData, TValue>) => CellEditorParams | null | undefined);
   valueParser?: (params: ValueParserParams<TData>) => TValue;
   valueSetter?: (params: ValueSetterParams<TData, TValue>) => boolean;
   /** Return an error message string to reject an invalid edit and display a validation banner. */
@@ -680,6 +792,11 @@ export interface GridOptions<TData = Record<string, unknown>> {
   responsivePinning?: boolean | ResponsivePinningConfig;
 
   // Inline Editing & Undo/Redo
+  /**
+   * Custom cell editors by name, for use as `cellEditor: 'name'` (also from the function
+   * form). Values are framework components or, in vanilla TypeScript, {@link VanillaCellEditorFn}s.
+   */
+  cellEditors?: Record<string, unknown>;
   undoRedoCellEditing?: boolean;
   undoRedoCellEditingLimit?: number;
 

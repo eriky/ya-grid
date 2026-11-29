@@ -2,12 +2,17 @@ import '@angular/compiler';
 import {
   ChangeDetectionStrategy,
   Component,
+  createComponent,
+  Directive,
+  inject,
   provideExperimentalZonelessChangeDetection,
+  TemplateRef,
 } from '@angular/core';
 import { createApplication } from '@angular/platform-browser';
-import type { CellRendererParams } from '@ya-grid/core';
+import type { CellEditorComponentParams, CellRendererParams } from '@ya-grid/core';
 import { describe, expect, it, vi } from 'vitest';
 import { AngularMountAdapter } from '../src/angular-mount-adapter.js';
+import type { YaEditorTemplateContext } from '../src/ya-editor.directive.js';
 
 // Decorators applied by hand: vitest's esbuild does not emit Angular-style decorators
 class PlainFieldCell {
@@ -84,6 +89,96 @@ describe('AngularMountAdapter', () => {
       expect(span?.textContent).toBe('2');
       handle.destroy();
     }
+    app.destroy();
+  });
+});
+
+// Custom cell editors
+class TagsEditorComponent {
+  params?: CellEditorComponentParams<unknown, string[]>;
+  add(): void {
+    this.params?.setValue([...(this.params.value ?? []), 'Odido']);
+  }
+}
+Component({
+  selector: 'tags-editor',
+  standalone: true,
+  template:
+    '<button class="add" (click)="add()">add</button><span class="tags">{{ params?.value?.join(",") }}</span>',
+})(TagsEditorComponent);
+
+// Captures the TemplateRef of the template it sits on (stands in for a yaEditor query)
+let capturedTemplate: TemplateRef<YaEditorTemplateContext<unknown, string>> | null = null;
+class CaptureTemplate {
+  constructor() {
+    capturedTemplate = inject(TemplateRef);
+  }
+}
+Directive({ selector: 'ng-template[capture]', standalone: true })(CaptureTemplate);
+
+class EditorTemplateHost {}
+Component({
+  selector: 'editor-template-host',
+  standalone: true,
+  imports: [CaptureTemplate],
+  template:
+    '<ng-template capture let-p><input class="tpl-input" [value]="p.value" (input)="p.setValue($any($event.target).value)" /></ng-template>',
+})(EditorTemplateHost);
+
+const editorParams = (value: unknown, editorName?: string) => {
+  const setValue = vi.fn();
+  const stopEditing = vi.fn(() => true);
+  return {
+    params: {
+      value,
+      data: {},
+      node: { id: '1' },
+      colDef: { colId: 'v' },
+      api: {},
+      editorParams: {},
+      editorName,
+      eGridCell: document.createElement('div'),
+      setValue,
+      stopEditing,
+    } as unknown as CellEditorComponentParams<unknown, never>,
+    setValue,
+  };
+};
+
+describe('AngularMountAdapter editors', () => {
+  it('mounts an editor component with params and lets it set a value', async () => {
+    const { adapter, app, detachView } = await createAdapter();
+    expect(adapter.canMountEditor(TagsEditorComponent, 'tags')).toBe(true);
+    expect(adapter.canMountEditor(undefined, 'unknown')).toBe(false);
+    const cell = document.createElement('div');
+    const { params: p, setValue } = editorParams(['KPN'], 'tags');
+    const handle = adapter.mountEditor(cell, TagsEditorComponent, p);
+    expect(cell.querySelector('.tags')?.textContent).toBe('KPN');
+    cell.querySelector<HTMLButtonElement>('.add')!.click();
+    expect(setValue).toHaveBeenCalledWith(['KPN', 'Odido']);
+    handle.destroy();
+    expect(detachView).toHaveBeenCalledTimes(1);
+    app.destroy();
+  });
+
+  it('mounts a yaEditor template registered by name', async () => {
+    const { adapter, app } = await createAdapter();
+    const hostRef = createComponent(EditorTemplateHost, { environmentInjector: app.injector });
+    hostRef.changeDetectorRef.detectChanges();
+    adapter.setEditorTemplates(new Map([['ssid', capturedTemplate!]]));
+    expect(adapter.canMountEditor(undefined, 'ssid')).toBe(true);
+
+    const cell = document.createElement('div');
+    const { params: p, setValue } = editorParams('Corp', 'ssid');
+    const handle = adapter.mountEditor(cell, undefined, p);
+    const input = cell.querySelector<HTMLInputElement>('.tpl-input')!;
+    expect(input.value).toBe('Corp');
+    input.value = 'Guest';
+    input.dispatchEvent(new Event('input'));
+    expect(setValue).toHaveBeenCalledWith('Guest');
+    handle.destroy();
+    expect(cell.querySelector('.tpl-input')).toBeNull();
+    hostRef.destroy();
     app.destroy();
   });
 });

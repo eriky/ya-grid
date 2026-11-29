@@ -67,6 +67,7 @@ Passed as the second argument to `createGrid(container, options)`, as Signal inp
 
 | Option | Type | Default | Description |
 | --- | --- | --- | --- |
+| `cellEditors` | `Record<string, unknown>` | `undefined` | Custom cell editors by name, used as `cellEditor: 'name'`: React/Angular/Vue components, or `VanillaCellEditorFn`s in vanilla TypeScript (wrap those in `vanillaRenderer()` in React and Vue). See [Custom cell editors](./guides.md#custom-cell-editors). |
 | `undoRedoCellEditing` | `boolean` | `true` | Enables `Cmd/Ctrl+Z` undo and `Cmd/Ctrl+Shift+Z` / `Ctrl+Y` redo for cell edits. |
 | `undoRedoCellEditingLimit` | `number` | `50` | Maximum undo history depth. |
 | `initialState` | `Partial<GridState>` | `undefined` | Restores column order/widths/pins/visibility, sort, filters, search, and pagination on init. |
@@ -113,9 +114,9 @@ interface ColGroupDef<TData> {
 | `valueFormatter` | `(params) => string` | Formats the raw value for display, CSV export, and search. |
 | `cellRenderer` | `CellRenderer` | Custom renderer (DOM function, React component, Angular component, or matched by `<ng-template yaCell="colId">`). |
 | `editable` | `boolean \| ((params) => boolean)` | Enables inline editing on double-click, `Enter`, or `F2`. |
-| `cellEditor` | `'text' \| 'number' \| 'select' \| 'date' \| 'checkbox'` | Built-in editor type (auto-inferred from `dataType` if omitted). |
-| `cellEditorParams` | `{ values?, min?, max?, step?, placeholder? }` | Configuration for `select`, `number`, or `text` editors. |
-| `valueParser` | `(params) => TValue` | Converts raw string editor input into the stored value. |
+| `cellEditor` | `CellEditorSpec \| ((params) => CellEditorSpec \| null \| undefined)` | `'text' \| 'number' \| 'select' \| 'date' \| 'checkbox'`, the name of a custom editor (`cellEditors` option, Angular `yaEditor` template, Vue `#editor-<name>` slot), or `{ component }`. The function form picks one per row (`params`: `value`, `data`, `node`, `colDef`, `api`). Inferred from `dataType` if omitted. Editable `'checkbox'` cells show a checkbox that a click, `Space`, `Enter` or `F2` toggles without an edit state. |
+| `cellEditorParams` | `CellEditorParams \| ((params) => CellEditorParams \| null \| undefined)` | `{ values?, min?, max?, step?, placeholder?, ariaLabel?, ...custom }`, static or per row. `values` may hold strings, numbers, booleans or `{ value, label }` options; non-string values are committed as they are. `ariaLabel` names the editor (and the checkbox of a checkbox cell). Other keys reach custom editors as `editorParams`. |
+| `valueParser` | `(params) => TValue` | Converts text from the built-in `text`, `number`, `date` and string-valued `select` editors into the stored value. Not called for checkbox toggles, typed `select` options or custom editors. |
 | `valueSetter` | `(params) => boolean` | Custom mutation logic when committing an edit. |
 | `validator` | `(params) => string \| null \| undefined` | Return an error message string to reject invalid edits and show an inline validation banner. |
 | `width` / `minWidth` / `maxWidth` | `number` | Column width bounds in pixels (`minWidth` defaults to `64`). |

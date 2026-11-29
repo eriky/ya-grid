@@ -1,4 +1,9 @@
-import type { CellRendererParams, ColumnDefItem, GridApi } from '@ya-grid/core';
+import type {
+  CellEditorComponentParams,
+  CellRendererParams,
+  ColumnDefItem,
+  GridApi,
+} from '@ya-grid/core';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   type App,
@@ -827,5 +832,87 @@ describe('@ya-grid/vue adapter', () => {
         .sort(),
     ).toEqual(['class', 'data-val']);
     expect(inputEl.getAttribute('value')).toBeNull();
+  });
+});
+
+const StepEditor = defineComponent({
+  name: 'StepEditor',
+  props: {
+    value: { type: Number, required: true },
+    setValue: { type: Function, required: true },
+  },
+  setup(props) {
+    const n = ref(props.value);
+    return () =>
+      h(
+        'button',
+        {
+          class: 'vue-step-editor',
+          onClick: () => {
+            n.value += 5;
+            (props.setValue as (v: number) => void)(n.value);
+          },
+        },
+        String(n.value),
+      );
+  },
+});
+
+describe('Vue custom cell editors', () => {
+  it('mounts component editors from cellEditors and #editor-<name> slots', async () => {
+    let api: GridApi<Row> | null = null;
+    const changed: unknown[] = [];
+    const Host = defineComponent({
+      setup() {
+        const cols: ColumnDefItem<Row>[] = [
+          { field: 'name', editable: true, cellEditor: 'nameSlot' },
+          { field: 'v', editable: true, cellEditor: () => 'step' },
+        ];
+        return () =>
+          h(
+            YaGrid,
+            {
+              rowData: [{ id: 1, name: 'Anouk', v: 1 }],
+              columnDefs: cols,
+              cellEditors: { step: StepEditor },
+              getRowId: ({ data }: { data: Row }) => String(data.id),
+              onGridReady: (e: { api: GridApi<Row> }) => {
+                api = e.api;
+              },
+              onCellValueChanged: (e: { newValue: unknown }) => changed.push(e.newValue),
+            },
+            {
+              'editor-nameSlot': (p: CellEditorComponentParams<Row, string>) =>
+                h('input', {
+                  class: 'vue-slot-editor',
+                  value: p.value,
+                  onInput: (e: Event) => p.setValue((e.target as HTMLInputElement).value),
+                }),
+            },
+          );
+      },
+    });
+    const el = mountVue(Host);
+    await flushPortals();
+
+    api!.startEditingCell({ rowId: '1', colId: 'v' });
+    await flushPortals();
+    const btn = el.querySelector<HTMLButtonElement>('.vue-step-editor')!;
+    expect(btn.textContent).toBe('1');
+    btn.click();
+    await flushPortals();
+    api!.stopEditing();
+    expect(changed).toEqual([6]);
+
+    api!.startEditingCell({ rowId: '1', colId: 'name' });
+    await flushPortals();
+    const input = el.querySelector<HTMLInputElement>('.vue-slot-editor')!;
+    expect(input.value).toBe('Anouk');
+    input.value = 'Bram';
+    input.dispatchEvent(new Event('input'));
+    api!.stopEditing();
+    expect(changed).toEqual([6, 'Bram']);
+    await flushPortals();
+    expect(el.querySelector('.vue-slot-editor')).toBeNull();
   });
 });

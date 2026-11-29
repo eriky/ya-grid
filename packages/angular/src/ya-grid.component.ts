@@ -57,6 +57,7 @@ import {
 import { AngularMountAdapter } from './angular-mount-adapter';
 import { YaCellDirective, type YaCellTemplateContext } from './ya-cell.directive';
 import { YaDetailDirective } from './ya-detail.directive';
+import { YaEditorDirective, type YaEditorTemplateContext } from './ya-editor.directive';
 
 @Component({
   selector: 'ya-grid',
@@ -82,6 +83,7 @@ export class YaGridComponent<TData = Record<string, unknown>> {
 
   private readonly gridHost = viewChild.required<ElementRef<HTMLElement>>('gridHost');
   private readonly cellTemplates = contentChildren(YaCellDirective);
+  private readonly editorTemplates = contentChildren(YaEditorDirective);
   private readonly detailTemplate = contentChild(YaDetailDirective);
 
   // Inputs
@@ -122,6 +124,8 @@ export class YaGridComponent<TData = Record<string, unknown>> {
   readonly paginationPageSizeSelector = input<number[] | false | undefined>(undefined);
   readonly virtualization = input<boolean | VirtualizationConfig | undefined>(undefined);
   readonly responsivePinning = input<boolean | ResponsivePinningConfig | undefined>(undefined);
+  /** Custom cell editors by name (Angular components); see also `<ng-template yaEditor>`. */
+  readonly cellEditors = input<Record<string, unknown> | undefined>(undefined);
   readonly undoRedoCellEditing = input<boolean | undefined>(undefined);
   readonly undoRedoCellEditingLimit = input<number | undefined>(undefined);
   readonly initialState = input<Partial<GridState> | undefined>(undefined);
@@ -247,9 +251,15 @@ export class YaGridComponent<TData = Record<string, unknown>> {
       map.set(colId, dir.templateRef);
       signature.push(colId, dir.templateRef);
     }
+    const editorMap = new Map<string, TemplateRef<YaEditorTemplateContext<any, any>>>();
+    for (const dir of this.editorTemplates()) {
+      editorMap.set(dir.name(), dir.templateRef);
+      signature.push(`editor:${dir.name()}`, dir.templateRef);
+    }
     const detail = this.detailTemplate()?.templateRef ?? null;
     signature.push(detail);
     this.mountAdapter.setTemplates(map);
+    this.mountAdapter.setEditorTemplates(editorMap);
     this.mountAdapter.setDetailTemplate(detail);
     const changed =
       signature.length !== this.templateSignature.length ||
@@ -291,6 +301,7 @@ export class YaGridComponent<TData = Record<string, unknown>> {
       paginationPageSizeSelector: this.paginationPageSizeSelector(),
       virtualization: this.virtualization(),
       responsivePinning: this.responsivePinning(),
+      cellEditors: this.cellEditors(),
       undoRedoCellEditing: this.undoRedoCellEditing(),
       undoRedoCellEditingLimit: this.undoRedoCellEditingLimit(),
       initialState: this.initialState(),
