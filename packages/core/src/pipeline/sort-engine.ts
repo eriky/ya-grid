@@ -13,13 +13,17 @@ function toComparableTimestamp(value: unknown): number {
   return Number.isNaN(parsed) ? Number.NEGATIVE_INFINITY : parsed;
 }
 
+function isDefaultBlank(value: unknown): boolean {
+  return value === null || value === undefined || value === '';
+}
+
 function defaultCompareValues(
   a: unknown,
   b: unknown,
   dataType?: 'text' | 'number' | 'date' | 'boolean',
 ): number {
-  const aNil = a === null || a === undefined || a === '';
-  const bNil = b === null || b === undefined || b === '';
+  const aNil = isDefaultBlank(a);
+  const bNil = isDefaultBlank(b);
   if (aNil && bNil) return 0;
   if (aNil) return 1;
   if (bNil) return -1;
@@ -75,21 +79,33 @@ export function sortRowNodes<TData>(
       const valB = entryB.values[i];
 
       let cmp: number;
-      if (colDef.comparator) {
-        cmp = colDef.comparator(valA, valB, entryA.node, entryB.node);
-      } else {
-        const aNil = valA === null || valA === undefined || valA === '';
-        const bNil = valB === null || valB === undefined || valB === '';
-        if (aNil && bNil) {
+      const blankCheck =
+        typeof colDef.sortBlanksLast === 'function'
+          ? colDef.sortBlanksLast
+          : colDef.sortBlanksLast === true ||
+              (!colDef.comparator && colDef.sortBlanksLast !== false)
+            ? isDefaultBlank
+            : null;
+
+      if (blankCheck) {
+        const aBlank = blankCheck(valA);
+        const bBlank = blankCheck(valB);
+        if (aBlank && bBlank) {
           cmp = 0;
-        } else if (aNil) {
+        } else if (aBlank) {
           // Keep blank values at the bottom regardless of sort direction
           return 1;
-        } else if (bNil) {
+        } else if (bBlank) {
           return -1;
         } else {
-          cmp = defaultCompareValues(valA, valB, colDef.dataType);
+          cmp = colDef.comparator
+            ? colDef.comparator(valA, valB, entryA.node, entryB.node)
+            : defaultCompareValues(valA, valB, colDef.dataType);
         }
+      } else if (colDef.comparator) {
+        cmp = colDef.comparator(valA, valB, entryA.node, entryB.node);
+      } else {
+        cmp = defaultCompareValues(valA, valB, colDef.dataType);
       }
 
       if (cmp !== 0) {

@@ -613,9 +613,9 @@ export function sparklineColumn<TData = Record<string, unknown>>(
   return {
     sortable: true,
     filter: false,
-    // Sorts by the latest value. Empty / missing series count as blanks and go after
-    // non-empty ones, like blank cells in an ascending sort (the grid negates a custom
-    // comparator for descending sorts, so there they come first).
+    // Sorts by the latest value while keeping empty/missing series at the bottom in both
+    // ascending and descending order.
+    sortBlanksLast: (value) => extractSeries(value).length === 0,
     comparator: (a, b) => {
       const sa = extractSeries(a);
       const sb = extractSeries(b);

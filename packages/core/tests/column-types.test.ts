@@ -302,6 +302,73 @@ describe('columnTypes & built-in column presets', () => {
     api.destroy();
   });
 
+  it('keeps empty and missing sparkline series last in both ascending and descending sorts (#5)', () => {
+    const rowsWithBlanks: MetricRow[] = [
+      { ...SAMPLE_ROWS[0]!, id: 1, name: 'Empty', trend: [] },
+      { ...SAMPLE_ROWS[0]!, id: 2, name: 'Low', trend: [1, 5] },
+      { ...SAMPLE_ROWS[0]!, id: 3, name: 'Missing', trend: null as unknown as number[] },
+      { ...SAMPLE_ROWS[0]!, id: 4, name: 'High', trend: [10, 40] },
+      { ...SAMPLE_ROWS[0]!, id: 5, name: 'Mid', trend: [20, 20] },
+    ];
+
+    const api = createGrid<MetricRow>(host, {
+      rowData: rowsWithBlanks,
+      columnDefs: [{ field: 'name' }, { field: 'trend', ...sparklineColumn<MetricRow>() }],
+    });
+
+    api.setSortModel([{ colId: 'trend', sort: 'asc' }]);
+    expect(api.getDisplayedRows().map((n) => n.data.name)).toEqual([
+      'Low',
+      'Mid',
+      'High',
+      'Empty',
+      'Missing',
+    ]);
+
+    api.setSortModel([{ colId: 'trend', sort: 'desc' }]);
+    expect(api.getDisplayedRows().map((n) => n.data.name)).toEqual([
+      'High',
+      'Mid',
+      'Low',
+      'Empty',
+      'Missing',
+    ]);
+
+    api.destroy();
+  });
+
+  it('supports ColDef.sortBlanksLast with custom comparators without altering opt-out comparators', () => {
+    interface OptRow {
+      id: number;
+      score: number | null;
+    }
+    const rows: OptRow[] = [
+      { id: 1, score: null },
+      { id: 2, score: 10 },
+      { id: 3, score: 30 },
+    ];
+
+    const api = createGrid<OptRow>(host, {
+      rowData: rows,
+      columnDefs: [
+        {
+          colId: 'blanksLast',
+          field: 'score',
+          sortBlanksLast: true,
+          comparator: (a, b) => Number(a) - Number(b),
+        },
+      ],
+    });
+
+    api.setSortModel([{ colId: 'blanksLast', sort: 'asc' }]);
+    expect(api.getDisplayedRows().map((n) => n.data.id)).toEqual([2, 3, 1]);
+
+    api.setSortModel([{ colId: 'blanksLast', sort: 'desc' }]);
+    expect(api.getDisplayedRows().map((n) => n.data.id)).toEqual([3, 2, 1]);
+
+    api.destroy();
+  });
+
   it('renders actionsColumn buttons with icons, dynamic disabled/hidden, and stops row click propagation', () => {
     const onRowClicked = vi.fn();
     const onInspect = vi.fn();

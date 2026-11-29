@@ -148,18 +148,51 @@ function declaredPropKeys(comp: object): Set<string> | null {
   return result;
 }
 
+const asyncResolveTicks = new WeakMap<object, { value: number }>();
+
+/**
+ * Tracks an unresolved `defineAsyncComponent` wrapper so `RendererHost` reactively re-renders
+ * with the component's actual declared props as soon as `__asyncLoader()` settles.
+ */
+function trackAsyncComponent(comp: ComponentOptionsLike): void {
+  if (typeof comp.__asyncLoader !== 'function' || comp.__asyncResolved) return;
+  let tick = asyncResolveTicks.get(comp);
+  if (!tick) {
+    const created = ref(0);
+    tick = created;
+    asyncResolveTicks.set(comp, created);
+    try {
+      Promise.resolve((comp.__asyncLoader as () => unknown)()).then(
+        () => {
+          created.value += 1;
+        },
+        () => {},
+      );
+    } catch {
+      // Let Vue's async wrapper handle synchronous loader failures
+    }
+  }
+  // Establish reactive dependency so RendererHost re-renders once resolved
+  void tick.value;
+}
+
 /**
  * Props for a Vue component renderer. Only the keys the component declares as props are
  * passed (`params` and/or individual keys such as `value`, `data`), so nothing falls through
  * as DOM attributes on its root element. A component with `inheritAttrs: false` gets every
- * key (it reads what it needs from `attrs`), and so does an async component that has not
- * loaded yet (its props are unknown until then).
+ * key (it reads what it needs from `attrs`). While an async component is still loading, only
+ * `params` is passed so undeclared keys (such as `api`, `eGridCell`, or `value` on a root
+ * `<input>`) do not fall through as DOM attributes; once it resolves, `RendererHost` re-renders
+ * with its exact declared props.
  */
 function componentProps(comp: Component, params: AnyParams): RendererProps {
   const all: RendererProps = { ...params, params };
   let target = comp as ComponentOptionsLike;
   if (typeof target.__asyncLoader === 'function') {
-    if (!target.__asyncResolved) return all;
+    if (!target.__asyncResolved) {
+      trackAsyncComponent(target);
+      return { params };
+    }
     target = target.__asyncResolved as ComponentOptionsLike;
   }
   const vcc = target.__vccOpts as ComponentOptionsLike | undefined;

@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   type App,
   createApp,
+  defineAsyncComponent,
   defineComponent,
   type FunctionalComponent,
   h,
@@ -748,5 +749,83 @@ describe('@ya-grid/vue adapter', () => {
     expect(el.querySelector('.vue-slot-cell')).toBeNull();
     expect(el.querySelector('.vue-comp-cell')).toBeNull();
     expect(el.querySelector('.ya-vue-cell')).toBeNull();
+  });
+
+  it('does not leak stray params attributes onto async component renderers (#6)', async () => {
+    let resolveParamsComp!: (comp: ReturnType<typeof defineComponent>) => void;
+    const AsyncParamsCell = defineAsyncComponent(
+      () =>
+        new Promise<ReturnType<typeof defineComponent>>((resolve) => {
+          resolveParamsComp = resolve;
+        }),
+    );
+
+    let resolveValueInputComp!: (comp: ReturnType<typeof defineComponent>) => void;
+    const AsyncValueInputCell = defineAsyncComponent(
+      () =>
+        new Promise<ReturnType<typeof defineComponent>>((resolve) => {
+          resolveValueInputComp = resolve;
+        }),
+    );
+
+    const ParamsOnlyCell = defineComponent({
+      name: 'AsyncParamsOnlyCell',
+      props: {
+        params: { type: Object, required: true },
+      },
+      setup(props) {
+        return () => h('span', { class: 'async-params-cell' }, String(props.params.value));
+      },
+    });
+
+    const ValueInputCell = defineComponent({
+      name: 'AsyncValueInputCell',
+      props: {
+        value: { type: Number, required: false },
+      },
+      setup(props) {
+        return () => h('input', { class: 'async-input-cell', 'data-val': String(props.value) });
+      },
+    });
+
+    const Host = defineComponent({
+      setup() {
+        const rows = [{ id: 1, name: 'Alice', v: 42 }];
+        const cols: ColumnDefItem<Row>[] = [
+          { field: 'name', cellRenderer: AsyncParamsCell as never },
+          { field: 'v', cellRenderer: AsyncValueInputCell as never },
+        ];
+        return () =>
+          h(YaGrid, {
+            rowData: rows,
+            columnDefs: cols,
+            getRowId: ({ data }: { data: Row }) => String(data.id),
+          });
+      },
+    });
+
+    const el = mountVue(Host);
+    await flushPortals();
+
+    // Resolve both async components after initial mount
+    resolveParamsComp(ParamsOnlyCell);
+    resolveValueInputComp(ValueInputCell);
+    await flushPortals();
+    await flushPortals();
+
+    const paramsSpan = el.querySelector('.async-params-cell') as HTMLSpanElement;
+    expect(paramsSpan).not.toBeNull();
+    expect(paramsSpan.textContent).toBe('Alice');
+    expect(Array.from(paramsSpan.attributes).map((a) => a.name)).toEqual(['class']);
+
+    const inputEl = el.querySelector('.async-input-cell') as HTMLInputElement;
+    expect(inputEl).not.toBeNull();
+    expect(inputEl.getAttribute('data-val')).toBe('42');
+    expect(
+      Array.from(inputEl.attributes)
+        .map((a) => a.name)
+        .sort(),
+    ).toEqual(['class', 'data-val']);
+    expect(inputEl.getAttribute('value')).toBeNull();
   });
 });

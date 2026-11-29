@@ -15,7 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Grids inside shrink-to-fit parents** (inline-block, unsized flex items) no longer collapse to zero width. The narrow layout now uses a `.ya-narrow` class set from the grid's width instead of a container query.
 - **Action buttons** are no longer separate Tab stops. Enter or F2 on an actions cell focuses its first enabled button, Left/Right move between buttons, Escape returns to the cell, and the focus ring shows in forced-colors mode.
 - **CSV export** no longer prefixes `'` to signed formatted numbers (`-$1,250`, `-5%`, `+3.2%`); formula injection is still neutralised. `actionsColumn()` columns are left out of the export.
-- **Presets:** `currencyColumn`/`percentColumn` no longer throw when `minimumFractionDigits` exceeds the default maximum; the sparkline comparator never returns NaN and puts empty series after the others in ascending order (a descending sort lists them first); sparklines handle extreme values; `booleanColumn` treats `"false"`, `"0"`, `"no"`, `"off"` and `""` as false; icon names such as `constructor` no longer throw.
+- **Presets:** `currencyColumn`/`percentColumn` no longer throw when `minimumFractionDigits` exceeds the default maximum; the sparkline comparator never returns NaN and keeps empty/missing series last in both ascending and descending order (#5); sparklines handle extreme values; `booleanColumn` treats `"false"`, `"0"`, `"no"`, `"off"` and `""` as false; icon names such as `constructor` no longer throw.
 - **`columnTypes`** are applied left to right when a listed type also extends a later one.
 - **Vue adapter (`@ya-grid/vue`):**
   - A throwing `#cell-…` slot, plain-function renderer or component now blanks only its own cell; before, the error escaped the boundary and every Vue cell went blank.
@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - `class`, `style`, `id` and `data-*` on `<YaGrid>` go to the host element instead of being dropped with a warning.
   - Unchanged cells no longer re-render when other cells mount or unmount (e.g. on scroll).
   - Cell and detail components keep their state when another field of their row changes.
+  - Async component renderers (`defineAsyncComponent`) pass only `params` while loading and re-render with their declared props once resolved, preventing stray DOM attributes (#6).
 - **Publish workflow:** the release tag is passed through `env` instead of being pasted into the script, manual runs must start from the release tag, every package's version is checked, prereleases are published under the `next` dist-tag, and npm is pinned to 11.x.
 
 ### Changed
@@ -31,6 +32,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Vue: rows reach the core as raw objects** (`toRaw`), so `params.data`, `node.data` and `getSelectedRows()` return raw objects rather than reactive proxies. `applyTransaction({ remove: [row] })` now works with a deep `ref` and no `getRowId`, and the api methods accept proxies.
 
 ### Added
+- `ColDef.sortBlanksLast` (boolean or predicate) lets columns with custom comparators keep blank values at the bottom in both ascending and descending sorts.
 - `ColDef.suppressCsvExport` leaves a column out of CSV export.
 - `MountedComponentHandle.update(params)` (optional): adapters can re-render a mounted cell or detail component with new params, keeping its state. The React and Angular adapters implement it.
 - React, Vue and Angular re-export the same core types, plus `markVanillaRenderer` and `VANILLA_RENDERER_SYMBOL`.

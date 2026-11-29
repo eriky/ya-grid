@@ -411,6 +411,12 @@ export interface ColDef<TData = Record<string, unknown>, TValue = unknown> {
   sortable?: boolean;
   dataType?: 'text' | 'number' | 'date' | 'boolean';
   comparator?: (a: TValue, b: TValue, nodeA: RowNode<TData>, nodeB: RowNode<TData>) => number;
+  /**
+   * Keeps blank values at the bottom in both ascending and descending sort even when a custom
+   * `comparator` is provided. Pass `true` to use the grid's default blank check (`null`, `undefined`,
+   * `''`) or a predicate `(value) => boolean` to define what counts as blank for this column.
+   */
+  sortBlanksLast?: boolean | ((value: TValue) => boolean);
   filter?: boolean | FilterType | CustomFilterDef<TData>;
   floatingFilter?: boolean;
 
