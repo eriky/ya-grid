@@ -11,7 +11,6 @@ import {
   currencyColumn,
   type GridApi,
   type GridDensity,
-  type GridThemeMode,
   type SelectionChangedEvent,
   type StateChangedEvent,
   sparklineColumn,
@@ -22,13 +21,16 @@ import {
   applyRandomLiveTick,
   createMockServerDatasource,
   type DatasetMode,
+  DEMO_THEME_BASE,
   DEPARTMENTS,
+  type DemoThemeId,
   type Employee,
   formatCompactSalary,
   formatPercent,
   formatRating,
   formatSalary,
   generateLargeEmployees,
+  getDemoThemeClass,
   LEVELS,
   LOCATIONS,
   loadSavedGridState,
@@ -95,7 +97,9 @@ const PINNED_SUMMARY_CONFIG = {
 
 const datasetMode = ref<DatasetMode>('standard');
 const employees = ref<Employee[]>(SAMPLE_EMPLOYEES.map((e) => ({ ...e })));
-const theme = ref<GridThemeMode>('auto');
+const theme = ref<DemoThemeId>('auto');
+const baseTheme = computed(() => DEMO_THEME_BASE[theme.value]);
+const themeClass = computed(() => getDemoThemeClass(theme.value));
 const density = ref<GridDensity>('default');
 const selectedCount = ref(0);
 const liveUpdates = ref(false);
@@ -472,6 +476,11 @@ function onDatasetChange(e: Event): void {
   }
 }
 
+function onThemeChange(e: Event): void {
+  theme.value = (e.target as HTMLSelectElement).value as DemoThemeId;
+  requestAnimationFrame(() => gridApi?.refreshCells());
+}
+
 function onGridReady(e: { api: GridApi<Employee> }): void {
   gridApi = e.api;
 }
@@ -527,10 +536,18 @@ onBeforeUnmount(() => {
           {{ liveUpdates ? '⏸ Pause Live' : '▶ Live Updates' }}
         </button>
 
-        <select v-model="theme" aria-label="Grid theme">
-          <option value="auto">Theme: Auto</option>
-          <option value="light">Theme: Light</option>
-          <option value="dark">Theme: Dark</option>
+        <select :value="theme" aria-label="Grid theme" @change="onThemeChange">
+          <optgroup label="Built-in">
+            <option value="auto">Theme: Auto</option>
+            <option value="light">Theme: Light</option>
+            <option value="dark">Theme: Dark</option>
+          </optgroup>
+          <optgroup label="Custom CSS Examples">
+            <option value="nordic">Custom: Nordic Teal</option>
+            <option value="blueprint">Custom: Blueprint</option>
+            <option value="terminal">Custom: Trading Desk</option>
+            <option value="plum">Custom: Midnight Plum</option>
+          </optgroup>
         </select>
 
         <select v-model="density" aria-label="Grid density">
@@ -542,7 +559,7 @@ onBeforeUnmount(() => {
       </div>
     </header>
 
-    <section class="grid-container">
+    <section class="grid-container" :class="themeClass">
       <YaGrid
         :row-data="employees"
         :column-defs="columnDefs"
@@ -562,7 +579,7 @@ onBeforeUnmount(() => {
         :pagination-page-size-selector="PAGE_SIZE_SELECTOR"
         :initial-state="savedState"
         :enable-cell-change-flash="true"
-        :theme="theme"
+        :theme="baseTheme"
         :density="density"
         @grid-ready="onGridReady"
         @selection-changed="onSelectionChanged"

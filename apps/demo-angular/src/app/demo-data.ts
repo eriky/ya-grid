@@ -1,4 +1,27 @@
-import type { GridState, ServerSideDatasource, ServerSideGetRowsRequest } from '@ya-grid/core';
+import type {
+  GridState,
+  GridThemeMode,
+  ServerSideDatasource,
+  ServerSideGetRowsRequest,
+} from '@ya-grid/core';
+
+export type DemoThemeId = 'auto' | 'light' | 'dark' | 'nordic' | 'blueprint' | 'terminal' | 'plum';
+
+export const DEMO_THEME_BASE: Record<DemoThemeId, GridThemeMode> = {
+  auto: 'auto',
+  light: 'light',
+  dark: 'dark',
+  nordic: 'light',
+  blueprint: 'light',
+  terminal: 'dark',
+  plum: 'dark',
+};
+
+export function getDemoThemeClass(themeId: DemoThemeId): string {
+  return themeId === 'auto' || themeId === 'light' || themeId === 'dark'
+    ? ''
+    : `ya-theme-${themeId}`;
+}
 
 export type Department =
   | 'Engineering'

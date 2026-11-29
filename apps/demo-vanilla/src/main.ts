@@ -11,20 +11,22 @@ import {
   createGrid,
   currencyColumn,
   type GridDensity,
-  type GridThemeMode,
   sparklineColumn,
 } from '@ya-grid/core';
 import {
   applyRandomLiveTick,
   createMockServerDatasource,
   type DatasetMode,
+  DEMO_THEME_BASE,
   DEPARTMENTS,
+  type DemoThemeId,
   type Employee,
   formatCompactSalary,
   formatPercent,
   formatRating,
   formatSalary,
   generateLargeEmployees,
+  getDemoThemeClass,
   LEVELS,
   LOCATIONS,
   loadSavedGridState,
@@ -90,9 +92,17 @@ app.innerHTML = `
         <button id="wrapBtn" type="button" style="height:32px; padding:0 11px; border-radius:6px; border:1px solid #2563eb; background:#2563eb; color:#fff; font-size:13px; font-weight:600; cursor:pointer;">Wrap Text: On</button>
         <button id="liveBtn" type="button" style="height:32px; padding:0 11px; border-radius:6px; border:1px solid #cbd5e1; background:#fff; color:#0f172a; font-size:13px; font-weight:600; cursor:pointer;">▶ Live Updates</button>
         <select id="themeSelect" class="demo-select" aria-label="Grid theme">
-          <option value="auto">Theme: Auto</option>
-          <option value="light">Theme: Light</option>
-          <option value="dark">Theme: Dark</option>
+          <optgroup label="Built-in">
+            <option value="auto">Theme: Auto</option>
+            <option value="light">Theme: Light</option>
+            <option value="dark">Theme: Dark</option>
+          </optgroup>
+          <optgroup label="Custom CSS Examples">
+            <option value="nordic">Custom: Nordic Teal</option>
+            <option value="blueprint">Custom: Blueprint</option>
+            <option value="terminal">Custom: Trading Desk</option>
+            <option value="plum">Custom: Midnight Plum</option>
+          </optgroup>
         </select>
         <select id="densitySelect" class="demo-select" aria-label="Grid density">
           <option value="default">Density: Default</option>
@@ -581,8 +591,12 @@ document.getElementById('datasetSelect')!.addEventListener('change', (e) => {
   }
 });
 
+const gridHost = document.getElementById('grid')!;
 document.getElementById('themeSelect')!.addEventListener('change', (e) => {
-  api.setTheme((e.target as HTMLSelectElement).value as GridThemeMode);
+  const themeId = (e.target as HTMLSelectElement).value as DemoThemeId;
+  gridHost.className = getDemoThemeClass(themeId);
+  api.setTheme(DEMO_THEME_BASE[themeId]);
+  requestAnimationFrame(() => api.refreshCells());
 });
 document.getElementById('densitySelect')!.addEventListener('change', (e) => {
   api.setDensity((e.target as HTMLSelectElement).value as GridDensity);

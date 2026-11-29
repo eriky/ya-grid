@@ -76,14 +76,28 @@ Override any `--ya-*` token on `.ya-grid` (or a wrapper class) to match your bra
 
 ## Custom Brand Example
 
+Because `@ya-grid/core/styles.css` lives inside `@layer ya-grid.base, ya-grid.theme`, unlayered CSS rules in your app override any `--ya-*` token or structural selector cleanly without `!important`. When forcing a light or dark scheme on a custom theme wrapper, pair `color-scheme` with explicit `background-color`, `color`, and `accent-color` declarations on `.ya-grid` so inherited color properties re-resolve cleanly:
+
 ```css
 .my-brand-grid .ya-grid {
-  --ya-accent-light: #7c3aed;
-  --ya-accent-dark: #a78bfa;
-  --ya-border-radius: 6px;
-  --ya-font-family: 'Inter', system-ui, sans-serif;
+  color-scheme: only dark;
+  --ya-bg: #12101d;
+  --ya-surface: #1a162b;
+  --ya-row-odd: #12101d;
+  --ya-row-even: #161324;
+  --ya-row-hover: #241e3b;
+  --ya-border-color: #2c2545;
+  --ya-text-primary: #f4f1fc;
+  --ya-text-secondary: #a89ec8;
+  --ya-accent: #a855f7;
+  --ya-border-radius: 14px;
+  background-color: var(--ya-bg);
+  color: var(--ya-text-primary);
+  accent-color: var(--ya-accent);
 }
 ```
+
+See the four live playgrounds (`Nordic Teal`, `Blueprint`, `Trading Desk`, and `Midnight Plum` in the Theme switcher) for complete light and dark custom theme examples—including custom row heights scoped with `:not([data-ya-density="compact"])`, vertical cell hairlines, and monospace numeric columns.
 
 ---
 

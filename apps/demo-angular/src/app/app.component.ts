@@ -19,7 +19,6 @@ import {
   type GridApi,
   type GridDensity,
   type GridState,
-  type GridThemeMode,
   type SelectionChangedEvent,
   type StateChangedEvent,
   sparklineColumn,
@@ -31,13 +30,16 @@ import {
   applyRandomLiveTick,
   createMockServerDatasource,
   type DatasetMode,
+  DEMO_THEME_BASE,
   DEPARTMENTS,
+  type DemoThemeId,
   type Employee,
   formatCompactSalary,
   formatPercent,
   formatRating,
   formatSalary,
   generateLargeEmployees,
+  getDemoThemeClass,
   LEVELS,
   LOCATIONS,
   loadSavedGridState,
@@ -125,9 +127,17 @@ const COLUMN_TYPES: Record<string, ColumnTypeDef<Employee>> = {
           </button>
 
           <select [value]="theme()" (change)="onThemeChange($event)" aria-label="Grid theme">
-            <option value="auto">Theme: Auto</option>
-            <option value="light">Theme: Light</option>
-            <option value="dark">Theme: Dark</option>
+            <optgroup label="Built-in">
+              <option value="auto">Theme: Auto</option>
+              <option value="light">Theme: Light</option>
+              <option value="dark">Theme: Dark</option>
+            </optgroup>
+            <optgroup label="Custom CSS Examples">
+              <option value="nordic">Custom: Nordic Teal</option>
+              <option value="blueprint">Custom: Blueprint</option>
+              <option value="terminal">Custom: Trading Desk</option>
+              <option value="plum">Custom: Midnight Plum</option>
+            </optgroup>
           </select>
 
           <select [value]="density()" (change)="onDensityChange($event)" aria-label="Grid density">
@@ -139,7 +149,7 @@ const COLUMN_TYPES: Record<string, ColumnTypeDef<Employee>> = {
         </div>
       </header>
 
-      <section class="grid-container">
+      <section [class]="'grid-container ' + themeClass()">
         <ya-grid
           [rowData]="employees()"
           [columnDefs]="columnDefs()"
@@ -159,7 +169,7 @@ const COLUMN_TYPES: Record<string, ColumnTypeDef<Employee>> = {
           [paginationPageSizeSelector]="pageSizeSelector"
           [initialState]="savedState"
           [enableCellChangeFlash]="true"
-          [theme]="theme()"
+          [theme]="baseTheme()"
           [density]="density()"
           (gridReady)="onGridReady($event.api)"
           (selectionChanged)="onSelectionChanged($event)"
@@ -439,7 +449,9 @@ export class AppComponent {
   readonly datasetMode = signal<DatasetMode>('standard');
   readonly employees = signal<Employee[]>(SAMPLE_EMPLOYEES.map((e) => ({ ...e })));
   readonly wrapText = signal(true);
-  readonly theme = signal<GridThemeMode>('auto');
+  readonly theme = signal<DemoThemeId>('auto');
+  readonly baseTheme = computed(() => DEMO_THEME_BASE[this.theme()]);
+  readonly themeClass = computed(() => getDemoThemeClass(this.theme()));
   readonly density = signal<GridDensity>('default');
   readonly selectedCount = signal(0);
   readonly liveUpdates = signal(false);
@@ -862,9 +874,10 @@ export class AppComponent {
   }
 
   onThemeChange(event: Event): void {
-    const val = (event.target as HTMLSelectElement).value as GridThemeMode;
+    const val = (event.target as HTMLSelectElement).value as DemoThemeId;
     this.theme.set(val);
-    this.gridApi?.setTheme(val);
+    this.gridApi?.setTheme(DEMO_THEME_BASE[val]);
+    requestAnimationFrame(() => this.gridApi?.refreshCells());
   }
 
   onDensityChange(event: Event): void {

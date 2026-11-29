@@ -10,8 +10,8 @@ import {
   createBuiltInColumnTypes,
   currencyColumn,
   type DetailCellRendererParams,
+  type GridApi,
   type GridDensity,
-  type GridThemeMode,
   sparklineColumn,
   YaGrid,
 } from '@ya-grid/react';
@@ -20,13 +20,16 @@ import {
   applyRandomLiveTick,
   createMockServerDatasource,
   type DatasetMode,
+  DEMO_THEME_BASE,
   DEPARTMENTS,
+  type DemoThemeId,
   type Employee,
   formatCompactSalary,
   formatPercent,
   formatRating,
   formatSalary,
   generateLargeEmployees,
+  getDemoThemeClass,
   LEVELS,
   LOCATIONS,
   loadSavedGridState,
@@ -236,9 +239,10 @@ export function App() {
   );
   const [wrapText, setWrapText] = useState(true);
   const [liveUpdates, setLiveUpdates] = useState(false);
-  const [theme, setTheme] = useState<GridThemeMode>('auto');
+  const [theme, setTheme] = useState<DemoThemeId>('auto');
   const [density, setDensity] = useState<GridDensity>('default');
   const [selectedCount, setSelectedCount] = useState(0);
+  const gridApiRef = useRef<GridApi<Employee> | null>(null);
   const nextCloneIdRef = useRef(90001);
 
   const serverDatasource = useMemo(() => createMockServerDatasource(100000), []);
@@ -663,11 +667,22 @@ export function App() {
             className="demo-select"
             aria-label="Grid theme"
             value={theme}
-            onChange={(e) => setTheme(e.target.value as GridThemeMode)}
+            onChange={(e) => {
+              setTheme(e.target.value as DemoThemeId);
+              requestAnimationFrame(() => gridApiRef.current?.refreshCells());
+            }}
           >
-            <option value="auto">Theme: Auto</option>
-            <option value="light">Theme: Light</option>
-            <option value="dark">Theme: Dark</option>
+            <optgroup label="Built-in">
+              <option value="auto">Theme: Auto</option>
+              <option value="light">Theme: Light</option>
+              <option value="dark">Theme: Dark</option>
+            </optgroup>
+            <optgroup label="Custom CSS Examples">
+              <option value="nordic">Custom: Nordic Teal</option>
+              <option value="blueprint">Custom: Blueprint</option>
+              <option value="terminal">Custom: Trading Desk</option>
+              <option value="plum">Custom: Midnight Plum</option>
+            </optgroup>
           </select>
 
           <select
@@ -686,7 +701,10 @@ export function App() {
         </div>
       </header>
 
-      <section style={{ height: 'clamp(520px, calc(100dvh - 165px), 960px)' }}>
+      <section
+        className={getDemoThemeClass(theme)}
+        style={{ height: 'clamp(520px, calc(100dvh - 165px), 960px)' }}
+      >
         <YaGrid
           rowData={employees}
           columnDefs={columnDefs}
@@ -707,8 +725,11 @@ export function App() {
           paginationPageSizeSelector={PAGE_SIZE_SELECTOR}
           initialState={savedState}
           enableCellChangeFlash
-          theme={theme}
+          theme={DEMO_THEME_BASE[theme]}
           density={density}
+          onGridReady={({ api }) => {
+            gridApiRef.current = api;
+          }}
           onSelectionChanged={({ selectedRows }) => setSelectedCount(selectedRows.length)}
           onStateChanged={({ state }) => saveGridState(STATE_KEY, state)}
         />

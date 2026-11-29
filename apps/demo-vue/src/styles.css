@@ -4,3 +4,170 @@ body {
   background: #f8fafc;
   color: #0f172a;
 }
+
+/* ================= Custom Brand Theme Examples (Pure CSS Overrides) ================= */
+
+/* 1. Nordic Teal (Light) — airy Scandinavian SaaS palette with rounded frame */
+.ya-theme-nordic .ya-grid {
+  color-scheme: only light;
+  --ya-bg: #ffffff;
+  --ya-surface: #f1f6f6;
+  --ya-surface-elevated: #ffffff;
+  --ya-row-odd: #ffffff;
+  --ya-row-even: #f7fafa;
+  --ya-row-hover: #e7f3f2;
+  --ya-row-selected: #ccfbf1;
+  --ya-row-selected-hover: #99f6e4;
+  --ya-border-color: #d6e4e5;
+  --ya-border-strong: #b4cdcf;
+  --ya-text-primary: #132a2e;
+  --ya-text-secondary: #49666b;
+  --ya-accent: #0d9488;
+  --ya-accent-subtle: rgba(13, 148, 136, 0.14);
+  --ya-shadow-color: rgba(19, 42, 46, 0.1);
+  --ya-success: #047857;
+  --ya-info: #0369a1;
+  --ya-warning: #b45309;
+  --ya-danger: #be123c;
+  --ya-purple: #6d28d9;
+  --ya-border-radius: 14px;
+  background-color: var(--ya-bg);
+  color: var(--ya-text-primary);
+  accent-color: var(--ya-accent);
+  box-shadow: 0 8px 28px rgba(19, 42, 46, 0.08);
+}
+
+.ya-theme-nordic .ya-grid:where(:not([data-ya-density="compact"])) {
+  --ya-row-height: 44px;
+  --ya-header-height: 44px;
+}
+
+.ya-theme-nordic .ya-header-group-cell {
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  font-size: 11px;
+}
+
+/* 2. Blueprint (Light) — crisp architectural drafting grid with column hairlines */
+.ya-theme-blueprint .ya-grid {
+  color-scheme: only light;
+  --ya-bg: #fafcff;
+  --ya-surface: #eef4ff;
+  --ya-surface-elevated: #ffffff;
+  --ya-row-odd: #ffffff;
+  --ya-row-even: #f5f8ff;
+  --ya-row-hover: #e4eeff;
+  --ya-row-selected: #dbeafe;
+  --ya-row-selected-hover: #bfdbfe;
+  --ya-border-color: #cbd9f3;
+  --ya-border-strong: #93b4eb;
+  --ya-text-primary: #0f2342;
+  --ya-text-secondary: #3b5886;
+  --ya-accent: #1d4ed8;
+  --ya-accent-subtle: rgba(29, 78, 216, 0.13);
+  --ya-shadow-color: rgba(15, 35, 66, 0.12);
+  --ya-success: #15803d;
+  --ya-info: #1d4ed8;
+  --ya-warning: #b45309;
+  --ya-danger: #b91c1c;
+  --ya-purple: #4f46e5;
+  --ya-border-radius: 0px;
+  background-color: var(--ya-bg);
+  color: var(--ya-text-primary);
+  accent-color: var(--ya-accent);
+  border-color: var(--ya-border-strong);
+}
+
+.ya-theme-blueprint .ya-header {
+  border-bottom: 2px solid var(--ya-border-strong);
+}
+
+.ya-theme-blueprint .ya-header-cell,
+.ya-theme-blueprint .ya-header-group-cell {
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  font-size: 11.5px;
+}
+
+.ya-theme-blueprint .ya-cell:not(:last-child) {
+  border-right: 1px solid var(--ya-border-color);
+}
+
+/* 3. Trading Desk (Dark) — sharp amber-on-obsidian quant terminal with monospace numbers */
+.ya-theme-terminal .ya-grid {
+  color-scheme: only dark;
+  --ya-bg: #090d14;
+  --ya-surface: #101723;
+  --ya-surface-elevated: #161f2e;
+  --ya-row-odd: #0b1019;
+  --ya-row-even: #0e1520;
+  --ya-row-hover: #172233;
+  --ya-row-selected: #2a2110;
+  --ya-row-selected-hover: #3b2d14;
+  --ya-border-color: #1c2638;
+  --ya-border-strong: #2d3c56;
+  --ya-text-primary: #e6edf7;
+  --ya-text-secondary: #8ea3c2;
+  --ya-accent: #f59e0b;
+  --ya-accent-subtle: rgba(245, 158, 11, 0.18);
+  --ya-shadow-color: rgba(0, 0, 0, 0.55);
+  --ya-success: #34d399;
+  --ya-info: #38bdf8;
+  --ya-warning: #fbbf24;
+  --ya-danger: #fb7185;
+  --ya-purple: #c084fc;
+  --ya-border-radius: 3px;
+  --ya-font-size: 13px;
+  background-color: var(--ya-bg);
+  color: var(--ya-text-primary);
+  accent-color: var(--ya-accent);
+  border-color: var(--ya-border-strong);
+}
+
+.ya-theme-terminal .ya-cell:not(:last-child) {
+  border-right: 1px solid var(--ya-border-color);
+}
+
+.ya-theme-terminal .ya-col-numeric,
+.ya-theme-terminal .ya-bar-value,
+.ya-theme-terminal .ya-sparkline-value {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 12.5px;
+}
+
+.ya-theme-terminal .ya-header-group-cell {
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  font-size: 11px;
+  color: var(--ya-accent);
+}
+
+/* 4. Midnight Plum (Dark) — plush violet-indigo developer dashboard */
+.ya-theme-plum .ya-grid {
+  color-scheme: only dark;
+  --ya-bg: #12101d;
+  --ya-surface: #1a162b;
+  --ya-surface-elevated: #231e38;
+  --ya-row-odd: #12101d;
+  --ya-row-even: #161324;
+  --ya-row-hover: #241e3b;
+  --ya-row-selected: #2e1f54;
+  --ya-row-selected-hover: #3b286b;
+  --ya-border-color: #2c2545;
+  --ya-border-strong: #413766;
+  --ya-text-primary: #f4f1fc;
+  --ya-text-secondary: #a89ec8;
+  --ya-accent: #a855f7;
+  --ya-accent-subtle: rgba(168, 85, 247, 0.22);
+  --ya-shadow-color: rgba(6, 4, 15, 0.55);
+  --ya-success: #2dd4bf;
+  --ya-info: #60a5fa;
+  --ya-warning: #fbbf24;
+  --ya-danger: #fb7185;
+  --ya-purple: #c084fc;
+  --ya-border-radius: 14px;
+  background-color: var(--ya-bg);
+  color: var(--ya-text-primary);
+  accent-color: var(--ya-accent);
+  box-shadow: 0 12px 32px rgba(18, 16, 29, 0.35);
+}
