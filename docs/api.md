@@ -120,7 +120,7 @@ interface ColGroupDef<TData> {
 | `field` | `keyof TData \| string` | Property key (supports dot-paths like `'address.city'`). |
 | `headerName` | `string` | Display title (auto-formatted from `field` if omitted). |
 | `valueGetter` | `(params) => TValue` | Computes cell value dynamically from `params.data`. |
-| `cellSubtitle` | `string \| (params) => string \| null` | Muted secondary text next to (or with `cellSubtitlePosition: 'below'`, under) the value, e.g. an ID. Searched by the quick filter and matched by the column's text filter; shown in the cell tooltip. Sorting, set filters and CSV use the value only. Drawn by the default renderer only. |
+| `cellSubtitle` | `string \| (params) => string \| null` | Muted secondary text next to (or with `cellSubtitlePosition: 'below'`, under) the value, e.g. an ID. Searched by the quick filter and matched by the column's text filter; shown in the cell tooltip. Sorting, set filters and CSV use the value only. Drawn by the default renderer; custom renderers get it as `params.subtitle` (Angular `yaCell` templates: `let-sub="subtitle"`). |
 | `valueFormatter` | `(params) => string` | Formats the raw value for display, CSV export, and search. |
 | `cellRenderer` | `CellRenderer` | Custom renderer (DOM function, React component, Angular component, or matched by `<ng-template yaCell="colId">`). |
 | `singleClickEdit` | `boolean` | Per-column override of the grid's `singleClickEdit`. |

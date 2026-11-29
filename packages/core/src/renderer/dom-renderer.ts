@@ -3759,6 +3759,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
       }
     }
 
+    const subtitle = getCellSubtitle(node, col, rawValue, api);
     const params: CellRendererParams<TData, unknown> = {
       value: rawValue,
       formattedValue: displayText,
@@ -3767,6 +3768,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
       colDef: col,
       api,
       eGridCell: contentTarget,
+      subtitle,
     };
 
     if (existingHandle?.update) {
@@ -3806,7 +3808,6 @@ export class DomRenderer<TData = Record<string, unknown>> {
     span.textContent = displayText;
     contentTarget.appendChild(span);
 
-    const subtitle = getCellSubtitle(node, col, rawValue, api);
     if (subtitle) {
       const sub = document.createElement('span');
       sub.className = 'ya-cell-subtitle';
