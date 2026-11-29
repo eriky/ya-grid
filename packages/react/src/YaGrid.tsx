@@ -148,6 +148,7 @@ const EVENT_KEYS = [
   'onPaginationChanged',
   'onStateChanged',
   'onRowDetailToggled',
+  'onTreeNodeToggled',
 ] as const satisfies readonly (keyof GridOptions)[];
 
 /**
@@ -158,6 +159,7 @@ const EVENT_KEYS = [
 const OPTIONAL_FN_KEYS = [
   'getRowId',
   'isRowMaster',
+  'getDataPath',
 ] as const satisfies readonly (keyof GridOptions)[];
 
 const WRAPPED_KEYS = new Set<string>([...EVENT_KEYS, ...OPTIONAL_FN_KEYS, 'detailCellRenderer']);

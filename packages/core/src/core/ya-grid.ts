@@ -30,11 +30,13 @@ import {
   parseLocalDate,
 } from '../pipeline/filter-engine.js';
 import { RowModel } from '../pipeline/row-model.js';
+import type { TreeBuildConfig } from '../pipeline/tree-model.js';
 import {
   type CellChangePatch,
   type CellFlashDirection,
   DomRenderer,
   type PinnedRenderRow,
+  type RenderBodyMode,
 } from '../renderer/dom-renderer.js';
 
 function shallowEqual(a: unknown, b: unknown): boolean {
@@ -103,6 +105,8 @@ const RENDER_ONLY_OPTION_KEYS = [
   'noRowsMessage',
   'noMatchingRowsMessage',
   'paginationPageSizeSelector',
+  'treeShowChildCount',
+  'treeIndentPx',
 ] as const satisfies readonly (keyof GridOptions)[];
 
 /** Cell values and the data object of one row, captured before a data update. */
@@ -175,6 +179,9 @@ export class YaGridCore<TData = Record<string, unknown>> {
   private activeAbortController: AbortController | null = null;
   private serverRequestSeq = 0;
   private expandedRowIds = new Set<string>();
+  private treeExpandedOverrides = new Map<string, boolean>();
+  private treeExpandAllMode: 'all' | 'none' | null = null;
+  private treeFilterCollapsedIds = new Set<string>();
   private pinnedTopRows: TData[] = [];
   private pinnedBottomRows: TData[] = [];
   private destroyed = false;
@@ -245,7 +252,14 @@ export class YaGridCore<TData = Record<string, unknown>> {
       getPinnedTopRows: () => this.buildPinnedTopRenderRows(),
       getPinnedBottomRows: () => this.buildPinnedBottomRenderRows(),
       getFilteredRowCount: () => this.rowModel.getFilteredCount(),
+      getVisibleRowCount: () => this.rowModel.getVisibleRowCount(),
       getTotalRowCount: () => this.rowModel.getTotalCount(),
+      isTreeDataEnabled: () => this.isTreeDataActive(),
+      getTreeColumnId: () => this.resolveTreeColumnId(),
+      getTreeShowChildCount: () => this.options.treeShowChildCount !== false,
+      getTreeIndentPx: () => this.options.treeIndentPx ?? 22,
+      onToggleTreeNodeExpanded: (rowId) => this.api.toggleTreeNodeExpanded(rowId),
+      onSetTreeNodeExpanded: (rowId, expanded) => this.api.setTreeNodeExpanded(rowId, expanded),
       getSortModel: () => this.sortModel,
       getFilterModel: () => this.filterModel,
       getQuickFilterText: () => this.quickFilterText,
@@ -357,7 +371,48 @@ export class YaGridCore<TData = Record<string, unknown>> {
     });
   }
 
+  private isTreeDataActive(): boolean {
+    return Boolean(
+      this.options.treeData &&
+        typeof this.options.getDataPath === 'function' &&
+        this.rowModel.getMode() === 'clientSide',
+    );
+  }
+
+  private hasActiveFilter(): boolean {
+    return Object.keys(this.filterModel).length > 0 || this.quickFilterText.trim().length > 0;
+  }
+
+  private resolveTreeColumnId(): string | null {
+    if (!this.isTreeDataActive()) return null;
+    if (this.options.treeColumnId) {
+      const explicit = this.columnController.getColumn(this.options.treeColumnId);
+      if (explicit && !explicit.hide && !explicit.isSelectionColumn && !explicit.isDetailColumn) {
+        return explicit.colId;
+      }
+    }
+    const first = this.columnController
+      .getDisplayedColumnsFlat()
+      .find((c) => !c.isSelectionColumn && !c.isDetailColumn);
+    return first?.colId ?? null;
+  }
+
+  private buildTreeConfig(): TreeBuildConfig<TData> | null {
+    if (!this.isTreeDataActive()) return null;
+    const treeColId = this.resolveTreeColumnId();
+    const treeColDef = treeColId ? this.columnController.getColumn(treeColId) : undefined;
+    return {
+      getDataPath: this.options.getDataPath!,
+      treeColDef,
+      groupDefaultExpanded: this.options.groupDefaultExpanded ?? 0,
+      expandAllMode: this.treeExpandAllMode,
+      expandedOverrides: this.treeExpandedOverrides,
+      filterCollapsedIds: this.treeFilterCollapsedIds,
+    };
+  }
+
   private isCellEditable(node: RowNode<TData>, colDef: ResolvedColDef<TData, unknown>): boolean {
+    if (node.isGroupRow) return false;
     if (colDef.isSelectionColumn || colDef.isDetailColumn || !colDef.editable) return false;
     if (typeof colDef.editable === 'function') {
       return colDef.editable({ data: node.data, node, colDef, api: this.api });
@@ -406,8 +461,8 @@ export class YaGridCore<TData = Record<string, unknown>> {
       cfg.scope === 'all'
         ? this.rowModel.getAllNodes()
         : cfg.scope === 'displayed'
-          ? this.rowModel.getDisplayedNodes()
-          : this.rowModel.getFilteredNodes();
+          ? this.rowModel.getDisplayedNodes().filter((n) => !n.isGroupRow)
+          : this.rowModel.getRealFilteredNodes();
 
     const cols = this.columnController.getDataColumns();
     const visibleCols = this.columnController
@@ -692,8 +747,10 @@ export class YaGridCore<TData = Record<string, unknown>> {
   private getSelectionScopeNodes(): RowNode<TData>[] {
     const scope = this.selectionController.getConfig()?.selectAll ?? 'filtered';
     if (scope === 'all') return this.rowModel.getAllNodes();
-    if (scope === 'currentPage') return this.rowModel.getDisplayedNodes();
-    return this.rowModel.getFilteredNodes();
+    if (scope === 'currentPage') {
+      return this.rowModel.getDisplayedNodes().filter((n) => !n.isGroupRow);
+    }
+    return this.rowModel.getRealFilteredNodes();
   }
 
   private recomputeAndRender(): void {
@@ -704,6 +761,7 @@ export class YaGridCore<TData = Record<string, unknown>> {
       this.quickFilterText,
       this.sortModel,
       this.api,
+      this.buildTreeConfig(),
     );
     const selectionPruned = this.syncSelectionAndExpansion();
     this.renderer.renderAll();
@@ -785,7 +843,10 @@ export class YaGridCore<TData = Record<string, unknown>> {
     return changes;
   }
 
-  private recomputeDataOnly(cellChanges?: Map<string, CellChangePatch>): void {
+  private recomputeDataOnly(
+    cellChanges?: Map<string, CellChangePatch>,
+    bodyMode?: RenderBodyMode,
+  ): void {
     if (this.destroyed) return;
     this.rowModel.recompute(
       this.columnController.getAllColumns(),
@@ -793,9 +854,10 @@ export class YaGridCore<TData = Record<string, unknown>> {
       this.quickFilterText,
       this.sortModel,
       this.api,
+      this.buildTreeConfig(),
     );
     const selectionPruned = this.syncSelectionAndExpansion();
-    this.renderer.renderDataUpdate(cellChanges);
+    this.renderer.renderDataUpdate(cellChanges, bodyMode);
     if (selectionPruned) this.emitSelectionChanged();
   }
 
@@ -819,10 +881,11 @@ export class YaGridCore<TData = Record<string, unknown>> {
   }
 
   private handleToggleRowSelection(node: RowNode<TData>, shiftKey: boolean): void {
+    if (node.isGroupRow) return;
     const changed = shiftKey
       ? this.selectionController.selectRangeTo(
           node,
-          this.rowModel.getDisplayedNodes(),
+          this.rowModel.getDisplayedNodes().filter((n) => !n.isGroupRow),
           this.rowModel.getAllNodes(),
         )
       : this.selectionController.selectRow(node, this.rowModel.getAllNodes());
@@ -1012,6 +1075,10 @@ export class YaGridCore<TData = Record<string, unknown>> {
         const prevPinnedSummary = this.options.pinnedBottomSummary;
         const prevResponsivePinning = this.options.responsivePinning;
         const prevGetRowId = this.options.getRowId;
+        const prevTreeData = this.options.treeData;
+        const prevGetDataPath = this.options.getDataPath;
+        const prevTreeColumnId = this.options.treeColumnId;
+        const prevGroupDefaultExpanded = this.options.groupDefaultExpanded;
         const prevRenderOnly = RENDER_ONLY_OPTION_KEYS.map((key) => this.options[key]);
 
         const prevSnapshot =
@@ -1127,10 +1194,29 @@ export class YaGridCore<TData = Record<string, unknown>> {
 
         if (partial.quickFilterText !== undefined && partial.quickFilterText !== prevQuickFilter) {
           this.quickFilterText = partial.quickFilterText;
+          this.treeFilterCollapsedIds.clear();
           this.rowModel.resetPage();
           structuralChange = true;
           if (this.rowModel.getMode() === 'serverSide') {
             needsServerFetch = true;
+          }
+        }
+
+        if (
+          ('treeData' in partial && Boolean(partial.treeData) !== Boolean(prevTreeData)) ||
+          ('groupDefaultExpanded' in partial &&
+            partial.groupDefaultExpanded !== prevGroupDefaultExpanded)
+        ) {
+          this.treeExpandedOverrides.clear();
+          this.treeExpandAllMode = null;
+          this.treeFilterCollapsedIds.clear();
+          structuralChange = true;
+        } else if (
+          ('getDataPath' in partial && partial.getDataPath !== prevGetDataPath) ||
+          ('treeColumnId' in partial && partial.treeColumnId !== prevTreeColumnId)
+        ) {
+          if (this.isTreeDataActive()) {
+            structuralChange = true;
           }
         }
 
@@ -1199,6 +1285,7 @@ export class YaGridCore<TData = Record<string, unknown>> {
       setQuickFilter: (text: string) => {
         if (text === this.quickFilterText) return;
         this.quickFilterText = text;
+        this.treeFilterCollapsedIds.clear();
         this.rowModel.resetPage();
         if (this.rowModel.getMode() === 'serverSide') {
           this.renderer.renderToolbar();
@@ -1220,6 +1307,7 @@ export class YaGridCore<TData = Record<string, unknown>> {
 
       setFilterModel: (model: FilterModel) => {
         this.filterModel = { ...model };
+        this.treeFilterCollapsedIds.clear();
         this.rowModel.resetPage();
         if (this.rowModel.getMode() === 'serverSide') {
           this.renderer.renderHeader();
@@ -1242,6 +1330,7 @@ export class YaGridCore<TData = Record<string, unknown>> {
           next[colId] = model;
         }
         this.filterModel = next;
+        this.treeFilterCollapsedIds.clear();
         this.rowModel.resetPage();
         if (this.rowModel.getMode() === 'serverSide') {
           this.renderer.renderHeader();
@@ -1263,6 +1352,7 @@ export class YaGridCore<TData = Record<string, unknown>> {
         if (!hadFilters) return;
         this.filterModel = {};
         this.quickFilterText = '';
+        this.treeFilterCollapsedIds.clear();
         this.rowModel.resetPage();
         if (this.rowModel.getMode() === 'serverSide') {
           this.renderer.renderAll();
@@ -1478,8 +1568,8 @@ export class YaGridCore<TData = Record<string, unknown>> {
           resolvedScope === 'all'
             ? this.rowModel.getAllNodes()
             : resolvedScope === 'currentPage'
-              ? this.rowModel.getDisplayedNodes()
-              : this.rowModel.getFilteredNodes();
+              ? this.rowModel.getDisplayedNodes().filter((n) => !n.isGroupRow)
+              : this.rowModel.getRealFilteredNodes();
 
         if (this.selectionController.selectAll(targets, this.rowModel.getAllNodes())) {
           this.renderer.updateSelectionVisuals();
@@ -1585,6 +1675,7 @@ export class YaGridCore<TData = Record<string, unknown>> {
         this.sortModel = [];
         this.filterModel = {};
         this.quickFilterText = '';
+        this.treeFilterCollapsedIds.clear();
         this.rowModel.resetPage();
         if (this.rowModel.getMode() === 'serverSide') {
           this.renderer.renderAll();
@@ -1672,6 +1763,63 @@ export class YaGridCore<TData = Record<string, unknown>> {
       },
 
       getExpandedRowIds: () => [...this.expandedRowIds],
+
+      setTreeNodeExpanded: (rowId: string, expanded: boolean) => {
+        if (!this.isTreeDataActive()) return;
+        const node = this.rowModel.getNodeById(rowId);
+        if (!node?.hasChildren) return;
+        if (Boolean(node.expanded) === expanded) return;
+        if (this.hasActiveFilter()) {
+          if (expanded) {
+            this.treeFilterCollapsedIds.delete(rowId);
+            this.treeExpandedOverrides.set(rowId, true);
+          } else {
+            this.treeFilterCollapsedIds.add(rowId);
+            this.treeExpandedOverrides.set(rowId, false);
+          }
+        } else {
+          this.treeExpandedOverrides.set(rowId, expanded);
+        }
+        this.recomputeDataOnly(undefined, 'expand');
+        const updated = this.rowModel.getNodeById(rowId) ?? node;
+        const label = updated.treeGroupKey ?? updated.id;
+        this.renderer.announce(expanded ? `${label} expanded` : `${label} collapsed`);
+        const payload = { api: this.api, node: updated, data: updated.data, expanded };
+        this.options.onTreeNodeToggled?.(payload);
+        this.eventBus.emit('treeNodeToggled', payload);
+      },
+
+      toggleTreeNodeExpanded: (rowId: string) => {
+        if (!this.isTreeDataActive()) return;
+        const node = this.rowModel.getNodeById(rowId);
+        if (!node?.hasChildren) return;
+        this.api.setTreeNodeExpanded(rowId, !node.expanded);
+      },
+
+      expandAllTreeNodes: () => {
+        if (!this.isTreeDataActive()) return;
+        this.treeExpandAllMode = 'all';
+        this.treeExpandedOverrides.clear();
+        this.treeFilterCollapsedIds.clear();
+        this.recomputeDataOnly(undefined, 'expand');
+        this.renderer.announce('Expanded all tree branches');
+      },
+
+      collapseAllTreeNodes: () => {
+        if (!this.isTreeDataActive()) return;
+        this.treeExpandAllMode = 'none';
+        this.treeExpandedOverrides.clear();
+        this.treeFilterCollapsedIds.clear();
+        if (this.hasActiveFilter()) {
+          for (const id of this.rowModel.getExpandableTreeNodeIds()) {
+            this.treeFilterCollapsedIds.add(id);
+          }
+        }
+        this.recomputeDataOnly(undefined, 'expand');
+        this.renderer.announce('Collapsed all tree branches');
+      },
+
+      getExpandedTreeNodeIds: () => this.rowModel.getExpandedTreeNodeIds(),
 
       setPinnedTopRowData: (rows: TData[]) => {
         this.pinnedTopRows = [...rows];

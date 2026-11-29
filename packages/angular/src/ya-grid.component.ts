@@ -51,6 +51,7 @@ import {
   type SortChangedEvent,
   type SortModelItem,
   type StateChangedEvent,
+  type TreeNodeToggledEvent,
   type VirtualizationConfig,
 } from '@ya-grid/core';
 import { AngularMountAdapter } from './angular-mount-adapter';
@@ -99,6 +100,12 @@ export class YaGridComponent<TData = Record<string, unknown>> {
   );
   readonly detailRowHeight = input<number | undefined>(undefined);
   readonly detailCellRenderer = input<DetailCellRenderer<TData> | undefined>(undefined);
+  readonly treeData = input<boolean | undefined>(undefined);
+  readonly getDataPath = input<((data: TData) => string[]) | undefined>(undefined);
+  readonly treeColumnId = input<string | undefined>(undefined);
+  readonly groupDefaultExpanded = input<number | undefined>(undefined);
+  readonly treeShowChildCount = input<boolean | undefined>(undefined);
+  readonly treeIndentPx = input<number | undefined>(undefined);
   readonly pinnedTopRowData = input<TData[] | undefined>(undefined);
   readonly pinnedBottomRowData = input<TData[] | undefined>(undefined);
   readonly pinnedBottomSummary = input<boolean | PinnedSummaryConfig | undefined>(undefined);
@@ -146,6 +153,7 @@ export class YaGridComponent<TData = Record<string, unknown>> {
   readonly paginationChanged = output<PaginationChangedEvent<TData>>();
   readonly stateChanged = output<StateChangedEvent<TData>>();
   readonly rowDetailToggled = output<RowDetailToggledEvent<TData>>();
+  readonly treeNodeToggled = output<TreeNodeToggledEvent<TData>>();
 
   private api: GridApi<TData> | null = null;
   private readonly mountAdapter = new AngularMountAdapter(this.appRef, this.envInjector);
@@ -174,6 +182,7 @@ export class YaGridComponent<TData = Record<string, unknown>> {
     onPaginationChanged: (e) => this.paginationChanged.emit(e),
     onStateChanged: (e) => this.stateChanged.emit(e),
     onRowDetailToggled: (e) => this.rowDetailToggled.emit(e),
+    onTreeNodeToggled: (e) => this.treeNodeToggled.emit(e),
   };
 
   constructor() {
@@ -261,6 +270,12 @@ export class YaGridComponent<TData = Record<string, unknown>> {
       isRowMaster: this.isRowMaster(),
       detailRowHeight: this.detailRowHeight(),
       detailCellRenderer: this.detailCellRenderer(),
+      treeData: this.treeData(),
+      getDataPath: this.getDataPath(),
+      treeColumnId: this.treeColumnId(),
+      groupDefaultExpanded: this.groupDefaultExpanded(),
+      treeShowChildCount: this.treeShowChildCount(),
+      treeIndentPx: this.treeIndentPx(),
       pinnedTopRowData: this.pinnedTopRowData(),
       pinnedBottomRowData: this.pinnedBottomRowData(),
       pinnedBottomSummary: this.pinnedBottomSummary(),

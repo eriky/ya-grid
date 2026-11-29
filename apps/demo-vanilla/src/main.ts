@@ -26,6 +26,7 @@ import {
   formatRating,
   formatSalary,
   generateLargeEmployees,
+  generateOrgTreeEmployees,
   getDemoThemeClass,
   LEVELS,
   LOCATIONS,
@@ -79,16 +80,19 @@ app.innerHTML = `
       <div>
         <h1 style="margin:0; font-size:22px;">YA-Grid — Vanilla TypeScript Playground</h1>
         <p style="margin:4px 0 0; color:#64748b; font-size:13.5px;">
-          24 columns · Sparklines · Bars · Accounting currency · Row actions · 500–50k rows · Server-side 100k
+          24 columns · Org Tree · Sparklines · Bars · Accounting currency · Row actions · 500–50k rows · Server-side 100k
         </p>
       </div>
       <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
         <select id="datasetSelect" class="demo-select" aria-label="Dataset mode">
           <option value="standard">Data: 500 rows (Paginated)</option>
+          <option value="orgTree">Data: Org Tree (VP → Lead → Team)</option>
           <option value="virtual10k">Data: 10,000 rows (Virtualized)</option>
           <option value="virtual50k">Data: 50,000 rows (Virtualized)</option>
           <option value="serverSide">Data: Server-Side (100k async)</option>
         </select>
+        <button id="expandAllBtn" type="button" hidden style="height:32px; padding:0 11px; border-radius:6px; border:1px solid #cbd5e1; background:#fff; color:#0f172a; font-size:13px; font-weight:600; cursor:pointer;">Expand All</button>
+        <button id="collapseAllBtn" type="button" hidden style="height:32px; padding:0 11px; border-radius:6px; border:1px solid #cbd5e1; background:#fff; color:#0f172a; font-size:13px; font-weight:600; cursor:pointer;">Collapse All</button>
         <button id="wrapBtn" type="button" style="height:32px; padding:0 11px; border-radius:6px; border:1px solid #2563eb; background:#2563eb; color:#fff; font-size:13px; font-weight:600; cursor:pointer;">Wrap Text: On</button>
         <button id="liveBtn" type="button" style="height:32px; padding:0 11px; border-radius:6px; border:1px solid #cbd5e1; background:#fff; color:#0f172a; font-size:13px; font-weight:600; cursor:pointer;">▶ Live Updates</button>
         <select id="themeSelect" class="demo-select" aria-label="Grid theme">
@@ -439,11 +443,13 @@ function buildColumnDefs(): ColumnDefItem<Employee>[] {
                 iconOnly: true,
                 disabled: () => datasetMode === 'serverSide',
                 onClick: ({ api: gridApi, data, node }) => {
+                  const copyName = `${data.name} (Copy)`;
                   const clone: Employee = {
                     ...data,
                     id: nextCloneId++,
-                    name: `${data.name} (Copy)`,
+                    name: copyName,
                     quarterlyTrend: [...data.quarterlyTrend],
+                    ...(data.orgPath ? { orgPath: [...data.orgPath.slice(0, -1), copyName] } : {}),
                   };
                   const idx = rows.findIndex((r) => r.id === data.id);
                   rows.splice(idx >= 0 ? idx + 1 : 0, 0, clone);
@@ -482,6 +488,10 @@ const api = createGrid<Employee>(document.getElementById('grid')!, {
   columnTypes: COLUMN_TYPES,
   getRowId: ({ data }) => String(data.id),
   masterDetail: true,
+  treeData: false,
+  getDataPath: (row) => row.orgPath ?? [row.name],
+  treeColumnId: 'name',
+  groupDefaultExpanded: 2,
   detailCellRenderer: ({ data: emp }) => {
     const colors = statusColors[emp.status] ?? { bg: '#e2e8f0', fg: '#334155' };
     const totalComp = Math.round(emp.salary * (1 + emp.bonusPct / 100));
@@ -561,16 +571,34 @@ liveBtn.addEventListener('click', () => {
   }
 });
 
+const expandAllBtn = document.getElementById('expandAllBtn') as HTMLButtonElement;
+const collapseAllBtn = document.getElementById('collapseAllBtn') as HTMLButtonElement;
+expandAllBtn.addEventListener('click', () => api.expandAllTreeNodes());
+collapseAllBtn.addEventListener('click', () => api.collapseAllTreeNodes());
+
 document.getElementById('datasetSelect')!.addEventListener('change', (e) => {
   datasetMode = (e.target as HTMLSelectElement).value as DatasetMode;
   stopLive();
   liveBtn.disabled = datasetMode === 'serverSide';
   liveBtn.style.opacity = datasetMode === 'serverSide' ? '0.45' : '1';
+  const isTree = datasetMode === 'orgTree';
+  expandAllBtn.hidden = !isTree;
+  collapseAllBtn.hidden = !isTree;
   if (datasetMode === 'standard') {
     rows = SAMPLE_EMPLOYEES.map((emp) => ({ ...emp }));
     api.updateOptions({
       rowModelType: 'clientSide',
+      treeData: false,
       pagination: true,
+      columnDefs: buildColumnDefs(),
+      rowData: rows,
+    });
+  } else if (datasetMode === 'orgTree') {
+    rows = generateOrgTreeEmployees();
+    api.updateOptions({
+      rowModelType: 'clientSide',
+      treeData: true,
+      pagination: false,
       columnDefs: buildColumnDefs(),
       rowData: rows,
     });
@@ -578,6 +606,7 @@ document.getElementById('datasetSelect')!.addEventListener('change', (e) => {
     rows = generateLargeEmployees(datasetMode === 'virtual50k' ? 50000 : 10000);
     api.updateOptions({
       rowModelType: 'clientSide',
+      treeData: false,
       pagination: false,
       columnDefs: buildColumnDefs(),
       rowData: rows,
@@ -585,11 +614,13 @@ document.getElementById('datasetSelect')!.addEventListener('change', (e) => {
   } else {
     api.updateOptions({
       rowModelType: 'serverSide',
+      treeData: false,
       serverSideDatasource: serverDatasource,
       pagination: true,
       columnDefs: buildColumnDefs(),
     });
   }
+  api.setColumnWidth('name', isTree ? 256 : 172);
 });
 
 const gridHost = document.getElementById('grid')!;

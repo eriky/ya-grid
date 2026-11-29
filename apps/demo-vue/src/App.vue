@@ -30,6 +30,7 @@ import {
   formatRating,
   formatSalary,
   generateLargeEmployees,
+  generateOrgTreeEmployees,
   getDemoThemeClass,
   LEVELS,
   LOCATIONS,
@@ -118,8 +119,10 @@ const rowModelType = computed(() =>
 const paginationEnabled = computed(
   () => datasetMode.value === 'standard' || datasetMode.value === 'serverSide',
 );
+const isOrgTree = computed(() => datasetMode.value === 'orgTree');
 
 const getRowId = ({ data }: { data: Employee }) => String(data.id);
+const getDataPath = (data: Employee) => data.orgPath ?? [data.name];
 
 const columnDefs = computed<ColumnDefItem<Employee>[]>(() => {
   const wrap = wrapText.value;
@@ -411,11 +414,13 @@ const columnDefs = computed<ColumnDefItem<Employee>[]>(() => {
                 iconOnly: true,
                 disabled: () => datasetMode.value === 'serverSide',
                 onClick: ({ data }) => {
+                  const copyName = `${data.name} (Copy)`;
                   const clone: Employee = {
                     ...data,
                     id: nextCloneId++,
-                    name: `${data.name} (Copy)`,
+                    name: copyName,
                     quarterlyTrend: [...data.quarterlyTrend],
+                    ...(data.orgPath ? { orgPath: [...data.orgPath.slice(0, -1), copyName] } : {}),
                   };
                   const idx = employees.value.findIndex((r) => r.id === data.id);
                   const next = [...employees.value];
@@ -470,11 +475,22 @@ function onDatasetChange(e: Event): void {
   datasetMode.value = mode;
   if (mode === 'standard') {
     employees.value = SAMPLE_EMPLOYEES.map((emp) => ({ ...emp }));
+  } else if (mode === 'orgTree') {
+    employees.value = generateOrgTreeEmployees();
   } else if (mode === 'virtual10k') {
     employees.value = generateLargeEmployees(10000);
   } else if (mode === 'virtual50k') {
     employees.value = generateLargeEmployees(50000);
   }
+  gridApi?.setColumnWidth('name', mode === 'orgTree' ? 256 : 172);
+}
+
+function expandAllTree(): void {
+  gridApi?.expandAllTreeNodes();
+}
+
+function collapseAllTree(): void {
+  gridApi?.collapseAllTreeNodes();
 }
 
 function onThemeChange(e: Event): void {
@@ -505,18 +521,26 @@ onBeforeUnmount(() => {
       <div>
         <h1>YA-Grid — Vue Playground</h1>
         <p>
-          24 columns · Sparklines · Bars · Accounting currency · Row actions · 500–50k rows ·
-          Server-side 100k
+          24 columns · Org Tree · Sparklines · Bars · Accounting currency · Row actions · 500–50k
+          rows · Server-side 100k
         </p>
       </div>
 
       <div class="controls">
         <select :value="datasetMode" aria-label="Dataset mode" @change="onDatasetChange">
           <option value="standard">Data: 500 rows (Paginated)</option>
+          <option value="orgTree">Data: Org Tree (VP → Lead → Team)</option>
           <option value="virtual10k">Data: 10,000 rows (Virtualized)</option>
           <option value="virtual50k">Data: 50,000 rows (Virtualized)</option>
           <option value="serverSide">Data: Server-Side (100k async)</option>
         </select>
+
+        <button v-if="isOrgTree" type="button" class="toggle-btn" @click="expandAllTree">
+          Expand All
+        </button>
+        <button v-if="isOrgTree" type="button" class="toggle-btn" @click="collapseAllTree">
+          Collapse All
+        </button>
 
         <button
           type="button"
@@ -570,6 +594,10 @@ onBeforeUnmount(() => {
         :row-model-type="rowModelType"
         :server-side-datasource="serverDatasource"
         :master-detail="true"
+        :tree-data="isOrgTree"
+        :get-data-path="getDataPath"
+        tree-column-id="name"
+        :group-default-expanded="2"
         :pinned-bottom-summary="PINNED_SUMMARY_CONFIG"
         :global-search="GLOBAL_SEARCH_CONFIG"
         :column-chooser="true"

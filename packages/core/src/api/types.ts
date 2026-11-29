@@ -71,6 +71,24 @@ export interface RowNode<TData = Record<string, unknown>> {
   sourceIndex: number;
   rowIndex: number;
   selected: boolean;
+  /** Zero-based nesting depth when `treeData` is enabled (`0` for root rows). */
+  treeLevel?: number;
+  /** Parent node ID when `treeData` is enabled (`null` for root rows). */
+  parentId?: string | null;
+  /** Hierarchy path segments for this row when `treeData` is enabled. */
+  treePath?: string[];
+  /** True when this row has one or more child rows in `treeData` mode. */
+  hasChildren?: boolean;
+  /** Number of direct child rows in `treeData` mode. */
+  childCount?: number;
+  /** Total number of real descendant rows under this node in `treeData` mode. */
+  descendantCount?: number;
+  /** True when this branch is currently expanded in `treeData` mode. */
+  expanded?: boolean;
+  /** True for auto-synthesized group rows created for intermediate path segments without a backing row. */
+  isGroupRow?: boolean;
+  /** Segment label for this tree node (the last entry in `treePath`). */
+  treeGroupKey?: string;
 }
 
 export interface ValueGetterParams<TData = Record<string, unknown>> {
@@ -154,6 +172,13 @@ export type DetailCellRenderer<TData = Record<string, unknown>> =
   | string;
 
 export interface RowDetailToggledEvent<TData = Record<string, unknown>> {
+  api: GridApi<TData>;
+  node: RowNode<TData>;
+  data: TData;
+  expanded: boolean;
+}
+
+export interface TreeNodeToggledEvent<TData = Record<string, unknown>> {
   api: GridApi<TData>;
   node: RowNode<TData>;
   data: TData;
@@ -580,6 +605,7 @@ export interface GridEventMap<TData = Record<string, unknown>> {
   cellValueChanged: CellValueChangedEvent<TData, any>;
   stateChanged: StateChangedEvent<TData>;
   rowDetailToggled: RowDetailToggledEvent<TData>;
+  treeNodeToggled: TreeNodeToggledEvent<TData>;
 }
 
 /** Top-level configuration options for `createGrid()`, `<ya-grid>`, and `<YaGrid>`. */
@@ -604,6 +630,26 @@ export interface GridOptions<TData = Record<string, unknown>> {
   isRowMaster?: (data: TData, node: RowNode<TData>) => boolean;
   detailRowHeight?: number;
   detailCellRenderer?: DetailCellRenderer<TData>;
+
+  // Tree Data (Hierarchical Rows)
+  /** Enables hierarchical tree rows built from `getDataPath`. */
+  treeData?: boolean;
+  /** Returns the hierarchy path segments for each row, e.g. `['VP Engineering', 'Platform', 'Alice']`. */
+  getDataPath?: (data: TData) => string[];
+  /**
+   * Column ID that renders tree indentation, expand/collapse toggles, and child counts.
+   * Defaults to the first visible non-utility column.
+   */
+  treeColumnId?: string;
+  /**
+   * Number of tree levels expanded by default (`0` = all collapsed, `1` = root level expanded,
+   * `-1` = all levels expanded). Defaults to `0`.
+   */
+  groupDefaultExpanded?: number;
+  /** Whether to show a descendant count badge next to expandable parent nodes. Defaults to `true`. */
+  treeShowChildCount?: boolean;
+  /** Indentation in pixels per hierarchy level in `treeData` mode. Defaults to `22`. */
+  treeIndentPx?: number;
 
   // Pinned Summary Rows
   pinnedTopRowData?: TData[];
@@ -665,6 +711,7 @@ export interface GridOptions<TData = Record<string, unknown>> {
   onPaginationChanged?: (event: PaginationChangedEvent<TData>) => void;
   onStateChanged?: (event: StateChangedEvent<TData>) => void;
   onRowDetailToggled?: (event: RowDetailToggledEvent<TData>) => void;
+  onTreeNodeToggled?: (event: TreeNodeToggledEvent<TData>) => void;
 }
 
 export interface PaginationState {
@@ -769,6 +816,13 @@ export interface GridApi<TData = Record<string, unknown>> {
   expandAllRows: () => void;
   collapseAllRows: () => void;
   getExpandedRowIds: () => string[];
+
+  // Tree Data
+  setTreeNodeExpanded: (rowId: string, expanded: boolean) => void;
+  toggleTreeNodeExpanded: (rowId: string) => void;
+  expandAllTreeNodes: () => void;
+  collapseAllTreeNodes: () => void;
+  getExpandedTreeNodeIds: () => string[];
 
   // Pinned Summary Rows
   setPinnedTopRowData: (rows: TData[]) => void;

@@ -61,9 +61,11 @@ export interface Employee {
   totalComp: number;
   hiredAt: string;
   notes: string;
+  /** Optional reporting chain path for hierarchical Org Tree mode (`[CEO, VP, Lead, Employee]`). */
+  orgPath?: string[];
 }
 
-export type DatasetMode = 'standard' | 'virtual10k' | 'virtual50k' | 'serverSide';
+export type DatasetMode = 'standard' | 'orgTree' | 'virtual10k' | 'virtual50k' | 'serverSide';
 
 export const DEFAULT_ROW_COUNT = 500;
 
@@ -563,6 +565,518 @@ export function loadSavedGridState(storageKey: string): Partial<GridState> | und
   } catch {
     return undefined;
   }
+}
+
+interface OrgNodeSpec {
+  name: string;
+  department: Department;
+  team: string;
+  role: string;
+  level: EmployeeLevel;
+  region: Region;
+  location: string;
+  reports?: OrgNodeSpec[];
+}
+
+const ORG_BLUEPRINT: OrgNodeSpec = {
+  name: 'Clara Vance',
+  department: 'Operations',
+  team: 'Executive',
+  role: 'Chief Executive Officer',
+  level: 'VP',
+  region: 'AMER',
+  location: 'San Francisco',
+  reports: [
+    {
+      name: 'Elena Rostova',
+      department: 'Engineering',
+      team: 'Core Grid',
+      role: 'VP of Engineering',
+      level: 'VP',
+      region: 'EMEA',
+      location: 'Amsterdam',
+      reports: [
+        {
+          name: 'David Chen',
+          department: 'Engineering',
+          team: 'Core Grid',
+          role: 'Director, Core Grid',
+          level: 'L7',
+          region: 'AMER',
+          location: 'San Francisco',
+          reports: [
+            {
+              name: 'Noah Visser',
+              department: 'Engineering',
+              team: 'Core Grid',
+              role: 'Staff Frontend Engineer',
+              level: 'L6',
+              region: 'EMEA',
+              location: 'Amsterdam',
+            },
+            {
+              name: 'Sora Takahashi',
+              department: 'Engineering',
+              team: 'Core Grid',
+              role: 'Performance Engineer',
+              level: 'L5',
+              region: 'APAC',
+              location: 'Tokyo',
+            },
+            {
+              name: 'Maya Lindholm',
+              department: 'Engineering',
+              team: 'Core Grid',
+              role: 'Core Framework Engineer',
+              level: 'L5',
+              region: 'EMEA',
+              location: 'Berlin',
+            },
+            {
+              name: 'Ethan Brooks',
+              department: 'Engineering',
+              team: 'Core Grid',
+              role: 'Software Engineer',
+              level: 'L4',
+              region: 'AMER',
+              location: 'Austin',
+            },
+          ],
+        },
+        {
+          name: 'Priya Patel',
+          department: 'Engineering',
+          team: 'Cloud Infra',
+          role: 'Director, Cloud Infra',
+          level: 'L7',
+          region: 'EMEA',
+          location: 'London',
+          reports: [
+            {
+              name: 'Mateo Silva',
+              department: 'Engineering',
+              team: 'Cloud Infra',
+              role: 'Distributed Systems Engineer',
+              level: 'L6',
+              region: 'AMER',
+              location: 'New York',
+            },
+            {
+              name: 'Freja Sorensen',
+              department: 'Engineering',
+              team: 'Cloud Infra',
+              role: 'Backend Architect',
+              level: 'L5',
+              region: 'EMEA',
+              location: 'Zurich',
+            },
+            {
+              name: 'Tariq Hassan',
+              department: 'Engineering',
+              team: 'Cloud Infra',
+              role: 'Site Reliability Engineer',
+              level: 'L4',
+              region: 'EMEA',
+              location: 'London',
+            },
+          ],
+        },
+        {
+          name: 'Lucas van Dijk',
+          department: 'Engineering',
+          team: 'Web Platform',
+          role: 'Team Lead, Web Platform',
+          level: 'L6',
+          region: 'EMEA',
+          location: 'Amsterdam',
+          reports: [
+            {
+              name: 'Anika Verma',
+              department: 'Engineering',
+              team: 'Web Platform',
+              role: 'Senior Frontend Engineer',
+              level: 'L5',
+              region: 'APAC',
+              location: 'Singapore',
+            },
+            {
+              name: 'Owen Gallagher',
+              department: 'Engineering',
+              team: 'Web Platform',
+              role: 'QA Automation Lead',
+              level: 'L5',
+              region: 'EMEA',
+              location: 'London',
+            },
+            {
+              name: 'Klara Novak',
+              department: 'Engineering',
+              team: 'Web Platform',
+              role: 'Accessibility Engineer',
+              level: 'L4',
+              region: 'EMEA',
+              location: 'Berlin',
+            },
+          ],
+        },
+      ],
+    },
+    {
+      name: 'Sofia Lindqvist',
+      department: 'Design',
+      team: 'Design Systems',
+      role: 'VP of Design',
+      level: 'VP',
+      region: 'EMEA',
+      location: 'Berlin',
+      reports: [
+        {
+          name: 'Chloe Moreau',
+          department: 'Design',
+          team: 'Design Systems',
+          role: 'Team Lead, Design Systems',
+          level: 'L6',
+          region: 'EMEA',
+          location: 'Amsterdam',
+          reports: [
+            {
+              name: 'Leo Rossi',
+              department: 'Design',
+              team: 'Design Systems',
+              role: 'Staff Product Designer',
+              level: 'L5',
+              region: 'EMEA',
+              location: 'Zurich',
+            },
+            {
+              name: 'Nora Bakker',
+              department: 'Design',
+              team: 'Design Systems',
+              role: 'Visual Systems Designer',
+              level: 'L4',
+              region: 'EMEA',
+              location: 'Amsterdam',
+            },
+          ],
+        },
+        {
+          name: 'Kenji Watanabe',
+          department: 'Design',
+          team: 'UX Research',
+          role: 'Team Lead, UX Research',
+          level: 'L6',
+          region: 'APAC',
+          location: 'Tokyo',
+          reports: [
+            {
+              name: 'Zoe Park',
+              department: 'Design',
+              team: 'UX Research',
+              role: 'Senior UX Researcher',
+              level: 'L5',
+              region: 'AMER',
+              location: 'San Francisco',
+            },
+            {
+              name: 'Samira Haddad',
+              department: 'Design',
+              team: 'UX Research',
+              role: 'Design Technologist',
+              level: 'L4',
+              region: 'EMEA',
+              location: 'London',
+            },
+          ],
+        },
+      ],
+    },
+    {
+      name: 'Marcus Sterling',
+      department: 'Product',
+      team: 'Enterprise Suite',
+      role: 'VP of Product',
+      level: 'VP',
+      region: 'AMER',
+      location: 'New York',
+      reports: [
+        {
+          name: 'Nadia Al-Mansoor',
+          department: 'Product',
+          team: 'Enterprise Suite',
+          role: 'Director, Enterprise Suite',
+          level: 'L7',
+          region: 'AMER',
+          location: 'New York',
+          reports: [
+            {
+              name: 'Daniel Morales',
+              department: 'Product',
+              team: 'Enterprise Suite',
+              role: 'Senior Product Manager',
+              level: 'L5',
+              region: 'AMER',
+              location: 'Toronto',
+            },
+            {
+              name: 'Hannah Richter',
+              department: 'Product',
+              team: 'Enterprise Suite',
+              role: 'Product Analyst',
+              level: 'L4',
+              region: 'EMEA',
+              location: 'Berlin',
+            },
+          ],
+        },
+        {
+          name: 'Liam O’Connor',
+          department: 'Product',
+          team: 'Developer Experience',
+          role: 'Team Lead, Developer Experience',
+          level: 'L6',
+          region: 'EMEA',
+          location: 'London',
+          reports: [
+            {
+              name: 'Tessa Vermeer',
+              department: 'Product',
+              team: 'Developer Experience',
+              role: 'Technical PM',
+              level: 'L5',
+              region: 'EMEA',
+              location: 'Amsterdam',
+            },
+            {
+              name: 'Julian Park',
+              department: 'Product',
+              team: 'Developer Experience',
+              role: 'Developer Advocate',
+              level: 'L4',
+              region: 'AMER',
+              location: 'San Francisco',
+            },
+          ],
+        },
+      ],
+    },
+    {
+      name: 'Rajesh Kapoor',
+      department: 'Sales',
+      team: 'Enterprise EMEA',
+      role: 'VP of Global Sales',
+      level: 'VP',
+      region: 'EMEA',
+      location: 'London',
+      reports: [
+        {
+          name: 'Matteo Conti',
+          department: 'Sales',
+          team: 'Enterprise EMEA',
+          role: 'Director, Enterprise EMEA',
+          level: 'L7',
+          region: 'EMEA',
+          location: 'Zurich',
+          reports: [
+            {
+              name: 'Claire Dubois',
+              department: 'Sales',
+              team: 'Enterprise EMEA',
+              role: 'Enterprise Account Executive',
+              level: 'L5',
+              region: 'EMEA',
+              location: 'London',
+            },
+            {
+              name: 'Bram Kuipers',
+              department: 'Sales',
+              team: 'Enterprise EMEA',
+              role: 'Solutions Engineer',
+              level: 'L5',
+              region: 'EMEA',
+              location: 'Amsterdam',
+            },
+          ],
+        },
+        {
+          name: 'Isabella Alvarez',
+          department: 'Sales',
+          team: 'Enterprise AMER',
+          role: 'Director, Enterprise AMER',
+          level: 'L7',
+          region: 'AMER',
+          location: 'New York',
+          reports: [
+            {
+              name: 'Gavin Harper',
+              department: 'Sales',
+              team: 'Enterprise AMER',
+              role: 'Enterprise Account Executive',
+              level: 'L5',
+              region: 'AMER',
+              location: 'Austin',
+            },
+            {
+              name: 'Avery Morales',
+              department: 'Sales',
+              team: 'Solutions Eng',
+              role: 'Solutions Architect',
+              level: 'L5',
+              region: 'AMER',
+              location: 'Toronto',
+            },
+          ],
+        },
+      ],
+    },
+    {
+      name: 'Hannah Meyer',
+      department: 'Security',
+      team: 'AppSec',
+      role: 'VP of Security & Data',
+      level: 'VP',
+      region: 'EMEA',
+      location: 'Zurich',
+      reports: [
+        {
+          name: 'Sven Bergstrom',
+          department: 'Security',
+          team: 'AppSec',
+          role: 'Team Lead, AppSec',
+          level: 'L6',
+          region: 'EMEA',
+          location: 'Berlin',
+          reports: [
+            {
+              name: 'Amara Okafor',
+              department: 'Security',
+              team: 'AppSec',
+              role: 'Staff Security Engineer',
+              level: 'L5',
+              region: 'EMEA',
+              location: 'London',
+            },
+            {
+              name: 'Diego Alvarez',
+              department: 'Security',
+              team: 'Trust & Compliance',
+              role: 'Compliance Lead',
+              level: 'L4',
+              region: 'AMER',
+              location: 'New York',
+            },
+          ],
+        },
+        {
+          name: 'Mei-Ling Zhou',
+          department: 'Data Science',
+          team: 'Platform AI',
+          role: 'Director, Platform AI',
+          level: 'L7',
+          region: 'APAC',
+          location: 'Singapore',
+          reports: [
+            {
+              name: 'Ravi Subramanian',
+              department: 'Data Science',
+              team: 'Platform AI',
+              role: 'Staff ML Engineer',
+              level: 'L6',
+              region: 'APAC',
+              location: 'Singapore',
+            },
+            {
+              name: 'Eva Kowalski',
+              department: 'Data Science',
+              team: 'Analytics Eng',
+              role: 'Senior Analytics Engineer',
+              level: 'L5',
+              region: 'EMEA',
+              location: 'Berlin',
+            },
+          ],
+        },
+      ],
+    },
+  ],
+};
+
+const ORG_BASE_SALARY_BY_LEVEL: Record<EmployeeLevel, number> = {
+  L3: 102000,
+  L4: 132000,
+  L5: 164000,
+  L6: 202000,
+  L7: 238000,
+  VP: 295000,
+};
+
+/** Generates a 4-level company hierarchy (`CEO -> VP -> Director/Lead -> Team`) for Tree Data mode. */
+export function generateOrgTreeEmployees(): Employee[] {
+  const rand = mulberry32(20261129);
+  const rows: Employee[] = [];
+  let nextId = 2001;
+
+  const visit = (spec: OrgNodeSpec, parentPath: string[], managerName: string) => {
+    const id = nextId++;
+    const path = [...parentPath, spec.name];
+    const isCeo = parentPath.length === 0;
+    const base = isCeo ? 385000 : ORG_BASE_SALARY_BY_LEVEL[spec.level];
+    const salary = Math.round((base + (rand() - 0.35) * 24000) / 500) * 500;
+    const bonusPct = isCeo
+      ? 35
+      : spec.level === 'VP'
+        ? 28
+        : spec.level === 'L7'
+          ? 22
+          : spec.level === 'L6'
+            ? 18
+            : 12;
+    const yoyDelta = Math.round(((rand() - 0.12) * 18000) / 500) * 500;
+    const totalComp = Math.round(salary * (1 + bonusPct / 100));
+    const parts = spec.name.split(' ');
+    const first = parts[0] ?? 'user';
+    const last = parts[parts.length - 1] ?? String(id);
+    const trendStart = 60 + Math.floor(rand() * 24);
+    const quarterlyTrend = Array.from({ length: 6 }, (_, k) =>
+      Math.max(30, Math.min(99, Math.round(trendStart + k * 2.5 + (rand() - 0.4) * 12))),
+    );
+    const year = 2018 + Math.floor(rand() * 7);
+    const month = String(1 + Math.floor(rand() * 12)).padStart(2, '0');
+    const day = String(1 + Math.floor(rand() * 28)).padStart(2, '0');
+
+    rows.push({
+      id,
+      name: spec.name,
+      email: makeEmail(first, last, id),
+      department: spec.department,
+      team: spec.team,
+      role: spec.role,
+      level: spec.level,
+      manager: managerName,
+      region: spec.region,
+      location: spec.location,
+      status: pickStatus(rand),
+      workMode: pick(WORK_MODES, rand),
+      performance: Number((3.8 + rand() * 1.2).toFixed(1)),
+      utilization: Math.round(70 + rand() * 26),
+      projects: Math.max(1, (spec.reports?.length ?? 0) + 1 + Math.floor(rand() * 3)),
+      quarterlyTrend,
+      certified: rand() > 0.2,
+      salary,
+      bonusPct,
+      yoyDelta,
+      totalComp,
+      hiredAt: `${year}-${month}-${day}`,
+      notes: SAMPLE_NOTES[id % SAMPLE_NOTES.length]!,
+      orgPath: path,
+    });
+
+    for (const child of spec.reports ?? []) {
+      visit(child, path, spec.name);
+    }
+  };
+
+  visit(ORG_BLUEPRINT, [], 'Board of Directors');
+  return rows;
 }
 
 export function saveGridState(storageKey: string, state: GridState): void {

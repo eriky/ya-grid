@@ -57,7 +57,14 @@ export interface RendererCallbacks<TData> {
   getPinnedTopRows: () => PinnedRenderRow<TData>[];
   getPinnedBottomRows: () => PinnedRenderRow<TData>[];
   getFilteredRowCount: () => number;
+  getVisibleRowCount: () => number;
   getTotalRowCount: () => number;
+  isTreeDataEnabled: () => boolean;
+  getTreeColumnId: () => string | null;
+  getTreeShowChildCount: () => boolean;
+  getTreeIndentPx: () => number;
+  onToggleTreeNodeExpanded: (rowId: string) => void;
+  onSetTreeNodeExpanded: (rowId: string, expanded: boolean) => void;
   getSortModel: () => SortModelItem[];
   getFilterModel: () => FilterModel;
   getQuickFilterText: () => string;
@@ -486,21 +493,16 @@ export class DomRenderer<TData = Record<string, unknown>> {
     );
     this.surfaceEl.appendChild(this.bodyViewportEl);
 
-    // Pinned Bottom Summary Rows
-    this.pinnedBottomRootEl = document.createElement('div');
-    this.pinnedBottomRootEl.className = 'ya-pinned-bottom-root';
-    this.pinnedBottomRootEl.hidden = true;
-    this.surfaceEl.appendChild(this.pinnedBottomRootEl);
-
-    // Horizontal scrollbar for the center columns, always at the bottom of the grid. The
-    // body's own horizontal scrollbar would sit below the last row (inside the vertically
-    // scrolling viewport), so it is hidden and this one is kept in sync with it.
+    // Horizontal scrollbar for the center columns, sitting cleanly at the bottom edge of the
+    // scrollable body (above the pinned summary / pagination footer). The body's own horizontal
+    // scrollbar would sit below the last row inside the vertically scrolling viewport, so it is
+    // hidden and this one is kept in sync with it.
     this.hScrollEl = document.createElement('div');
     this.hScrollEl.className = 'ya-hscroll';
     this.hScrollEl.setAttribute('aria-hidden', 'true');
     this.hScrollEl.hidden = true;
     this.hScrollLeftSpacerEl = document.createElement('div');
-    this.hScrollLeftSpacerEl.className = 'ya-hscroll-spacer';
+    this.hScrollLeftSpacerEl.className = 'ya-hscroll-spacer ya-hscroll-spacer-left';
     this.hScrollViewportEl = document.createElement('div');
     this.hScrollViewportEl.className = 'ya-hscroll-viewport';
     this.hScrollViewportEl.tabIndex = -1;
@@ -508,7 +510,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
     this.hScrollInnerEl.className = 'ya-hscroll-inner';
     this.hScrollViewportEl.appendChild(this.hScrollInnerEl);
     this.hScrollRightSpacerEl = document.createElement('div');
-    this.hScrollRightSpacerEl.className = 'ya-hscroll-spacer';
+    this.hScrollRightSpacerEl.className = 'ya-hscroll-spacer ya-hscroll-spacer-right';
     this.hScrollEl.append(
       this.hScrollLeftSpacerEl,
       this.hScrollViewportEl,
@@ -536,6 +538,12 @@ export class DomRenderer<TData = Record<string, unknown>> {
       { passive: true },
     );
     this.surfaceEl.appendChild(this.hScrollEl);
+
+    // Pinned Bottom Summary Rows
+    this.pinnedBottomRootEl = document.createElement('div');
+    this.pinnedBottomRootEl.className = 'ya-pinned-bottom-root';
+    this.pinnedBottomRootEl.hidden = true;
+    this.surfaceEl.appendChild(this.pinnedBottomRootEl);
 
     // Pagination Footer
     this.paginationEl = document.createElement('div');
@@ -644,6 +652,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
   }
 
   renderAll(): void {
+    this.syncGridRole();
     this.renderToolbar();
     this.renderHeaderGroups();
     this.renderHeader();
@@ -655,12 +664,20 @@ export class DomRenderer<TData = Record<string, unknown>> {
     this.syncHorizontalScroll();
   }
 
+  private syncGridRole(): void {
+    const nextRole = this.callbacks.isTreeDataEnabled() ? 'treegrid' : 'grid';
+    if (this.surfaceEl.getAttribute('role') !== nextRole) {
+      this.surfaceEl.setAttribute('role', nextRole);
+    }
+  }
+
   /**
    * Non-disruptive data update path for live streaming / reactive rowData changes:
    * preserves header DOM nodes, floating filter focus, pagination controls, scroll position,
    * and patches changed cells in-place whenever the displayed row order hasn't changed.
    */
-  renderDataUpdate(cellChanges?: Map<string, CellChangePatch>): void {
+  renderDataUpdate(cellChanges?: Map<string, CellChangePatch>, bodyMode?: RenderBodyMode): void {
+    this.syncGridRole();
     this.renderToolbar();
     this.updateHeaderCheckboxState();
     this.renderFloatingFilters();
@@ -677,7 +694,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
       return;
     }
 
-    this.renderBody(cellChanges, cellChanges ? 'data' : 'full');
+    this.renderBody(cellChanges, bodyMode ?? (cellChanges ? 'data' : 'full'));
     this.renderPagination();
     this.syncHorizontalScroll();
   }
@@ -790,7 +807,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
     this.renderPinnedContainer(
       this.pinnedBottomRootEl,
       bottomRows,
-      headerRows + topRows.length + this.callbacks.getFilteredRowCount() + 1,
+      headerRows + topRows.length + this.callbacks.getVisibleRowCount() + 1,
     );
     this.refreshCachedSyncCenterEls();
     this.updateAriaRowCount();
@@ -820,7 +837,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
         this.headerGroupRowCount +
           1 +
           this.pinnedTopRowCount +
-          this.callbacks.getFilteredRowCount() +
+          this.callbacks.getVisibleRowCount() +
           this.pinnedBottomRowCount,
       ),
     );
@@ -2220,6 +2237,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
         for (const cellEl of entry.cellElsByColId.values()) {
           cellEl.dataset.yaRowIndex = String(rowIdx);
         }
+        this.syncTreeRowState(entry);
 
         // Patch only specifically changed cells on this reused row
         const rowPatches =
@@ -2431,7 +2449,108 @@ export class DomRenderer<TData = Record<string, unknown>> {
     entry.centerEl = createZoneRow(zones.center, centerOffset);
     entry.rightEl = createZoneRow(zones.right, rightOffset);
     this.linkZoneRowsForAria(linkedRows);
+    this.syncTreeRowAriaAndClasses(entry);
     return entry;
+  }
+
+  private syncTreeRowAriaAndClasses(entry: PooledRowEntry<TData>): void {
+    const isTree = this.callbacks.isTreeDataEnabled();
+    const node = entry.node;
+    for (const rowEl of entry.linkedRows) {
+      rowEl.classList.toggle('ya-row-tree-parent', isTree && Boolean(node.hasChildren));
+      rowEl.classList.toggle('ya-row-tree-group', isTree && Boolean(node.isGroupRow));
+      if (rowEl.getAttribute('role') === 'row') {
+        if (isTree) {
+          rowEl.setAttribute('aria-level', String((node.treeLevel ?? 0) + 1));
+          if (node.hasChildren) {
+            rowEl.setAttribute('aria-expanded', node.expanded ? 'true' : 'false');
+          } else {
+            rowEl.removeAttribute('aria-expanded');
+          }
+        } else {
+          rowEl.removeAttribute('aria-level');
+          rowEl.removeAttribute('aria-expanded');
+        }
+      }
+    }
+  }
+
+  private syncTreeRowState(entry: PooledRowEntry<TData>): void {
+    this.syncTreeRowAriaAndClasses(entry);
+    const isTree = this.callbacks.isTreeDataEnabled();
+    const treeColId = this.callbacks.getTreeColumnId();
+    if (!isTree || !treeColId) return;
+    const cellEl = entry.cellElsByColId.get(treeColId);
+    if (!cellEl) return;
+    const wrap = cellEl.querySelector<HTMLDivElement>(':scope > .ya-tree-cell-wrap');
+    if (!wrap) return;
+    const node = entry.node;
+    const level = node.treeLevel ?? 0;
+    const indentPx = this.callbacks.getTreeIndentPx();
+    wrap.style.setProperty('--ya-tree-level', String(level));
+    wrap.style.setProperty('--ya-tree-indent', `${indentPx}px`);
+    wrap.classList.toggle('ya-tree-has-guides', level > 0);
+
+    const existingBtn = wrap.querySelector<HTMLButtonElement>(':scope > .ya-tree-toggle-btn');
+    const existingSpacer = wrap.querySelector<HTMLSpanElement>(':scope > .ya-tree-leaf-spacer');
+    const label = node.treeGroupKey ?? node.id;
+
+    if (node.hasChildren) {
+      if (existingSpacer) existingSpacer.remove();
+      if (existingBtn) {
+        existingBtn.setAttribute('aria-expanded', node.expanded ? 'true' : 'false');
+        existingBtn.setAttribute('aria-label', `Toggle ${label}`);
+      } else {
+        wrap.prepend(this.createTreeToggleButton(entry.rowId, Boolean(node.expanded), label));
+      }
+    } else {
+      if (existingBtn) existingBtn.remove();
+      if (!existingSpacer) {
+        const spacer = document.createElement('span');
+        spacer.className = 'ya-tree-leaf-spacer';
+        spacer.setAttribute('aria-hidden', 'true');
+        wrap.prepend(spacer);
+      }
+    }
+
+    const showCount = this.callbacks.getTreeShowChildCount();
+    const existingCount = wrap.querySelector<HTMLSpanElement>(':scope > .ya-tree-count');
+    if (node.hasChildren && showCount) {
+      const countText = String(node.descendantCount ?? node.childCount ?? 0);
+      if (existingCount) {
+        existingCount.textContent = countText;
+      } else {
+        const countEl = document.createElement('span');
+        countEl.className = 'ya-tree-count';
+        countEl.setAttribute('aria-hidden', 'true');
+        countEl.textContent = countText;
+        wrap.appendChild(countEl);
+      }
+    } else if (existingCount) {
+      existingCount.remove();
+    }
+  }
+
+  private createTreeToggleButton(
+    rowId: string,
+    expanded: boolean,
+    label: string,
+  ): HTMLButtonElement {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'ya-tree-toggle-btn';
+    btn.tabIndex = -1;
+    btn.setAttribute('aria-expanded', expanded ? 'true' : 'false');
+    btn.setAttribute('aria-label', `Toggle ${label}`);
+    btn.innerHTML = CHEVRON_ICON_SVG;
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.callbacks.onToggleTreeNodeExpanded(rowId);
+    });
+    btn.addEventListener('dblclick', (e) => {
+      e.stopPropagation();
+    });
+    return btn;
   }
 
   /**
@@ -2740,16 +2859,18 @@ export class DomRenderer<TData = Record<string, unknown>> {
     if (col.wrapText) cell.classList.add('ya-cell-wrap');
 
     if (col.isSelectionColumn) {
-      const cb = document.createElement('input');
-      cb.type = 'checkbox';
-      cb.className = 'ya-checkbox';
-      cb.checked = node.selected;
-      cb.setAttribute('aria-label', `Select row ${rowIndex + 1}`);
-      cb.addEventListener('click', (e) => {
-        e.stopPropagation();
-        this.callbacks.onToggleRowSelection(entry.node, e.shiftKey);
-      });
-      cell.appendChild(cb);
+      if (!node.isGroupRow) {
+        const cb = document.createElement('input');
+        cb.type = 'checkbox';
+        cb.className = 'ya-checkbox';
+        cb.checked = node.selected;
+        cb.setAttribute('aria-label', `Select row ${rowIndex + 1}`);
+        cb.addEventListener('click', (e) => {
+          e.stopPropagation();
+          this.callbacks.onToggleRowSelection(entry.node, e.shiftKey);
+        });
+        cell.appendChild(cb);
+      }
       return cell;
     }
 
@@ -3112,14 +3233,64 @@ export class DomRenderer<TData = Record<string, unknown>> {
       this.appliedCellClasses.delete(cell);
     }
 
+    const isTreeCell =
+      this.callbacks.isTreeDataEnabled() && col.colId === this.callbacks.getTreeColumnId();
+    cell.classList.toggle('ya-tree-cell', isTreeCell);
+
+    const displayText =
+      isTreeCell && node.isGroupRow && !formattedValue ? (node.treeGroupKey ?? '') : formattedValue;
+
+    let contentTarget: HTMLElement = cell;
+    if (isTreeCell) {
+      if (existingHandle?.update) {
+        const existingContent = cell.querySelector<HTMLElement>(
+          ':scope > .ya-tree-cell-wrap > .ya-tree-content',
+        );
+        if (existingContent) contentTarget = existingContent;
+      } else {
+        const wrap = document.createElement('div');
+        wrap.className = 'ya-tree-cell-wrap';
+        const level = node.treeLevel ?? 0;
+        const indentPx = this.callbacks.getTreeIndentPx();
+        wrap.style.setProperty('--ya-tree-level', String(level));
+        wrap.style.setProperty('--ya-tree-indent', `${indentPx}px`);
+        if (level > 0) wrap.classList.add('ya-tree-has-guides');
+
+        if (node.hasChildren) {
+          const label = node.treeGroupKey ?? (displayText || node.id);
+          wrap.appendChild(this.createTreeToggleButton(node.id, Boolean(node.expanded), label));
+        } else {
+          const spacer = document.createElement('span');
+          spacer.className = 'ya-tree-leaf-spacer';
+          spacer.setAttribute('aria-hidden', 'true');
+          wrap.appendChild(spacer);
+        }
+
+        const contentEl = document.createElement('div');
+        contentEl.className = 'ya-tree-content';
+        wrap.appendChild(contentEl);
+
+        if (node.hasChildren && this.callbacks.getTreeShowChildCount()) {
+          const countEl = document.createElement('span');
+          countEl.className = 'ya-tree-count';
+          countEl.setAttribute('aria-hidden', 'true');
+          countEl.textContent = String(node.descendantCount ?? node.childCount ?? 0);
+          wrap.appendChild(countEl);
+        }
+
+        cell.appendChild(wrap);
+        contentTarget = contentEl;
+      }
+    }
+
     const params: CellRendererParams<TData, unknown> = {
       value: rawValue,
-      formattedValue,
+      formattedValue: displayText,
       data: node.data,
       node,
       colDef: col,
       api,
-      eGridCell: cell,
+      eGridCell: contentTarget,
     };
 
     if (existingHandle?.update) {
@@ -3129,7 +3300,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
 
     const mountAdapter = this.callbacks.getMountAdapter();
     if (mountAdapter?.canMount(col.cellRenderer, col.colId)) {
-      const handle = mountAdapter.mount(cell, col.cellRenderer, params);
+      const handle = mountAdapter.mount(contentTarget, col.cellRenderer, params);
       this.mountedHandleMap.set(handleKey, handle);
       return;
     }
@@ -3139,20 +3310,20 @@ export class DomRenderer<TData = Record<string, unknown>> {
         params,
       );
       if (result instanceof HTMLElement) {
-        cell.appendChild(result);
+        contentTarget.appendChild(result);
       } else if (typeof result === 'string') {
         const span = document.createElement('span');
         span.className = 'ya-cell-value';
         span.textContent = result;
-        cell.appendChild(span);
+        contentTarget.appendChild(span);
       }
       return;
     }
 
     const span = document.createElement('span');
     span.className = 'ya-cell-value';
-    span.textContent = formattedValue;
-    cell.appendChild(span);
+    span.textContent = displayText;
+    contentTarget.appendChild(span);
   }
 
   renderPagination(): void {
@@ -3355,8 +3526,12 @@ export class DomRenderer<TData = Record<string, unknown>> {
     const overflow = maxScroll > 1;
     this.hScrollEl.hidden = !overflow;
     if (!overflow) return;
-    this.hScrollLeftSpacerEl.style.width = `${this.bodyLeftEl.offsetWidth}px`;
-    this.hScrollRightSpacerEl.style.width = `${this.bodyRightEl.offsetWidth}px`;
+    const leftW = this.bodyLeftEl.offsetWidth;
+    const rightW = this.bodyRightEl.offsetWidth;
+    this.hScrollLeftSpacerEl.style.width = `${leftW}px`;
+    this.hScrollRightSpacerEl.style.width = `${rightW}px`;
+    this.hScrollLeftSpacerEl.classList.toggle('ya-hscroll-spacer-active', leftW > 0);
+    this.hScrollRightSpacerEl.classList.toggle('ya-hscroll-spacer-active', rightW > 0);
     this.hScrollInnerEl.style.width = `${this.bodyCenterInnerEl.scrollWidth}px`;
     const left = this.bodyCenterEl.scrollLeft;
     this.lastSyncedBarScrollLeft = left;
@@ -3495,6 +3670,40 @@ export class DomRenderer<TData = Record<string, unknown>> {
       onCopy: (rowIndex, colIndex) => this.callbacks.onCopy(rowIndex, colIndex),
       onUndo: () => this.callbacks.onUndo(),
       onRedo: () => this.callbacks.onRedo(),
+      onTreeArrowRight: (rowIndex, colIndex) => {
+        if (!this.callbacks.isTreeDataEnabled()) return false;
+        const col = this.callbacks.getDisplayedColumnsFlat()[colIndex];
+        if (!col || col.colId !== this.callbacks.getTreeColumnId()) return false;
+        const node = this.callbacks.getDisplayedRows()[rowIndex];
+        if (node?.hasChildren && !node.expanded) {
+          this.callbacks.onSetTreeNodeExpanded(node.id, true);
+          this.focusGridCell({ rowIndex, colIndex });
+          return true;
+        }
+        return false;
+      },
+      onTreeArrowLeft: (rowIndex, colIndex) => {
+        if (!this.callbacks.isTreeDataEnabled()) return false;
+        const col = this.callbacks.getDisplayedColumnsFlat()[colIndex];
+        if (!col || col.colId !== this.callbacks.getTreeColumnId()) return false;
+        const rows = this.callbacks.getDisplayedRows();
+        const node = rows[rowIndex];
+        if (!node) return false;
+        if (node.hasChildren && node.expanded) {
+          this.callbacks.onSetTreeNodeExpanded(node.id, false);
+          this.focusGridCell({ rowIndex, colIndex });
+          return true;
+        }
+        if (node.parentId) {
+          const parentIdx = rows.findIndex((r) => r.id === node.parentId);
+          if (parentIdx >= 0) {
+            this.keyboardNav.setPosition({ rowIndex: parentIdx, colIndex });
+            this.focusGridCell({ rowIndex: parentIdx, colIndex });
+            return true;
+          }
+        }
+        return false;
+      },
     });
   }
 

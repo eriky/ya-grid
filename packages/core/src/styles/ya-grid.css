@@ -43,6 +43,9 @@
     --ya-danger-dark: #f87171;
     --ya-purple-light: #6d28d9;
     --ya-purple-dark: #c084fc;
+    --ya-scrollbar-thumb-light: #64748b;
+    --ya-scrollbar-thumb-dark: #7c8ea6;
+    --ya-scrollbar-track: transparent;
 
     /* Fallback defaults (light mode) */
     --ya-bg: var(--ya-bg-light);
@@ -65,6 +68,7 @@
     --ya-warning: var(--ya-warning-light);
     --ya-danger: var(--ya-danger-light);
     --ya-purple: var(--ya-purple-light);
+    --ya-scrollbar-thumb: var(--ya-scrollbar-thumb-light);
 
     /* Typography & sizing tokens */
     --ya-font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
@@ -106,6 +110,7 @@
       --ya-warning: var(--ya-warning-dark);
       --ya-danger: var(--ya-danger-dark);
       --ya-purple: var(--ya-purple-dark);
+      --ya-scrollbar-thumb: var(--ya-scrollbar-thumb-dark);
     }
   }
 
@@ -141,6 +146,10 @@
       --ya-warning: light-dark(var(--ya-warning-light), var(--ya-warning-dark));
       --ya-danger: light-dark(var(--ya-danger-light), var(--ya-danger-dark));
       --ya-purple: light-dark(var(--ya-purple-light), var(--ya-purple-dark));
+      --ya-scrollbar-thumb: light-dark(
+        var(--ya-scrollbar-thumb-light),
+        var(--ya-scrollbar-thumb-dark)
+      );
     }
   }
 
@@ -167,6 +176,7 @@
     --ya-warning: var(--ya-warning-light);
     --ya-danger: var(--ya-danger-light);
     --ya-purple: var(--ya-purple-light);
+    --ya-scrollbar-thumb: var(--ya-scrollbar-thumb-light);
     background-color: var(--ya-bg);
     color: var(--ya-text-primary);
     accent-color: var(--ya-accent);
@@ -194,6 +204,7 @@
     --ya-warning: var(--ya-warning-dark);
     --ya-danger: var(--ya-danger-dark);
     --ya-purple: var(--ya-purple-dark);
+    --ya-scrollbar-thumb: var(--ya-scrollbar-thumb-dark);
     background-color: var(--ya-bg);
     color: var(--ya-text-primary);
     accent-color: var(--ya-accent);
@@ -528,7 +539,8 @@
   }
 
   .ya-grid.ya-scrolled-left .ya-zone-left::after,
-  .ya-grid.ya-scrolled-left .ya-body-left::after {
+  .ya-grid.ya-scrolled-left .ya-body-left::after,
+  .ya-grid.ya-scrolled-left .ya-hscroll-spacer-left.ya-hscroll-spacer-active::after {
     content: "";
     position: absolute;
     top: 0;
@@ -540,7 +552,8 @@
   }
 
   .ya-grid.ya-scrolled-right .ya-zone-right::before,
-  .ya-grid.ya-scrolled-right .ya-body-right::before {
+  .ya-grid.ya-scrolled-right .ya-body-right::before,
+  .ya-grid.ya-scrolled-right .ya-hscroll-spacer-right.ya-hscroll-spacer-active::before {
     content: "";
     position: absolute;
     top: 0;
@@ -818,11 +831,13 @@
     /* Always reserve the vertical scrollbar's space; the header, filter, pinned and
        scrollbar rows reserve the same gutter so right-pinned columns stay aligned */
     scrollbar-gutter: stable;
+    scrollbar-width: thin;
+    scrollbar-color: var(--ya-scrollbar-thumb) var(--ya-scrollbar-track);
     /* The renderer keeps the visible rows in place itself when rows above them change
        height; the browser's own scroll anchoring would apply the same correction twice */
     overflow-anchor: none;
     display: flex;
-    align-items: flex-start;
+    align-items: stretch;
     background-color: var(--ya-bg);
   }
 
@@ -830,6 +845,7 @@
   .ya-body-right {
     position: relative;
     flex-shrink: 0;
+    min-height: 100%;
     z-index: 2;
     background-color: var(--ya-bg);
   }
@@ -845,10 +861,11 @@
   .ya-body-center {
     flex: 1 1 auto;
     min-width: 0;
+    min-height: 100%;
     overflow-x: auto;
     overflow-y: hidden;
     overscroll-behavior-x: contain;
-    /* Scrolled through .ya-hscroll at the bottom of the grid (and trackpad/wheel/touch) */
+    /* Scrolled through .ya-hscroll at the bottom of the body viewport (and trackpad/wheel/touch) */
     scrollbar-width: none;
   }
 
@@ -861,13 +878,23 @@
     display: flex;
     flex-shrink: 0;
     background-color: var(--ya-bg);
-    border-top: 1px solid var(--ya-border-color);
     overflow: hidden;
     scrollbar-gutter: stable;
   }
 
   .ya-hscroll-spacer {
+    position: relative;
     flex-shrink: 0;
+    z-index: 2;
+    background-color: var(--ya-bg);
+  }
+
+  .ya-hscroll-spacer-left.ya-hscroll-spacer-active {
+    border-right: 1px solid var(--ya-border-strong);
+  }
+
+  .ya-hscroll-spacer-right.ya-hscroll-spacer-active {
+    border-left: 1px solid var(--ya-border-strong);
   }
 
   .ya-hscroll-viewport {
@@ -876,8 +903,35 @@
     overflow-x: auto;
     overflow-y: hidden;
     overscroll-behavior-x: contain;
+    scrollbar-width: thin;
+    scrollbar-color: var(--ya-scrollbar-thumb) var(--ya-scrollbar-track);
     /* Room for overlay scrollbars (macOS), which take no layout space of their own */
     min-height: 10px;
+  }
+
+  /* Legacy WebKit fallback when standard scrollbar-color is unsupported */
+  @supports not (scrollbar-color: auto) {
+    .ya-body-viewport,
+    .ya-hscroll-viewport {
+      scrollbar-width: auto;
+    }
+
+    .ya-body-viewport::-webkit-scrollbar,
+    .ya-hscroll-viewport::-webkit-scrollbar {
+      width: 8px;
+      height: 8px;
+    }
+
+    .ya-body-viewport::-webkit-scrollbar-thumb,
+    .ya-hscroll-viewport::-webkit-scrollbar-thumb {
+      background: var(--ya-scrollbar-thumb);
+      border-radius: 999px;
+    }
+
+    .ya-body-viewport::-webkit-scrollbar-track,
+    .ya-hscroll-viewport::-webkit-scrollbar-track {
+      background: var(--ya-scrollbar-track);
+    }
   }
 
   .ya-hscroll-inner {
@@ -1004,11 +1058,15 @@
   }
 
   .ya-pinned-top-root {
-    border-bottom: 2px solid var(--ya-border-strong);
+    border-bottom: 1px solid var(--ya-border-strong);
+    box-shadow: 0 1px 3px color-mix(in srgb, var(--ya-shadow-color) 45%, transparent);
+    z-index: 3;
   }
 
   .ya-pinned-bottom-root {
-    border-top: 2px solid var(--ya-border-strong);
+    border-top: 1px solid var(--ya-border-strong);
+    box-shadow: 0 -1px 3px color-mix(in srgb, var(--ya-shadow-color) 45%, transparent);
+    z-index: 3;
   }
 
   .ya-pinned-row-wrap {
@@ -1019,6 +1077,7 @@
   .ya-row.ya-row-pinned-summary {
     background-color: var(--ya-surface);
     font-weight: 600;
+    font-variant-numeric: tabular-nums;
     color: var(--ya-text-primary);
   }
 
@@ -1371,10 +1430,11 @@
     justify-content: space-between;
     flex-wrap: wrap;
     gap: 10px;
-    padding: 8px 12px;
+    padding: 7px 12px;
     background-color: var(--ya-surface);
     border-top: 1px solid var(--ya-border-color);
     font-size: 12.5px;
+    font-variant-numeric: tabular-nums;
     color: var(--ya-text-secondary);
     flex-shrink: 0;
   }
@@ -1892,5 +1952,143 @@
     align-items: center;
     justify-content: center;
     flex-shrink: 0;
+  }
+
+  /* ================= Tree Data (Hierarchical Rows) ================= */
+  .ya-row.ya-row-tree-group {
+    background-color: var(--ya-surface);
+    font-weight: 600;
+  }
+
+  .ya-row.ya-row-tree-group.ya-row-hovered {
+    background-color: var(--ya-row-hover);
+  }
+
+  .ya-tree-cell-wrap {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    width: 100%;
+    height: 100%;
+    min-inline-size: 0;
+    padding-inline-start: calc(var(--ya-tree-level, 0) * var(--ya-tree-indent, 22px));
+  }
+
+  .ya-tree-cell-wrap.ya-tree-has-guides {
+    background-image: repeating-linear-gradient(
+      to right,
+      transparent 0,
+      transparent 11px,
+      color-mix(in srgb, var(--ya-border-strong) 65%, transparent) 11px,
+      color-mix(in srgb, var(--ya-border-strong) 65%, transparent) 12px,
+      transparent 12px,
+      transparent var(--ya-tree-indent, 22px)
+    );
+    background-repeat: no-repeat;
+    background-size: calc(var(--ya-tree-level, 0) * var(--ya-tree-indent, 22px)) 100%;
+    background-position: left top;
+  }
+
+  .ya-tree-toggle-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    min-inline-size: 24px;
+    min-block-size: 24px;
+    padding: 0;
+    border: none;
+    border-radius: 5px;
+    background: transparent;
+    color: var(--ya-text-secondary);
+    cursor: pointer;
+    transition:
+      background-color 120ms ease,
+      color 120ms ease;
+  }
+
+  .ya-tree-toggle-btn:hover {
+    background-color: var(--ya-accent-subtle);
+    color: var(--ya-accent);
+  }
+
+  .ya-tree-toggle-btn:focus-visible {
+    outline: var(--ya-focus-ring);
+    outline-offset: -1px;
+  }
+
+  .ya-tree-toggle-btn svg {
+    transition: transform 140ms ease;
+  }
+
+  .ya-tree-toggle-btn[aria-expanded="true"] svg {
+    transform: rotate(90deg);
+  }
+
+  .ya-tree-leaf-spacer {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    inline-size: 24px;
+    block-size: 24px;
+  }
+
+  .ya-tree-leaf-spacer::before {
+    content: "";
+    inline-size: 4px;
+    block-size: 4px;
+    border-radius: 999px;
+    background-color: var(--ya-border-strong);
+  }
+
+  .ya-tree-content {
+    display: flex;
+    align-items: center;
+    flex: 1 1 auto;
+    min-inline-size: 0;
+    overflow: hidden;
+  }
+
+  .ya-row-tree-parent .ya-tree-content {
+    font-weight: 600;
+  }
+
+  .ya-tree-count {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    min-inline-size: 20px;
+    height: 18px;
+    padding: 0 6px;
+    border-radius: 999px;
+    background-color: var(--ya-surface);
+    border: 1px solid var(--ya-border-color);
+    color: var(--ya-text-secondary);
+    font-size: 11px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    line-height: 1;
+  }
+
+  .ya-grid[data-ya-density="compact"] .ya-pagination {
+    padding: 5px 10px;
+    font-size: 12px;
+  }
+
+  .ya-grid[data-ya-density="compact"] .ya-page-btn,
+  .ya-grid[data-ya-density="compact"] .ya-page-size-select {
+    height: 24px;
+    min-width: 24px;
+    font-size: 12px;
+  }
+
+  .ya-grid[data-ya-density="compact"] .ya-tree-count {
+    height: 16px;
+    min-inline-size: 18px;
+    padding: 0 5px;
+    font-size: 10.5px;
   }
 }

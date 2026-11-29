@@ -29,6 +29,7 @@ import {
   formatRating,
   formatSalary,
   generateLargeEmployees,
+  generateOrgTreeEmployees,
   getDemoThemeClass,
   LEVELS,
   LOCATIONS,
@@ -261,11 +262,14 @@ export function App() {
     setDatasetMode(mode);
     if (mode === 'standard') {
       setEmployees(SAMPLE_EMPLOYEES.map((e) => ({ ...e })));
+    } else if (mode === 'orgTree') {
+      setEmployees(generateOrgTreeEmployees());
     } else if (mode === 'virtual10k') {
       setEmployees(generateLargeEmployees(10000));
     } else if (mode === 'virtual50k') {
       setEmployees(generateLargeEmployees(50000));
     }
+    gridApiRef.current?.setColumnWidth('name', mode === 'orgTree' ? 256 : 172);
   };
 
   const columnDefs = useMemo<ColumnDefItem<Employee>[]>(() => {
@@ -559,11 +563,15 @@ export function App() {
                   iconOnly: true,
                   disabled: () => datasetMode === 'serverSide',
                   onClick: ({ data }) => {
+                    const copyName = `${data.name} (Copy)`;
                     const clone: Employee = {
                       ...data,
                       id: nextCloneIdRef.current++,
-                      name: `${data.name} (Copy)`,
+                      name: copyName,
                       quarterlyTrend: [...data.quarterlyTrend],
+                      ...(data.orgPath
+                        ? { orgPath: [...data.orgPath.slice(0, -1), copyName] }
+                        : {}),
                     };
                     setEmployees((prev) => {
                       const idx = prev.findIndex((r) => r.id === data.id);
@@ -607,6 +615,7 @@ export function App() {
   });
 
   const paginationEnabled = datasetMode === 'standard' || datasetMode === 'serverSide';
+  const isOrgTree = datasetMode === 'orgTree';
 
   return (
     <main
@@ -629,8 +638,8 @@ export function App() {
         <div>
           <h1 style={{ margin: 0, fontSize: 22 }}>YA-Grid — React Playground</h1>
           <p style={{ margin: '4px 0 0', color: '#64748b', fontSize: 13.5 }}>
-            24 columns · Sparklines · Bars · Accounting currency · Row actions · 500–50k rows ·
-            Server-side 100k
+            24 columns · Org Tree · Sparklines · Bars · Accounting currency · Row actions · 500–50k
+            rows · Server-side 100k
           </p>
         </div>
 
@@ -642,10 +651,30 @@ export function App() {
             onChange={(e) => handleDatasetChange(e.target.value as DatasetMode)}
           >
             <option value="standard">Data: 500 rows (Paginated)</option>
+            <option value="orgTree">Data: Org Tree (VP → Lead → Team)</option>
             <option value="virtual10k">Data: 10,000 rows (Virtualized)</option>
             <option value="virtual50k">Data: 50,000 rows (Virtualized)</option>
             <option value="serverSide">Data: Server-Side (100k async)</option>
           </select>
+
+          {isOrgTree && (
+            <>
+              <button
+                type="button"
+                onClick={() => gridApiRef.current?.expandAllTreeNodes()}
+                style={toggleBtnStyle(false, false)}
+              >
+                Expand All
+              </button>
+              <button
+                type="button"
+                onClick={() => gridApiRef.current?.collapseAllTreeNodes()}
+                style={toggleBtnStyle(false, false)}
+              >
+                Collapse All
+              </button>
+            </>
+          )}
 
           <button
             type="button"
@@ -716,6 +745,10 @@ export function App() {
           serverSideDatasource={serverDatasource}
           masterDetail
           detailCellRenderer={EmployeeDetailPanel}
+          treeData={isOrgTree}
+          getDataPath={(row) => row.orgPath ?? [row.name]}
+          treeColumnId="name"
+          groupDefaultExpanded={2}
           pinnedBottomSummary={PINNED_SUMMARY_CONFIG}
           globalSearch={GLOBAL_SEARCH_CONFIG}
           columnChooser

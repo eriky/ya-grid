@@ -67,6 +67,7 @@ export type {
   StateChangedEvent,
   TextFilterModel,
   TextFilterOperator,
+  TreeNodeToggledEvent,
   ValueFormatterParams,
   ValueGetterParams,
   ValueParserParams,

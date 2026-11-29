@@ -39,6 +39,7 @@ import {
   formatRating,
   formatSalary,
   generateLargeEmployees,
+  generateOrgTreeEmployees,
   getDemoThemeClass,
   LEVELS,
   LOCATIONS,
@@ -94,18 +95,24 @@ const COLUMN_TYPES: Record<string, ColumnTypeDef<Employee>> = {
         <div>
           <h1>YA-Grid — Angular Playground</h1>
           <p>
-            24 columns · Sparklines · Bars · Accounting currency · Row actions · 500–50k rows ·
-            Server-side 100k
+            24 columns · Org Tree · Sparklines · Bars · Accounting currency · Row actions · 500–50k
+            rows · Server-side 100k
           </p>
         </div>
 
         <div class="controls">
           <select [value]="datasetMode()" (change)="onDatasetChange($event)" aria-label="Dataset mode">
             <option value="standard">Data: 500 rows (Paginated)</option>
+            <option value="orgTree">Data: Org Tree (VP → Lead → Team)</option>
             <option value="virtual10k">Data: 10,000 rows (Virtualized)</option>
             <option value="virtual50k">Data: 50,000 rows (Virtualized)</option>
             <option value="serverSide">Data: Server-Side (100k async)</option>
           </select>
+
+          @if (isOrgTree()) {
+            <button type="button" class="toggle-btn" (click)="expandAllTree()">Expand All</button>
+            <button type="button" class="toggle-btn" (click)="collapseAllTree()">Collapse All</button>
+          }
 
           <button
             type="button"
@@ -159,6 +166,10 @@ const COLUMN_TYPES: Record<string, ColumnTypeDef<Employee>> = {
           [rowModelType]="rowModelType()"
           [serverSideDatasource]="serverDatasource"
           [masterDetail]="true"
+          [treeData]="isOrgTree()"
+          [getDataPath]="getDataPath"
+          treeColumnId="name"
+          [groupDefaultExpanded]="2"
           [pinnedBottomSummary]="pinnedSummaryConfig"
           [globalSearch]="globalSearchConfig"
           [columnChooser]="true"
@@ -462,6 +473,7 @@ export class AppComponent {
   readonly paginationEnabled = computed(
     () => this.datasetMode() === 'standard' || this.datasetMode() === 'serverSide',
   );
+  readonly isOrgTree = computed(() => this.datasetMode() === 'orgTree');
 
   readonly serverDatasource = createMockServerDatasource(100000);
   readonly savedState: Partial<GridState> = loadSavedGridState(STATE_KEY) ?? {};
@@ -484,6 +496,7 @@ export class AppComponent {
   readonly columnTypes = COLUMN_TYPES;
 
   readonly getRowId = ({ data }: { data: Employee }) => String(data.id);
+  readonly getDataPath = (data: Employee) => data.orgPath ?? [data.name];
 
   readonly columnDefs = computed<ColumnDefItem<Employee>[]>(() => {
     const wrap = this.wrapText();
@@ -775,11 +788,15 @@ export class AppComponent {
                   iconOnly: true,
                   disabled: () => this.datasetMode() === 'serverSide',
                   onClick: ({ data }) => {
+                    const copyName = `${data.name} (Copy)`;
                     const clone: Employee = {
                       ...data,
                       id: this.nextCloneId++,
-                      name: `${data.name} (Copy)`,
+                      name: copyName,
                       quarterlyTrend: [...data.quarterlyTrend],
+                      ...(data.orgPath
+                        ? { orgPath: [...data.orgPath.slice(0, -1), copyName] }
+                        : {}),
                     };
                     this.employees.update((prev) => {
                       const idx = prev.findIndex((r) => r.id === data.id);
@@ -840,11 +857,22 @@ export class AppComponent {
     this.datasetMode.set(mode);
     if (mode === 'standard') {
       this.employees.set(SAMPLE_EMPLOYEES.map((e) => ({ ...e })));
+    } else if (mode === 'orgTree') {
+      this.employees.set(generateOrgTreeEmployees());
     } else if (mode === 'virtual10k') {
       this.employees.set(generateLargeEmployees(10000));
     } else if (mode === 'virtual50k') {
       this.employees.set(generateLargeEmployees(50000));
     }
+    this.gridApi?.setColumnWidth('name', mode === 'orgTree' ? 256 : 172);
+  }
+
+  expandAllTree(): void {
+    this.gridApi?.expandAllTreeNodes();
+  }
+
+  collapseAllTree(): void {
+    this.gridApi?.collapseAllTreeNodes();
   }
 
   toggleLiveUpdates(): void {

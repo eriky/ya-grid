@@ -37,6 +37,7 @@ import {
   type SortChangedEvent,
   type SortModelItem,
   type StateChangedEvent,
+  type TreeNodeToggledEvent,
   VANILLA_RENDERER_SYMBOL,
   type VanillaCellRendererFn,
   type VirtualizationConfig,
@@ -373,6 +374,11 @@ const OPTION_KEYS = [
   'masterDetail',
   'detailRowHeight',
   'detailCellRenderer',
+  'treeData',
+  'treeColumnId',
+  'groupDefaultExpanded',
+  'treeShowChildCount',
+  'treeIndentPx',
   'pinnedTopRowData',
   'pinnedBottomRowData',
   'pinnedBottomSummary',
@@ -433,6 +439,15 @@ export const YaGrid = defineComponent({
       type: [Function, Object, String] as PropType<DetailCellRenderer<any>>,
       default: undefined,
     },
+    treeData: { type: Boolean as PropType<boolean | undefined>, default: undefined },
+    getDataPath: {
+      type: Function as PropType<(data: any) => string[]>,
+      default: undefined,
+    },
+    treeColumnId: { type: String, default: undefined },
+    groupDefaultExpanded: { type: Number, default: undefined },
+    treeShowChildCount: { type: Boolean as PropType<boolean | undefined>, default: undefined },
+    treeIndentPx: { type: Number, default: undefined },
     pinnedTopRowData: { type: Array as PropType<any[]>, default: undefined },
     pinnedBottomRowData: { type: Array as PropType<any[]>, default: undefined },
     pinnedBottomSummary: {
@@ -497,6 +512,7 @@ export const YaGrid = defineComponent({
     paginationChanged: (_e: PaginationChangedEvent<any>) => true,
     stateChanged: (_e: StateChangedEvent<any>) => true,
     rowDetailToggled: (_e: RowDetailToggledEvent<any>) => true,
+    treeNodeToggled: (_e: TreeNodeToggledEvent<any>) => true,
   },
   setup(props, { emit, slots, expose, attrs }) {
     const hostRef = ref<HTMLDivElement | null>(null);
@@ -590,6 +606,7 @@ export const YaGrid = defineComponent({
       props.getRowId ? props.getRowId(p) : String(p.index);
     const isRowMasterWrapper = (data: any, node: RowNode<any>) =>
       props.isRowMaster ? props.isRowMaster(data, node) : true;
+    const getDataPathWrapper = (data: any) => (props.getDataPath ? props.getDataPath(data) : []);
 
     // detailCellRenderer: an inline function changes identity on every parent render, and
     // sending it would make the grid re-render (and remount) every row. The grid gets a
@@ -630,6 +647,7 @@ export const YaGrid = defineComponent({
       onPaginationChanged: (e) => emit('paginationChanged', e),
       onStateChanged: (e) => emit('stateChanged', e),
       onRowDetailToggled: (e) => emit('rowDetailToggled', e),
+      onTreeNodeToggled: (e) => emit('treeNodeToggled', e),
     };
 
     /** Grid options for the current props. Reads props shallowly (tracked by the watcher). */
@@ -646,6 +664,7 @@ export const YaGrid = defineComponent({
       out.detailCellRenderer = detailOption();
       out.getRowId = typeof props.getRowId === 'function' ? getRowIdWrapper : undefined;
       out.isRowMaster = typeof props.isRowMaster === 'function' ? isRowMasterWrapper : undefined;
+      out.getDataPath = typeof props.getDataPath === 'function' ? getDataPathWrapper : undefined;
       return out;
     };
 

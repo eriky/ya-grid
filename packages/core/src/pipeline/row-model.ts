@@ -9,14 +9,19 @@ import type {
 } from '../api/types.js';
 import { filterRowNodes, getFormattedCellValue, getRawCellValue } from './filter-engine.js';
 import { sortRowNodes } from './sort-engine.js';
+import { buildTreeResult, clearTreeMetadata, type TreeBuildConfig } from './tree-model.js';
 
 export class RowModel<TData = Record<string, unknown>> {
   private mode: RowModelType = 'clientSide';
   private allNodes: RowNode<TData>[] = [];
   private nodeById = new Map<string, RowNode<TData>>();
+  private treeNodeById = new Map<string, RowNode<TData>>();
   private filteredNodes: RowNode<TData>[] = [];
+  private realFilteredNodes: RowNode<TData>[] = [];
   private sortedNodes: RowNode<TData>[] = [];
   private displayedNodes: RowNode<TData>[] = [];
+  private treeExpandableIds: string[] = [];
+  private treeExpandedIds: string[] = [];
 
   private serverTotalRows = 0;
   private serverDistinctValues: Record<string, string[]> = {};
@@ -137,8 +142,12 @@ export class RowModel<TData = Record<string, unknown>> {
 
     this.allNodes = nextNodes;
     this.nodeById = nextMap;
+    this.treeNodeById.clear();
+    this.treeExpandableIds = [];
+    this.treeExpandedIds = [];
     this.distinctCache.clear();
     this.filteredNodes = nextNodes;
+    this.realFilteredNodes = nextNodes;
     this.sortedNodes = nextNodes;
     this.displayedNodes = nextNodes;
   }
@@ -181,6 +190,7 @@ export class RowModel<TData = Record<string, unknown>> {
     quickFilterText: string,
     sortModel: SortModelItem[],
     api: GridApi<TData>,
+    treeConfig?: TreeBuildConfig<TData> | null,
   ): void {
     // Recompute runs after every data change, including in-place cell edits
     this.distinctCache.clear();
@@ -190,8 +200,39 @@ export class RowModel<TData = Record<string, unknown>> {
       });
       return;
     }
-    this.filteredNodes = filterRowNodes(this.allNodes, columns, filterModel, quickFilterText, api);
-    this.sortedNodes = sortRowNodes(this.filteredNodes, sortModel, columns, api);
+    if (treeConfig) {
+      const res = buildTreeResult(
+        this.allNodes,
+        columns,
+        filterModel,
+        quickFilterText,
+        sortModel,
+        api,
+        treeConfig,
+      );
+      this.filteredNodes = res.flattenedNodes;
+      this.realFilteredNodes = res.realFilteredNodes;
+      this.sortedNodes = res.flattenedNodes;
+      this.treeNodeById = res.nodeById;
+      this.treeExpandableIds = res.expandableIds;
+      this.treeExpandedIds = res.expandedIds;
+    } else {
+      if (this.treeNodeById.size > 0) {
+        clearTreeMetadata(this.allNodes);
+        this.treeNodeById.clear();
+        this.treeExpandableIds = [];
+        this.treeExpandedIds = [];
+      }
+      this.filteredNodes = filterRowNodes(
+        this.allNodes,
+        columns,
+        filterModel,
+        quickFilterText,
+        api,
+      );
+      this.realFilteredNodes = this.filteredNodes;
+      this.sortedNodes = sortRowNodes(this.filteredNodes, sortModel, columns, api);
+    }
     this.sliceDisplayedRows();
   }
 
@@ -232,8 +273,16 @@ export class RowModel<TData = Record<string, unknown>> {
     return this.filteredNodes;
   }
 
+  getRealFilteredNodes(): RowNode<TData>[] {
+    return this.realFilteredNodes;
+  }
+
   getFilteredCount(): number {
-    return this.mode === 'serverSide' ? this.serverTotalRows : this.filteredNodes.length;
+    return this.mode === 'serverSide' ? this.serverTotalRows : this.realFilteredNodes.length;
+  }
+
+  getVisibleRowCount(): number {
+    return this.mode === 'serverSide' ? this.serverTotalRows : this.sortedNodes.length;
   }
 
   getTotalCount(): number {
@@ -249,7 +298,15 @@ export class RowModel<TData = Record<string, unknown>> {
   }
 
   getNodeById(id: string): RowNode<TData> | undefined {
-    return this.nodeById.get(id);
+    return this.nodeById.get(id) ?? this.treeNodeById.get(id);
+  }
+
+  getExpandableTreeNodeIds(): string[] {
+    return [...this.treeExpandableIds];
+  }
+
+  getExpandedTreeNodeIds(): string[] {
+    return [...this.treeExpandedIds];
   }
 
   getPaginationState(): PaginationState {

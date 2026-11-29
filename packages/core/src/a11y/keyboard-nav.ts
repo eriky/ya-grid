@@ -14,6 +14,8 @@ export interface KeyboardNavCallbacks {
   onCopy?: (rowIndex: number, colIndex: number) => void;
   onUndo?: () => boolean;
   onRedo?: () => boolean;
+  onTreeArrowRight?: (rowIndex: number, colIndex: number) => boolean;
+  onTreeArrowLeft?: (rowIndex: number, colIndex: number) => boolean;
 }
 
 export class KeyboardNavigationController {
@@ -86,10 +88,18 @@ export class KeyboardNavigationController {
 
     switch (event.key) {
       case 'ArrowRight':
+        if (rowIndex >= 0 && callbacks.onTreeArrowRight?.(rowIndex, colIndex)) {
+          event.preventDefault();
+          return;
+        }
         nextCol = Math.min(colCount - 1, colIndex + 1);
         handled = true;
         break;
       case 'ArrowLeft':
+        if (rowIndex >= 0 && callbacks.onTreeArrowLeft?.(rowIndex, colIndex)) {
+          event.preventDefault();
+          return;
+        }
         nextCol = Math.max(0, colIndex - 1);
         handled = true;
         break;
