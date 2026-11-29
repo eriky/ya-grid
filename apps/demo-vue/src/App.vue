@@ -43,7 +43,7 @@ import {
 } from './demo-data';
 import SalaryBar from './SalaryBar.vue';
 
-const STATE_KEY = 'ya-grid-demo-state-v5';
+const STATE_KEY = 'ya-grid-demo-state-v6';
 
 const DEFAULT_COL_DEF: Partial<ColDef<Employee>> = {
   sortable: true,
@@ -368,6 +368,7 @@ const columnDefs = computed<ColumnDefItem<Employee>[]>(() => {
           headerName: 'Notes',
           width: 280,
           minWidth: 240,
+          hide: true,
           filter: 'text',
           wrapText: wrap,
           autoHeight: wrap,

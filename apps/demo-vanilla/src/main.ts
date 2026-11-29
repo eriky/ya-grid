@@ -38,7 +38,7 @@ import {
   WORK_MODES,
 } from './demo-data';
 
-const STATE_KEY = 'ya-grid-demo-state-v5';
+const STATE_KEY = 'ya-grid-demo-state-v6';
 
 const COLUMN_TYPES: Record<string, ColumnTypeDef<Employee>> = {
   ...createBuiltInColumnTypes<Employee>(),
@@ -396,6 +396,7 @@ function buildColumnDefs(): ColumnDefItem<Employee>[] {
           headerName: 'Notes',
           width: 280,
           minWidth: 240,
+          hide: true,
           filter: 'text',
           editable: true,
           wrapText: wrap,
