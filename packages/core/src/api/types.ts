@@ -199,6 +199,32 @@ export interface TreeNodeToggledEvent<TData = Record<string, unknown>> {
   expanded: boolean;
 }
 
+/** What changed the expanded tree nodes: one node, or expand/collapse all. */
+export type TreeExpansionChangeSource = 'node' | 'expandAll' | 'collapseAll';
+
+/**
+ * Fired after any change to the expanded tree nodes: a single node (also fires
+ * `treeNodeToggled`) or `expandAllTreeNodes()` / `collapseAllTreeNodes()`, including the
+ * built-in expand/collapse-all controls.
+ */
+export interface TreeExpansionChangedEvent<TData = Record<string, unknown>> {
+  api: GridApi<TData>;
+  source: TreeExpansionChangeSource;
+  /** The toggled node, for `source: 'node'`. */
+  node?: RowNode<TData>;
+  /** Whether the change expanded (`true`) or collapsed (`false`). */
+  expanded: boolean;
+  /** The ids of all expanded tree nodes after the change (as `getExpandedTreeNodeIds()`). */
+  expandedIds: string[];
+}
+
+/**
+ * Where the grid shows its expand/collapse-all control for tree data: `'header'` (a chevron
+ * in the tree column's header), `'toolbar'` ("Expand all" / "Collapse all" buttons),
+ * `'both'`, or `false` for none. `true` means `'header'`.
+ */
+export type TreeExpandAllControl = 'header' | 'toolbar' | 'both' | boolean;
+
 export type BuiltInAggFunc = 'sum' | 'avg' | 'min' | 'max' | 'count';
 
 export interface AggFuncParams<TData = Record<string, unknown>> {
@@ -758,6 +784,7 @@ export interface GridEventMap<TData = Record<string, unknown>> {
   stateChanged: StateChangedEvent<TData>;
   rowDetailToggled: RowDetailToggledEvent<TData>;
   treeNodeToggled: TreeNodeToggledEvent<TData>;
+  treeExpansionChanged: TreeExpansionChangedEvent<TData>;
 }
 
 /** Top-level configuration options for `createGrid()`, `<ya-grid>`, and `<YaGrid>`. */
@@ -813,6 +840,13 @@ export interface GridOptions<TData = Record<string, unknown>> {
    * where the label is the tree cell's displayed value (the path segment for group rows).
    */
   treeToggleLabel?: (params: TreeToggleLabelParams<TData>) => string;
+  /**
+   * Built-in expand/collapse-all control for tree data: `'header'` puts a chevron in front of
+   * the tree column's header text (it expands all while any node is collapsed, otherwise
+   * collapses all), `'toolbar'` adds "Expand all" / "Collapse all" toolbar buttons, `'both'`
+   * shows both. `true` means `'header'`. Defaults to `false`.
+   */
+  treeExpandAllControl?: TreeExpandAllControl;
 
   // Pinned Summary Rows
   pinnedTopRowData?: TData[];
@@ -906,6 +940,7 @@ export interface GridOptions<TData = Record<string, unknown>> {
   onStateChanged?: (event: StateChangedEvent<TData>) => void;
   onRowDetailToggled?: (event: RowDetailToggledEvent<TData>) => void;
   onTreeNodeToggled?: (event: TreeNodeToggledEvent<TData>) => void;
+  onTreeExpansionChanged?: (event: TreeExpansionChangedEvent<TData>) => void;
 }
 
 export interface PaginationState {

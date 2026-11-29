@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 - **`cellSubtitle` in custom renderers:** `CellRendererParams.subtitle` holds the cell's resolved subtitle, and Angular `yaCell` templates get it as `subtitle` (`let-sub="subtitle"`), so cells drawn by a renderer or template can place it themselves. It follows live updates of the row.
+- **Expand/collapse-all control for tree data:** `treeExpandAllControl: 'header' | 'toolbar' | 'both' | boolean` (default `false`). `'header'` (or `true`) puts a chevron in front of the tree column's header text, in the row chevrons' style: it expands all levels while any node is collapsed, otherwise collapses all, with a matching name, tooltip and `aria-expanded`. `'toolbar'` adds **Expand all** / **Collapse all** toolbar buttons. Forwarded by all adapters.
+- **`treeExpansionChanged` event** (`onTreeExpansionChanged`, Angular/Vue `treeExpansionChanged`): fires after any change to the expanded tree nodes (one node, `expandAllTreeNodes()`, `collapseAllTreeNodes()` or the new controls) with `source`, `expanded`, the toggled `node` and `expandedIds`.
 
 ## [0.8.0] - 2026-11-29
 

@@ -35,6 +35,19 @@ Passed as the second argument to `createGrid(container, options)`, as Signal inp
 | `detailRowHeight` | `number` | auto-measured | Optional minimum height (px) for expanded detail panels. |
 | `detailCellRenderer` | `DetailCellRenderer<TData>` | default JSON | Custom detail renderer (DOM/HTML function in Vanilla, React component in React, standalone component or `<ng-template yaDetail>` in Angular). |
 
+### Tree Data
+
+| Option | Type | Default | Description |
+| --- | --- | --- | --- |
+| `treeData` | `boolean` | `false` | Shows rows as a hierarchy (client-side row model). |
+| `getDataPath` | `(data) => string[]` | `undefined` | Path segments of each row, e.g. `['VP Engineering', 'Platform', 'Alice']`. Required for tree data. |
+| `treeColumnId` | `string` | first data column | Column that shows the indentation, expand/collapse buttons and child counts. |
+| `groupDefaultExpanded` | `number` | `0` | Levels expanded by default (`0` = all collapsed, `-1` = all expanded). |
+| `treeShowChildCount` | `boolean` | `true` | Shows a descendant count badge next to parent rows. |
+| `treeIndentPx` | `number` | `22` | Indentation per level in pixels. |
+| `treeToggleLabel` | `({ node, data, label, expanded, api }) => string` | `Toggle <label>` | Accessible name of a row's expand/collapse button. |
+| `treeExpandAllControl` | `'header' \| 'toolbar' \| 'both' \| boolean` | `false` | Built-in expand/collapse-all control. `'header'` (or `true`) puts a chevron in front of the tree column's header text: it expands all levels while any node is collapsed, otherwise collapses all. `'toolbar'` adds **Expand all** / **Collapse all** toolbar buttons; `'both'` shows both. |
+
 ### Pinned Summary Rows
 
 | Option | Type | Default | Description |
@@ -183,6 +196,9 @@ Returned by `createGrid(...)` and passed on `(gridReady)` (Angular) / `onGridRea
 - `getState()` / `applyState(partialState)` / `resetState()`
 - `getDataAsCsv(params?)` / `exportDataAsCsv(params?)` — columns in on-screen order. `CsvExportParams`: `{ fileName?, onlySelected?, includeHiddenColumns?, columnSeparator?, columnIds?, skipHeader?, sanitizeFormulas? }`. `sanitizeFormulas` (default `true`) prefixes text cells starting with `=`, `+`, `-`, `@`, tab or carriage return with `'` so spreadsheet apps do not run them as formulas. Left unchanged: numbers such as `-5`, and signed text that a `valueFormatter` produced from a numeric raw value (`-$1,250`, `-5%`, `+3.2%` from `currencyColumn` / `percentColumn`), unless the text after the sign contains formula syntax (`=`, `+`, `-`, `(`, `\|`, `!`, `@`, `"`). This trusts your `valueFormatter`: if it copies untrusted text into a numeric column's output, that text is exported without the prefix only when it starts with `+`/`-` and contains none of those characters; text starting with `=` or `@` is always prefixed. Numeric raw values are finite numbers or strings that parse as one. Columns with `suppressCsvExport: true` (such as `actionsColumn()`) are omitted.
 
+### Tree Data
+- `setTreeNodeExpanded(rowId, expanded)` / `toggleTreeNodeExpanded(rowId)` / `expandAllTreeNodes()` / `collapseAllTreeNodes()` / `getExpandedTreeNodeIds()`
+
 ### Master–Detail, Pinned Summary & Server-Side
 - `setRowExpanded(rowId, expanded)` / `toggleRowExpanded(rowId)` / `expandAllRows()` / `collapseAllRows()` / `getExpandedRowIds()`
 - `setPinnedTopRowData(rows)` / `setPinnedBottomRowData(rows)`
@@ -215,3 +231,5 @@ Available as `on<EventName>` callbacks in `GridOptions` / React props, camelCase
 | `paginationChanged` | `{ api, currentPage, pageSize, totalRows, totalPages }` |
 | `stateChanged` | `{ api, state }` |
 | `rowDetailToggled` | `{ api, node, data, expanded }` |
+| `treeNodeToggled` | `{ api, node, data, expanded }` — one tree node was expanded or collapsed. |
+| `treeExpansionChanged` | `{ api, source: 'node' \| 'expandAll' \| 'collapseAll', node?, expanded, expandedIds }` — after any change to the expanded tree nodes: one node, `expandAllTreeNodes()` / `collapseAllTreeNodes()`, or the built-in expand/collapse-all controls. `expandedIds` is `getExpandedTreeNodeIds()` after the change, ready to persist. |

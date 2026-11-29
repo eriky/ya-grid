@@ -38,6 +38,8 @@ import {
   type SortChangedEvent,
   type SortModelItem,
   type StateChangedEvent,
+  type TreeExpandAllControl,
+  type TreeExpansionChangedEvent,
   type TreeNodeToggledEvent,
   VANILLA_RENDERER_SYMBOL,
   type VanillaCellRendererFn,
@@ -385,6 +387,7 @@ const OPTION_KEYS = [
   'treeShowChildCount',
   'treeIndentPx',
   'treeToggleLabel',
+  'treeExpandAllControl',
   'pinnedTopRowData',
   'pinnedBottomRowData',
   'pinnedBottomSummary',
@@ -462,6 +465,10 @@ export const YaGrid = defineComponent({
     treeIndentPx: { type: Number, default: undefined },
     treeToggleLabel: {
       type: Function as PropType<GridOptions<any>['treeToggleLabel']>,
+      default: undefined,
+    },
+    treeExpandAllControl: {
+      type: [Boolean, String] as PropType<TreeExpandAllControl | undefined>,
       default: undefined,
     },
     pinnedTopRowData: { type: Array as PropType<any[]>, default: undefined },
@@ -543,6 +550,7 @@ export const YaGrid = defineComponent({
     stateChanged: (_e: StateChangedEvent<any>) => true,
     rowDetailToggled: (_e: RowDetailToggledEvent<any>) => true,
     treeNodeToggled: (_e: TreeNodeToggledEvent<any>) => true,
+    treeExpansionChanged: (_e: TreeExpansionChangedEvent<any>) => true,
   },
   setup(props, { emit, slots, expose, attrs }) {
     const hostRef = ref<HTMLDivElement | null>(null);
@@ -691,6 +699,7 @@ export const YaGrid = defineComponent({
       onStateChanged: (e) => emit('stateChanged', e),
       onRowDetailToggled: (e) => emit('rowDetailToggled', e),
       onTreeNodeToggled: (e) => emit('treeNodeToggled', e),
+      onTreeExpansionChanged: (e) => emit('treeExpansionChanged', e),
     };
 
     /** Grid options for the current props. Reads props shallowly (tracked by the watcher). */
