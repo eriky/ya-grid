@@ -131,6 +131,7 @@ interface ColGroupDef<TData> {
 | `floatingFilter` | `boolean` | Renders an inline filter input/dropdown beneath the column header. |
 | `searchable` | `boolean` | Includes/excludes the column from Global Search (`true` by default). |
 | `getQuickFilterText` | `(params) => string` | Custom search text extraction for Global Search. |
+| `suppressCsvExport` | `boolean` | Leaves the column out of CSV export, even when listed in `CsvExportParams.columnIds` (`false` by default; `actionsColumn()` sets it). Clipboard copy is unaffected. |
 | `wrapText` | `boolean` | Wraps cell text onto multiple lines instead of truncating with ellipsis. |
 | `autoHeight` | `boolean` | Auto-measures row height across pinned and center zones to fit wrapped content. |
 | `cellClass` / `headerClass` | `string \| string[] \| ((params) => ...)` | Extra CSS class(es) for cells or headers. |
@@ -167,7 +168,7 @@ Returned by `createGrid(...)` and passed on `(gridReady)` (Angular) / `onGridRea
 
 ### State Persistence & CSV Export
 - `getState()` / `applyState(partialState)` / `resetState()`
-- `getDataAsCsv(params?)` / `exportDataAsCsv(params?)` — columns in on-screen order. `CsvExportParams`: `{ fileName?, onlySelected?, includeHiddenColumns?, columnSeparator?, columnIds?, skipHeader?, sanitizeFormulas? }`. `sanitizeFormulas` (default `true`) prefixes text cells starting with `=`, `+`, `-`, `@`, tab or carriage return with `'` so spreadsheet apps do not run them as formulas; numbers such as `-5` are unchanged.
+- `getDataAsCsv(params?)` / `exportDataAsCsv(params?)` — columns in on-screen order. `CsvExportParams`: `{ fileName?, onlySelected?, includeHiddenColumns?, columnSeparator?, columnIds?, skipHeader?, sanitizeFormulas? }`. `sanitizeFormulas` (default `true`) prefixes text cells starting with `=`, `+`, `-`, `@`, tab or carriage return with `'` so spreadsheet apps do not run them as formulas. Left unchanged: numbers such as `-5`, and signed text that a `valueFormatter` produced from a numeric raw value (`-$1,250`, `-5%`, `+3.2%` from `currencyColumn` / `percentColumn`), unless the text after the sign contains formula syntax (`=`, `+`, `-`, `(`, `\|`, `!`, `@`, `"`). This trusts your `valueFormatter`: if it copies untrusted text into a numeric column's output, that text is exported without the prefix only when it starts with `+`/`-` and contains none of those characters; text starting with `=` or `@` is always prefixed. Numeric raw values are finite numbers or strings that parse as one. Columns with `suppressCsvExport: true` (such as `actionsColumn()`) are omitted.
 
 ### Master–Detail, Pinned Summary & Server-Side
 - `setRowExpanded(rowId, expanded)` / `toggleRowExpanded(rowId)` / `expandAllRows()` / `collapseAllRows()` / `getExpandedRowIds()`

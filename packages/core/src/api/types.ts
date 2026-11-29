@@ -108,6 +108,11 @@ export interface CellRendererParams<TData = Record<string, unknown>, TValue = un
 }
 
 export interface MountedComponentHandle {
+  /**
+   * Optional: re-renders the mounted component with new params (the row's data changed),
+   * keeping its local state. Without it, the grid destroys and mounts the component again.
+   * Handles returned by `mountDetail` receive `DetailCellRendererParams`.
+   */
   update?: (params: CellRendererParams<any, any>) => void;
   destroy: () => void;
 }
@@ -310,7 +315,10 @@ export interface CsvExportParams {
   /**
    * Prefix text cells that start with `=`, `+`, `-`, `@`, tab or carriage return with a `'`
    * so spreadsheet apps show them as text instead of running them as formulas (CSV
-   * injection). Numeric values such as `-5` are left untouched. Default: `true`.
+   * injection). Numeric values such as `-5` are left untouched, and so is signed text that a
+   * `valueFormatter` produced from a numeric raw value (`-$1,250`, `-5%`, `+3.2%`) unless the
+   * text after the sign contains formula syntax (`=`, `+`, `-`, `(`, `|`, `!`, `@`, `"`).
+   * Default: `true`.
    */
   sanitizeFormulas?: boolean;
 }
@@ -409,6 +417,14 @@ export interface ColDef<TData = Record<string, unknown>, TValue = unknown> {
   // Global search
   searchable?: boolean;
   getQuickFilterText?: (params: ValueGetterParams<TData>) => string;
+
+  // Export
+  /**
+   * Leave this column out of CSV export (`getDataAsCsv` / `exportDataAsCsv` and the toolbar
+   * button), even when it is listed in `CsvExportParams.columnIds`. Set by `actionsColumn()`.
+   * Clipboard copy is unaffected. Default: `false`.
+   */
+  suppressCsvExport?: boolean;
 
   // Styling & Text Wrap
   cellClass?: string | string[] | ((params: CellClassParams<TData, TValue>) => string | string[]);
