@@ -20,6 +20,8 @@ import type {
   RowNode,
   ServerSideDatasource,
   SortModelItem,
+  TreeExpansionChangedEvent,
+  TreeExpansionChangeSource,
   VirtualizationConfig,
 } from '../api/types.js';
 import { ColumnController } from '../columns/column-controller.js';
@@ -110,6 +112,7 @@ const RENDER_ONLY_OPTION_KEYS = [
   'paginationPageSizeSelector',
   'treeShowChildCount',
   'treeIndentPx',
+  'treeExpandAllControl',
 ] as const satisfies readonly (keyof GridOptions)[];
 
 /** Cell values and the data object of one row, captured before a data update. */
@@ -264,6 +267,10 @@ export class YaGridCore<TData = Record<string, unknown>> {
       getTreeToggleLabel: () => this.options.treeToggleLabel,
       isSingleClickEdit: (col) => col.singleClickEdit ?? this.options.singleClickEdit ?? false,
       onToggleTreeNodeExpanded: (rowId) => this.api.toggleTreeNodeExpanded(rowId),
+      getTreeExpandAllControl: () => this.resolveTreeExpandAllControl(),
+      getTreeExpandAllState: () => this.getTreeExpandAllState(),
+      onExpandAllTreeNodes: () => this.api.expandAllTreeNodes(),
+      onCollapseAllTreeNodes: () => this.api.collapseAllTreeNodes(),
       onSetTreeNodeExpanded: (rowId, expanded) => this.api.setTreeNodeExpanded(rowId, expanded),
       getSortModel: () => this.sortModel,
       getFilterModel: () => this.filterModel,
@@ -403,6 +410,39 @@ export class YaGridCore<TData = Record<string, unknown>> {
         typeof this.options.getDataPath === 'function' &&
         this.rowModel.getMode() === 'clientSide',
     );
+  }
+
+  /** Where the expand/collapse-all control shows, or `null` when it is off or not a tree. */
+  private resolveTreeExpandAllControl(): { header: boolean; toolbar: boolean } | null {
+    const opt = this.options.treeExpandAllControl;
+    if (!opt || !this.isTreeDataActive()) return null;
+    return {
+      header: opt === true || opt === 'header' || opt === 'both',
+      toolbar: opt === 'toolbar' || opt === 'both',
+    };
+  }
+
+  /** Whether any tree node can be expanded, and whether all of them are. */
+  private getTreeExpandAllState(): { expandable: boolean; allExpanded: boolean } {
+    const expandable = this.rowModel.getExpandableTreeNodeIds().length;
+    const expanded = this.rowModel.getExpandedTreeNodeIds().length;
+    return { expandable: expandable > 0, allExpanded: expandable > 0 && expanded >= expandable };
+  }
+
+  private emitTreeExpansionChanged(
+    source: TreeExpansionChangeSource,
+    expanded: boolean,
+    node?: RowNode<TData>,
+  ): void {
+    const payload: TreeExpansionChangedEvent<TData> = {
+      api: this.api,
+      source,
+      node,
+      expanded,
+      expandedIds: this.rowModel.getExpandedTreeNodeIds(),
+    };
+    this.options.onTreeExpansionChanged?.(payload);
+    this.eventBus.emit('treeExpansionChanged', payload);
   }
 
   private hasActiveFilter(): boolean {
@@ -1889,6 +1929,7 @@ export class YaGridCore<TData = Record<string, unknown>> {
         const payload = { api: this.api, node: updated, data: updated.data, expanded };
         this.options.onTreeNodeToggled?.(payload);
         this.eventBus.emit('treeNodeToggled', payload);
+        this.emitTreeExpansionChanged('node', expanded, updated);
       },
 
       toggleTreeNodeExpanded: (rowId: string) => {
@@ -1905,6 +1946,7 @@ export class YaGridCore<TData = Record<string, unknown>> {
         this.treeFilterCollapsedIds.clear();
         this.recomputeDataOnly(undefined, 'expand');
         this.renderer.announce('Expanded all tree branches');
+        this.emitTreeExpansionChanged('expandAll', true);
       },
 
       collapseAllTreeNodes: () => {
@@ -1919,6 +1961,7 @@ export class YaGridCore<TData = Record<string, unknown>> {
         }
         this.recomputeDataOnly(undefined, 'expand');
         this.renderer.announce('Collapsed all tree branches');
+        this.emitTreeExpansionChanged('collapseAll', false);
       },
 
       getExpandedTreeNodeIds: () => this.rowModel.getExpandedTreeNodeIds(),

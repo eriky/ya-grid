@@ -672,6 +672,13 @@
     width: 100%;
   }
 
+  /* Tree column header with the expand/collapse-all chevron: the chevron takes the cell
+     padding and the text follows it with the row toggles' gap, in line with the rows */
+  .ya-header-has-expand-all .ya-header-sort-btn,
+  .ya-header-has-expand-all .ya-header-static {
+    padding-inline-start: 5px;
+  }
+
   .ya-header-align-right .ya-header-sort-btn,
   .ya-header-align-right .ya-header-static {
     text-align: right;
@@ -2099,7 +2106,8 @@
     background-position: left top;
   }
 
-  .ya-tree-toggle-btn {
+  .ya-tree-toggle-btn,
+  .ya-tree-expand-all-btn {
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -2117,21 +2125,33 @@
       color 120ms ease;
   }
 
-  .ya-tree-toggle-btn:hover {
+  .ya-tree-expand-all-btn {
+    margin-inline-start: var(--ya-cell-padding-x);
+  }
+
+  .ya-tree-expand-all-btn.ya-tree-expand-all-empty {
+    visibility: hidden;
+  }
+
+  .ya-tree-toggle-btn:hover,
+  .ya-tree-expand-all-btn:hover {
     background-color: var(--ya-accent-subtle);
     color: var(--ya-accent);
   }
 
-  .ya-tree-toggle-btn:focus-visible {
+  .ya-tree-toggle-btn:focus-visible,
+  .ya-tree-expand-all-btn:focus-visible {
     outline: var(--ya-focus-ring);
     outline-offset: -1px;
   }
 
-  .ya-tree-toggle-btn svg {
+  .ya-tree-toggle-btn svg,
+  .ya-tree-expand-all-btn svg {
     transition: transform 140ms ease;
   }
 
-  .ya-tree-toggle-btn[aria-expanded="true"] svg {
+  .ya-tree-toggle-btn[aria-expanded="true"] svg,
+  .ya-tree-expand-all-btn[aria-expanded="true"] svg {
     transform: rotate(90deg);
   }
 

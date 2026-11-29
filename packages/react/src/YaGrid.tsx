@@ -153,6 +153,7 @@ const EVENT_KEYS = [
   'onStateChanged',
   'onRowDetailToggled',
   'onTreeNodeToggled',
+  'onTreeExpansionChanged',
 ] as const satisfies readonly (keyof GridOptions)[];
 
 /**

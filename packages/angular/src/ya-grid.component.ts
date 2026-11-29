@@ -51,6 +51,7 @@ import {
   type SortChangedEvent,
   type SortModelItem,
   type StateChangedEvent,
+  type TreeExpansionChangedEvent,
   type TreeNodeToggledEvent,
   type VirtualizationConfig,
 } from '@ya-grid/core';
@@ -116,6 +117,7 @@ export class YaGridComponent<TData = Record<string, unknown>> {
   readonly treeShowChildCount = input<boolean | undefined>(undefined);
   readonly treeIndentPx = input<number | undefined>(undefined);
   readonly treeToggleLabel = input<GridOptions<TData>['treeToggleLabel']>(undefined);
+  readonly treeExpandAllControl = input<GridOptions<TData>['treeExpandAllControl']>(undefined);
   readonly pinnedTopRowData = input<TData[] | undefined>(undefined);
   readonly pinnedBottomRowData = input<TData[] | undefined>(undefined);
   readonly pinnedBottomSummary = input<boolean | PinnedSummaryConfig | undefined>(undefined);
@@ -170,6 +172,7 @@ export class YaGridComponent<TData = Record<string, unknown>> {
   readonly stateChanged = output<StateChangedEvent<TData>>();
   readonly rowDetailToggled = output<RowDetailToggledEvent<TData>>();
   readonly treeNodeToggled = output<TreeNodeToggledEvent<TData>>();
+  readonly treeExpansionChanged = output<TreeExpansionChangedEvent<TData>>();
 
   private api: GridApi<TData> | null = null;
   private readonly mountAdapter = new AngularMountAdapter(this.appRef, this.envInjector);
@@ -199,6 +202,7 @@ export class YaGridComponent<TData = Record<string, unknown>> {
     onStateChanged: (e) => this.stateChanged.emit(e),
     onRowDetailToggled: (e) => this.rowDetailToggled.emit(e),
     onTreeNodeToggled: (e) => this.treeNodeToggled.emit(e),
+    onTreeExpansionChanged: (e) => this.treeExpansionChanged.emit(e),
   };
 
   constructor() {
@@ -300,6 +304,7 @@ export class YaGridComponent<TData = Record<string, unknown>> {
       treeShowChildCount: this.treeShowChildCount(),
       treeIndentPx: this.treeIndentPx(),
       treeToggleLabel: this.treeToggleLabel(),
+      treeExpandAllControl: this.treeExpandAllControl(),
       pinnedTopRowData: this.pinnedTopRowData(),
       pinnedBottomRowData: this.pinnedBottomRowData(),
       pinnedBottomSummary: this.pinnedBottomSummary(),

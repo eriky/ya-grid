@@ -359,6 +359,8 @@ Make sure no ancestor between the grid and the scrolling element has `overflow: 
 
 ## 9. Tree Data Details
 
+- `treeExpandAllControl: 'header'` adds an expand/collapse-all chevron in front of the tree column's header text, styled like the row chevrons. While any node is collapsed a click expands all levels; otherwise it collapses all. Its name and tooltip follow the action (**Expand all** / **Collapse all**) and `aria-expanded` is `true` when everything is expanded. Clicking it does not sort. Use `'toolbar'` for **Expand all** / **Collapse all** toolbar buttons instead, or `'both'`.
+- To remember the expanded nodes (e.g. when the user comes back to the page), listen to `treeExpansionChanged`, which fires for single toggles and for expand/collapse all, and store its `expandedIds`.
 - The expand/collapse button of a tree row is named `Toggle <displayed value of the tree cell>` (the path segment for group rows). `treeToggleLabel: ({ node, data, label, expanded, api }) => string` changes it.
 - Set filters skip empty values of parent rows in tree data: parents stay visible while a descendant matches, so a blank choice for them would filter nothing.
 - When rows change (new `rowData`, `applyTransaction`, edits), the aggregated values of their ancestor group rows are re-rendered too.

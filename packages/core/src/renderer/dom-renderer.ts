@@ -82,6 +82,11 @@ export interface RendererCallbacks<TData> {
   isSingleClickEdit: (col: ResolvedColDef<TData, unknown>) => boolean;
   getTreeToggleLabel: () => ((params: TreeToggleLabelParams<TData>) => string) | undefined;
   onToggleTreeNodeExpanded: (rowId: string) => void;
+  /** Where the expand/collapse-all control shows, or `null` when it is off. */
+  getTreeExpandAllControl: () => { header: boolean; toolbar: boolean } | null;
+  getTreeExpandAllState: () => { expandable: boolean; allExpanded: boolean };
+  onExpandAllTreeNodes: () => void;
+  onCollapseAllTreeNodes: () => void;
   onSetTreeNodeExpanded: (rowId: string, expanded: boolean) => void;
   getSortModel: () => SortModelItem[];
   getFilterModel: () => FilterModel;
@@ -289,6 +294,8 @@ export class DomRenderer<TData = Record<string, unknown>> {
   private clearFiltersBtn: HTMLButtonElement | null = null;
   private columnChooserBtn: HTMLButtonElement | null = null;
   private exportCsvBtn: HTMLButtonElement | null = null;
+  private expandAllTreeBtn: HTMLButtonElement | null = null;
+  private collapseAllTreeBtn: HTMLButtonElement | null = null;
   private toolbarBuilt = false;
 
   private surfaceEl!: HTMLDivElement;
@@ -784,6 +791,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
     this.syncGridRole();
     this.renderToolbar();
     this.updateHeaderCheckboxState();
+    this.syncTreeExpandAllHeader();
     this.renderFloatingFilters();
     this.renderPinnedRows();
 
@@ -1419,8 +1427,9 @@ export class DomRenderer<TData = Record<string, unknown>> {
     const showSearch = Boolean(config?.enabled);
     const showChooser = this.callbacks.getColumnChooserEnabled();
     const showExport = this.callbacks.getCsvExportEnabled();
+    const showTreeButtons = Boolean(this.callbacks.getTreeExpandAllControl()?.toolbar);
 
-    if (!showSearch && !showChooser && !showExport) {
+    if (!showSearch && !showChooser && !showExport && !showTreeButtons) {
       this.toolbarEl.hidden = true;
       return;
     }
@@ -1509,7 +1518,19 @@ export class DomRenderer<TData = Record<string, unknown>> {
         this.callbacks.onExportCsv();
       });
 
-      meta.append(countSpan, clearFiltersBtn, chooserBtn, exportBtn);
+      const expandAllBtn = document.createElement('button');
+      expandAllBtn.type = 'button';
+      expandAllBtn.className = 'ya-toolbar-btn ya-expand-all-btn';
+      expandAllBtn.textContent = 'Expand all';
+      expandAllBtn.addEventListener('click', () => this.callbacks.onExpandAllTreeNodes());
+
+      const collapseAllBtn = document.createElement('button');
+      collapseAllBtn.type = 'button';
+      collapseAllBtn.className = 'ya-toolbar-btn ya-collapse-all-btn';
+      collapseAllBtn.textContent = 'Collapse all';
+      collapseAllBtn.addEventListener('click', () => this.callbacks.onCollapseAllTreeNodes());
+
+      meta.append(countSpan, clearFiltersBtn, expandAllBtn, collapseAllBtn, chooserBtn, exportBtn);
       this.toolbarEl.append(box, meta);
 
       this.searchBoxEl = box;
@@ -1519,6 +1540,8 @@ export class DomRenderer<TData = Record<string, unknown>> {
       this.clearFiltersBtn = clearFiltersBtn;
       this.columnChooserBtn = chooserBtn;
       this.exportCsvBtn = exportBtn;
+      this.expandAllTreeBtn = expandAllBtn;
+      this.collapseAllTreeBtn = collapseAllBtn;
       this.toolbarBuilt = true;
     }
 
@@ -1564,6 +1587,8 @@ export class DomRenderer<TData = Record<string, unknown>> {
     if (this.exportCsvBtn) {
       this.exportCsvBtn.hidden = !showExport;
     }
+    if (this.expandAllTreeBtn) this.expandAllTreeBtn.hidden = !showTreeButtons;
+    if (this.collapseAllTreeBtn) this.collapseAllTreeBtn.hidden = !showTreeButtons;
   }
 
   private updateSearchClearVisibility(val: string): void {
@@ -1657,6 +1682,15 @@ export class DomRenderer<TData = Record<string, unknown>> {
 
     const content = document.createElement('div');
     content.className = 'ya-header-content';
+
+    if (
+      this.callbacks.getTreeExpandAllControl()?.header &&
+      col.colId === this.callbacks.getTreeColumnId()
+    ) {
+      cell.classList.add('ya-header-has-expand-all');
+      const expandAllBtn = this.createTreeExpandAllButton();
+      content.appendChild(expandAllBtn);
+    }
 
     if (col.sortable) {
       const btn = document.createElement('button');
@@ -2759,6 +2793,45 @@ export class DomRenderer<TData = Record<string, unknown>> {
       return custom({ node, data: node.data, label, expanded: Boolean(node.expanded), api });
     }
     return `Toggle ${label}`;
+  }
+
+  /**
+   * The expand/collapse-all chevron in the tree column's header: expands all while any node
+   * is collapsed, otherwise collapses all.
+   */
+  private createTreeExpandAllButton(): HTMLButtonElement {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'ya-tree-expand-all-btn';
+    btn.innerHTML = CHEVRON_ICON_SVG;
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (this.callbacks.getTreeExpandAllState().allExpanded) {
+        this.callbacks.onCollapseAllTreeNodes();
+      } else {
+        this.callbacks.onExpandAllTreeNodes();
+      }
+    });
+    btn.addEventListener('dblclick', (e) => e.stopPropagation());
+    this.syncTreeExpandAllButton(btn);
+    return btn;
+  }
+
+  private syncTreeExpandAllButton(btn: HTMLButtonElement): void {
+    const { expandable, allExpanded } = this.callbacks.getTreeExpandAllState();
+    const label = allExpanded ? 'Collapse all' : 'Expand all';
+    btn.setAttribute('aria-expanded', allExpanded ? 'true' : 'false');
+    btn.setAttribute('aria-label', label);
+    btn.title = label;
+    // Keeps its space so the header text stays in line with the rows' text
+    btn.classList.toggle('ya-tree-expand-all-empty', !expandable);
+  }
+
+  /** Updates the header expand/collapse-all chevron in place (it keeps focus). */
+  private syncTreeExpandAllHeader(): void {
+    for (const btn of this.rootEl.querySelectorAll<HTMLButtonElement>('.ya-tree-expand-all-btn')) {
+      this.syncTreeExpandAllButton(btn);
+    }
   }
 
   private createTreeToggleButton(
@@ -4247,7 +4320,9 @@ export class DomRenderer<TData = Record<string, unknown>> {
       prev.tabIndex = -1;
     }
     target.tabIndex = 0;
-    const focusableChild = target.querySelector<HTMLElement>('button, input');
+    const focusableChild =
+      target.querySelector<HTMLElement>('.ya-header-sort-btn') ??
+      target.querySelector<HTMLElement>('button, input');
     if (pos.rowIndex === -1 && focusableChild) {
       focusableChild.focus();
     } else {

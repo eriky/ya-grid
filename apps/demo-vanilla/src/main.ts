@@ -91,8 +91,6 @@ app.innerHTML = `
           <option value="virtual50k">Data: 50,000 rows (Virtualized)</option>
           <option value="serverSide">Data: Server-Side (100k async)</option>
         </select>
-        <button id="expandAllBtn" type="button" hidden style="height:32px; padding:0 11px; border-radius:6px; border:1px solid #cbd5e1; background:#fff; color:#0f172a; font-size:13px; font-weight:600; cursor:pointer;">Expand All</button>
-        <button id="collapseAllBtn" type="button" hidden style="height:32px; padding:0 11px; border-radius:6px; border:1px solid #cbd5e1; background:#fff; color:#0f172a; font-size:13px; font-weight:600; cursor:pointer;">Collapse All</button>
         <button id="wrapBtn" type="button" style="height:32px; padding:0 11px; border-radius:6px; border:1px solid #2563eb; background:#2563eb; color:#fff; font-size:13px; font-weight:600; cursor:pointer;">Wrap Text: On</button>
         <button id="liveBtn" type="button" style="height:32px; padding:0 11px; border-radius:6px; border:1px solid #cbd5e1; background:#fff; color:#0f172a; font-size:13px; font-weight:600; cursor:pointer;">▶ Live Updates</button>
         <select id="themeSelect" class="demo-select" aria-label="Grid theme">
@@ -493,6 +491,7 @@ const api = createGrid<Employee>(document.getElementById('grid')!, {
   getDataPath: (row) => row.orgPath ?? [row.name],
   treeColumnId: 'name',
   groupDefaultExpanded: 2,
+  treeExpandAllControl: 'header',
   detailCellRenderer: ({ data: emp }) => {
     const colors = statusColors[emp.status] ?? { bg: '#e2e8f0', fg: '#334155' };
     const totalComp = Math.round(emp.salary * (1 + emp.bonusPct / 100));
@@ -572,19 +571,12 @@ liveBtn.addEventListener('click', () => {
   }
 });
 
-const expandAllBtn = document.getElementById('expandAllBtn') as HTMLButtonElement;
-const collapseAllBtn = document.getElementById('collapseAllBtn') as HTMLButtonElement;
-expandAllBtn.addEventListener('click', () => api.expandAllTreeNodes());
-collapseAllBtn.addEventListener('click', () => api.collapseAllTreeNodes());
-
 document.getElementById('datasetSelect')!.addEventListener('change', (e) => {
   datasetMode = (e.target as HTMLSelectElement).value as DatasetMode;
   stopLive();
   liveBtn.disabled = datasetMode === 'serverSide';
   liveBtn.style.opacity = datasetMode === 'serverSide' ? '0.45' : '1';
   const isTree = datasetMode === 'orgTree';
-  expandAllBtn.hidden = !isTree;
-  collapseAllBtn.hidden = !isTree;
   if (datasetMode === 'standard') {
     rows = SAMPLE_EMPLOYEES.map((emp) => ({ ...emp }));
     api.updateOptions({
