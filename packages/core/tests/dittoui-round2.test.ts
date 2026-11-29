@@ -348,6 +348,28 @@ describe('cellSubtitle', () => {
     api.destroy();
   });
 
+  it('is passed to custom renderers, also after a live update', () => {
+    const seen: Array<string | undefined> = [];
+    const { api } = grid({
+      treeData: false,
+      columnDefs: [
+        {
+          field: 'name',
+          cellSubtitle: ({ data }) => data.devId,
+          cellRenderer: (p) => {
+            seen.push(p.subtitle);
+            return `${p.value}`;
+          },
+        },
+      ],
+    });
+    expect(seen).toContain('mdm:pixel-01');
+    seen.length = 0;
+    api.applyTransaction({ update: [{ ...devices()[1]!, devId: 'mdm:pixel-99' }] });
+    expect(seen).toEqual(['mdm:pixel-99']);
+    api.destroy();
+  });
+
   it('can go below the value', () => {
     const { api, cell } = grid({
       columnDefs: [

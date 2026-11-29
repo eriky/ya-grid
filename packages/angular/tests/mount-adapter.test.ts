@@ -12,6 +12,7 @@ import { createApplication } from '@angular/platform-browser';
 import type { CellEditorComponentParams, CellRendererParams } from '@ya-grid/core';
 import { describe, expect, it, vi } from 'vitest';
 import { AngularMountAdapter } from '../src/angular-mount-adapter.js';
+import type { YaCellTemplateContext } from '../src/ya-cell.directive.js';
 import type { YaEditorTemplateContext } from '../src/ya-editor.directive.js';
 
 // Decorators applied by hand: vitest's esbuild does not emit Angular-style decorators
@@ -178,6 +179,41 @@ describe('AngularMountAdapter editors', () => {
     expect(setValue).toHaveBeenCalledWith('Guest');
     handle.destroy();
     expect(cell.querySelector('.tpl-input')).toBeNull();
+    hostRef.destroy();
+    app.destroy();
+  });
+});
+
+let capturedCellTemplate: TemplateRef<YaCellTemplateContext<unknown, string>> | null = null;
+class CaptureCellTemplate {
+  constructor() {
+    capturedCellTemplate = inject(TemplateRef);
+  }
+}
+Directive({ selector: 'ng-template[captureCell]', standalone: true })(CaptureCellTemplate);
+
+class CellTemplateHost {}
+Component({
+  selector: 'cell-template-host',
+  standalone: true,
+  imports: [CaptureCellTemplate],
+  template:
+    '<ng-template captureCell let-v let-sub="subtitle"><span class="v">{{ v }}</span><small class="sub">{{ sub }}</small></ng-template>',
+})(CellTemplateHost);
+
+describe('AngularMountAdapter yaCell context', () => {
+  it('exposes the cell subtitle and updates it in place', async () => {
+    const { adapter, app } = await createAdapter();
+    const hostRef = createComponent(CellTemplateHost, { environmentInjector: app.injector });
+    hostRef.changeDetectorRef.detectChanges();
+    adapter.setTemplates(new Map([['v', capturedCellTemplate!]]));
+    const cell = document.createElement('div');
+    const p = { ...params(1), subtitle: 'mdm:a' } as CellRendererParams<unknown, number>;
+    const handle = adapter.mount(cell, undefined, p);
+    expect(cell.querySelector('.sub')?.textContent).toBe('mdm:a');
+    handle.update!({ ...p, subtitle: 'mdm:b' });
+    expect(cell.querySelector('.sub')?.textContent).toBe('mdm:b');
+    handle.destroy();
     hostRef.destroy();
     app.destroy();
   });

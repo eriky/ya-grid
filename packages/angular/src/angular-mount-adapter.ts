@@ -222,6 +222,7 @@ export class AngularMountAdapter implements ComponentMountAdapter {
         $implicit: params.value,
         value: params.value,
         formattedValue: params.formattedValue,
+        subtitle: params.subtitle ?? '',
         data: params.data,
         node: params.node,
         colDef: params.colDef,
@@ -240,6 +241,7 @@ export class AngularMountAdapter implements ComponentMountAdapter {
             $implicit: next.value,
             value: next.value,
             formattedValue: next.formattedValue,
+            subtitle: next.subtitle ?? '',
             data: next.data,
             node: next.node,
           });

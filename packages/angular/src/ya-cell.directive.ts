@@ -5,6 +5,8 @@ export interface YaCellTemplateContext<TData = Record<string, unknown>, TValue =
   $implicit: TValue;
   value: TValue;
   formattedValue: string;
+  /** The column's `cellSubtitle` for this cell (`''` when it has none), e.g. `let-sub="subtitle"`. */
+  subtitle: string;
   data: TData;
   node: RowNode<TData>;
   colDef: ResolvedColDef<TData, TValue>;

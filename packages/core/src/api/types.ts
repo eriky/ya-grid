@@ -132,6 +132,11 @@ export interface CellRendererParams<TData = Record<string, unknown>, TValue = un
   colDef: ResolvedColDef<TData, TValue>;
   api: GridApi<TData>;
   eGridCell: HTMLElement;
+  /**
+   * The column's resolved `cellSubtitle` for this cell (`''` when it has none). The default
+   * renderer draws it; custom renderers and templates can place it themselves.
+   */
+  subtitle?: string;
 }
 
 export interface MountedComponentHandle {
