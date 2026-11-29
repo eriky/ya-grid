@@ -5,7 +5,7 @@ All notable changes to **YA-Grid** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [0.8.1] - 2026-11-29
+## [Unreleased]
 
 ### Added
 - **`cellSubtitle` in custom renderers:** `CellRendererParams.subtitle` holds the cell's resolved subtitle, and Angular `yaCell` templates get it as `subtitle` (`let-sub="subtitle"`), so cells drawn by a renderer or template can place it themselves. It follows live updates of the row.

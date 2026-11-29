@@ -1,6 +1,6 @@
 {
   "name": "@ya-grid/vue",
-  "version": "0.8.1",
+  "version": "0.8.0",
   "description": "Vue 3 adapter for YA-Grid with Teleport-based scoped slots and component cell/detail renderers",
   "license": "MIT",
   "author": "Erik-Jan van Baaren <erikjan@gmail.com>",
