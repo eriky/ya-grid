@@ -130,6 +130,7 @@ export {
   type LocaleTextKey,
   type LocaleTextParams,
   type LocaleTextValue,
+  plural,
 } from './i18n/locale-text.js';
 export {
   buildQuickFilterHaystack,

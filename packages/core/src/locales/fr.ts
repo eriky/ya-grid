@@ -1,5 +1,4 @@
-import type { CompleteLocaleText } from '../i18n/locale-text.js';
-import { plural as basePlural } from './plural.js';
+import { plural as basePlural, type CompleteLocaleText } from '../i18n/locale-text.js';
 
 // French uses the singular for 0 and 1
 const plural = (singular: string, pluralForm: string, countKey = 'count') =>

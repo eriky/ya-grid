@@ -10,6 +10,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 - **Translations:** Dutch, German, French and Spanish for every built-in text, from the new `@ya-grid/core/locales` entry point (`import { nl } from '@ya-grid/core/locales'` → `localeText: nl`). Only grids that import one load it. Counts use singular and plural forms (`1 rij` / `2 rijen`; French singular for 0 and 1), and `plural()` helps write the same in your own translations. New `CompleteLocaleText` type for a full translation.
 
+### Changed
+- **English texts with a count use the singular for one** (`1 row`, `Pasted 1 cell`, `Search "x" matched 1 row`). These entries of `DEFAULT_LOCALE_TEXT` are now functions built with `plural()` instead of strings; `plural` is also exported from `@ya-grid/core` and the adapters.
+
 ## [0.10.0] - 2026-11-30
 
 ### Added

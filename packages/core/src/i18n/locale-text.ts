@@ -1,7 +1,38 @@
+export type LocaleTextParams = Record<string, string | number>;
+
+const PLACEHOLDER = /\{(\w+)\}/g;
+
+/** Fills `{name}` placeholders; unknown names are left as they are. */
+export function formatLocaleText(template: string, params?: LocaleTextParams): string {
+  if (!params) return template;
+  return template.replace(PLACEHOLDER, (match, name: string) =>
+    name in params ? String(params[name]) : match,
+  );
+}
+
+/**
+ * A locale text that picks the singular or plural template by a count placeholder (the grid
+ * passes counts already formatted, e.g. `'1'` or `'1,234'`). `singularFor` lists the counts
+ * that take the singular form (French also uses it for 0).
+ */
+export function plural(
+  singular: string,
+  pluralForm: string,
+  countKey = 'count',
+  singularFor: readonly string[] = ['1'],
+): (params: LocaleTextParams) => string {
+  return (params) =>
+    formatLocaleText(
+      singularFor.includes(String(params[countKey])) ? singular : pluralForm,
+      params,
+    );
+}
+
 /**
  * Every piece of text the grid shows or announces, in English. Override any of them with the
  * `localeText` grid option. `{name}` placeholders are filled in by the grid; a function value
- * gets the same values as an object (useful for plurals).
+ * gets the same values as an object. Texts with a count are such functions (`plural()`), so
+ * they read `1 row` / `2 rows`.
  */
 export const DEFAULT_LOCALE_TEXT = {
   // Grid
@@ -23,9 +54,13 @@ export const DEFAULT_LOCALE_TEXT = {
   expandAll: 'Expand all',
   collapseAll: 'Collapse all',
   /** Result count without filters. Placeholders: `{count}`. */
-  rowCount: '{count} rows',
+  rowCount: plural('{count} row', '{count} rows'),
   /** Result count while filtered. Placeholders: `{filtered}`, `{total}`. */
-  rowCountFiltered: 'Showing {filtered} of {total} rows',
+  rowCountFiltered: plural(
+    'Showing {filtered} of {total} row',
+    'Showing {filtered} of {total} rows',
+    'total',
+  ),
 
   // Header
   selectAllRows: 'Select all rows',
@@ -135,15 +170,30 @@ export const DEFAULT_LOCALE_TEXT = {
   copied: 'Copied to clipboard',
   copyFailed: 'Copy to clipboard failed',
   /** Placeholders: `{query}`, `{count}`. */
-  searchMatched: 'Search "{query}" matched {count} rows',
+  searchMatched: plural(
+    'Search "{query}" matched {count} row',
+    'Search "{query}" matched {count} rows',
+  ),
   /** Placeholders: `{count}`. */
-  searchCleared: 'Search cleared, showing {count} rows',
+  searchCleared: plural(
+    'Search cleared, showing {count} row',
+    'Search cleared, showing {count} rows',
+  ),
   /** Placeholders: `{count}`. */
-  filterUpdated: 'Filter updated, {count} matching rows',
+  filterUpdated: plural(
+    'Filter updated, {count} matching row',
+    'Filter updated, {count} matching rows',
+  ),
   /** Placeholders: `{count}`. */
-  filtersCleared: 'All filters cleared, showing {count} rows',
+  filtersCleared: plural(
+    'All filters cleared, showing {count} row',
+    'All filters cleared, showing {count} rows',
+  ),
   /** Placeholders: `{column}`, `{direction}` (`sortAscending` / `sortDescending`), `{count}`. */
-  sortedBy: 'Sorted by {column}, {direction}, {count} rows',
+  sortedBy: plural(
+    'Sorted by {column}, {direction}, {count} row',
+    'Sorted by {column}, {direction}, {count} rows',
+  ),
   sortAscending: 'ascending',
   sortDescending: 'descending',
   /** Placeholders: `{column}`. */
@@ -153,9 +203,12 @@ export const DEFAULT_LOCALE_TEXT = {
   /** Placeholders: `{label}`. */
   nodeCollapsed: '{label} collapsed',
   /** Placeholders: `{count}`. */
-  pastedCells: 'Pasted {count} cells',
+  pastedCells: plural('Pasted {count} cell', 'Pasted {count} cells'),
   /** Placeholders: `{count}`, `{skipped}`. */
-  pastedCellsSkipped: 'Pasted {count} cells, skipped {skipped}',
+  pastedCellsSkipped: plural(
+    'Pasted {count} cell, skipped {skipped}',
+    'Pasted {count} cells, skipped {skipped}',
+  ),
   /** Placeholders: `{rows}`, `{columns}`. */
   cellsSelected: '{rows} by {columns} cells selected',
   expandedAll: 'Expanded all tree branches',
@@ -163,8 +216,6 @@ export const DEFAULT_LOCALE_TEXT = {
 } as const;
 
 export type LocaleTextKey = keyof typeof DEFAULT_LOCALE_TEXT;
-
-export type LocaleTextParams = Record<string, string | number>;
 
 /** A translated text: a string with `{name}` placeholders, or a function of the values. */
 export type LocaleTextValue = string | ((params: LocaleTextParams) => string);
@@ -176,16 +227,6 @@ export type CompleteLocaleText = Record<LocaleTextKey, LocaleTextValue>;
 export type LocaleText = Partial<Record<LocaleTextKey, LocaleTextValue>>;
 
 export type Translate = (key: LocaleTextKey, params?: LocaleTextParams) => string;
-
-const PLACEHOLDER = /\{(\w+)\}/g;
-
-/** Fills `{name}` placeholders; unknown names are left as they are. */
-export function formatLocaleText(template: string, params?: LocaleTextParams): string {
-  if (!params) return template;
-  return template.replace(PLACEHOLDER, (match, name: string) =>
-    name in params ? String(params[name]) : match,
-  );
-}
 
 /** A translate function reading the current overrides on every call. */
 export function createTranslator(getOverrides: () => LocaleText | undefined): Translate {

@@ -1,5 +1,4 @@
-import type { CompleteLocaleText } from '../i18n/locale-text.js';
-import { plural } from './plural.js';
+import { type CompleteLocaleText, plural } from '../i18n/locale-text.js';
 
 /** German (Deutsch). */
 export const de: CompleteLocaleText = {

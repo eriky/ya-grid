@@ -1,5 +1,10 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { createGrid, DEFAULT_LOCALE_TEXT, type LocaleTextKey } from '../src/index.js';
+import {
+  createGrid,
+  DEFAULT_LOCALE_TEXT,
+  type LocaleTextKey,
+  type LocaleTextValue,
+} from '../src/index.js';
 import { de, es, fr, nl } from '../src/locales.js';
 
 const LOCALES = { nl, de, fr, es };
@@ -7,10 +12,29 @@ const KEYS = Object.keys(DEFAULT_LOCALE_TEXT).sort() as LocaleTextKey[];
 
 const placeholders = (text: string) => [...text.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort();
 
+/** Placeholder names of an English default: from the template, or the names a function reads. */
+function englishPlaceholders(key: LocaleTextKey): string[] {
+  const value = DEFAULT_LOCALE_TEXT[key] as LocaleTextValue;
+  if (typeof value === 'string') return placeholders(value) as string[];
+  const names = new Set<string>();
+  const spy = new Proxy({} as Record<string, string>, {
+    has: (_t, name) => {
+      names.add(String(name));
+      return true;
+    },
+    get: (_t, name) => {
+      names.add(String(name));
+      return '1';
+    },
+  });
+  value(spy);
+  return [...names].sort();
+}
+
 /** Sample values for every placeholder the English text of a key uses. */
 function sampleParams(key: LocaleTextKey, count: string): Record<string, string> {
   const params: Record<string, string> = {};
-  for (const name of placeholders(DEFAULT_LOCALE_TEXT[key])) {
+  for (const name of englishPlaceholders(key)) {
     params[name!] = ['count', 'total', 'filtered', 'skipped'].includes(name!) ? count : `<${name}>`;
   }
   return params;
@@ -42,7 +66,7 @@ describe.each(Object.entries(LOCALES))('locale %s', (_name, locale) => {
         }
       }
       if (typeof value === 'string') {
-        expect(placeholders(value), key).toEqual(placeholders(DEFAULT_LOCALE_TEXT[key]));
+        expect(placeholders(value), key).toEqual(englishPlaceholders(key));
       }
     }
   });
@@ -63,6 +87,13 @@ describe('plural forms', () => {
     expect(rows(nl, '1,234')).toBe('1,234 rijen');
     expect(rows(de, '1')).toBe('1 Zeile');
     expect(rows(es, '3')).toBe('3 filas');
+  });
+
+  it('English defaults too', () => {
+    const en = DEFAULT_LOCALE_TEXT.rowCount as (p: Record<string, string>) => string;
+    expect(en({ count: '1' })).toBe('1 row');
+    expect(en({ count: '0' })).toBe('0 rows');
+    expect(en({ count: '1,234' })).toBe('1,234 rows');
   });
 
   it('French uses the singular for 0 and 1', () => {
@@ -94,5 +125,25 @@ describe('in a grid', () => {
     api.updateOptions({ localeText: { ...de, columns: 'Felder' } });
     expect(el.querySelector('.ya-column-chooser-btn')!.textContent).toBe('Felder');
     expect(el.querySelector('.ya-result-count')!.textContent).toBe('2 Zeilen');
+  });
+
+  it('shows English with the right plural by default', () => {
+    const el = document.createElement('div');
+    document.body.appendChild(el);
+    hosts.push(el);
+    const api = createGrid(el, {
+      rowData: [{ a: 'x' }, { a: 'y' }],
+      columnDefs: [{ field: 'a' }],
+      globalSearch: true,
+    });
+    expect(el.querySelector('.ya-result-count')!.textContent).toBe('2 rows');
+    api.setQuickFilter('x');
+    expect(el.querySelector('.ya-result-count')!.textContent).toBe('Showing 1 of 2 rows');
+    expect(el.querySelector('.ya-sr-only[role="status"]')!.textContent).toBe(
+      'Search "x" matched 1 row',
+    );
+    api.updateOptions({ rowData: [{ a: 'x' }] });
+    api.setQuickFilter('');
+    expect(el.querySelector('.ya-result-count')!.textContent).toBe('1 row');
   });
 });
