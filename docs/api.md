@@ -113,6 +113,7 @@ Group the rows by column values with `ColDef.rowGroup` / `rowGroupIndex` or `api
 | Option | Type | Default | Description |
 | --- | --- | --- | --- |
 | `rowHeight` | `number` | `40` | Default row height in pixels. |
+| `fitColumns` | `boolean` | `false` | The columns always fill the grid's width exactly, in proportion to their `width`, also when the grid resizes. A column the user resizes keeps that width and the others fit around it. See [Column widths](./guides.md#15-column-widths). |
 | `getRowHref` | `({ data, node, api }) => string \| undefined` | `undefined` | Makes rows links: the first column's text becomes a real link, and middle-click or Ctrl/Cmd-click on the row opens it in a new tab. See [Row links](./guides.md#14-row-links). |
 | `getRowHeight` | `({ data, node, api }) => number \| undefined` | `undefined` | Height of one row from its data, for rows whose height is known before they render. `undefined` means `rowHeight`; with `autoHeight` columns it is the minimum. See [Row heights and scrolling](./guides.md#13-row-heights-and-scrolling). |
 | `headerHeight` | `number` | `42` | Leaf header row height in pixels. |
@@ -159,7 +160,7 @@ interface ColGroupDef<TData> {
 | `valueSetter` | `(params) => boolean` | Custom mutation logic when committing an edit. |
 | `validator` | `(params) => string \| null \| undefined` | Return an error message string to reject invalid edits and show an inline validation banner. |
 | `width` / `minWidth` / `maxWidth` | `number` | Column width bounds in pixels (`minWidth` defaults to `64`). |
-| `flex` | `number` | Distributes remaining viewport width proportionally. |
+| `flex` | `number` | Takes this share of the width the other columns leave, following the grid's width. Ignored with `fitColumns`. |
 | `resizable` / `movable` | `boolean` | Enables header drag resize (`true`) and drag reorder (`true`). |
 | `pinned` | `'left' \| 'right' \| null` | Pins the column to the left or right sticky zone. |
 | `hide` | `boolean` | Hides the column (can be toggled back via Column Chooser or `setColumnVisible`). |

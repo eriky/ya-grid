@@ -274,6 +274,7 @@ export class StramienGridCore<TData = Record<string, unknown>> {
 
     this.selectionController.setConfig(normalizeSelectionConfig(options.rowSelection));
     this.columnController.setResponsivePinning(options.responsivePinning);
+    this.columnController.setFitColumns(Boolean(options.fitColumns));
     this.columnController.setColumnDefs(
       options.columnDefs,
       options.defaultColDef,
@@ -449,7 +450,9 @@ export class StramienGridCore<TData = Record<string, unknown>> {
       onSizeColumnsToFit: () => this.api.sizeColumnsToFit(),
       onGoToPage: (page) => this.api.goToPage(page),
       onSetPageSize: (size) => this.api.setPageSize(size),
-      onViewportResize: (width) => {
+      onViewportResize: () => {
+        // The width columns can fill: without the pinned zones' borders and a scrollbar
+        const width = this.renderer.getColumnFitWidth();
         const { widthsChanged, zonesChanged } = this.columnController.setViewportWidth(width);
         if (zonesChanged) {
           this.renderer.renderAll();
@@ -461,7 +464,7 @@ export class StramienGridCore<TData = Record<string, unknown>> {
 
     this.applyAppearance();
 
-    const initialWidth = this.renderer.getViewportWidth();
+    const initialWidth = this.renderer.getColumnFitWidth();
     if (initialWidth > 0) {
       this.columnController.setViewportWidth(initialWidth);
     }
@@ -1804,7 +1807,7 @@ export class StramienGridCore<TData = Record<string, unknown>> {
           Boolean(this.options.masterDetail),
           this.options.columnTypes,
         );
-        const w = this.renderer.getViewportWidth();
+        const w = this.renderer.getColumnFitWidth();
         if (w > 0) this.columnController.setViewportWidth(w);
         this.recomputeAndRender();
       },
@@ -1822,6 +1825,7 @@ export class StramienGridCore<TData = Record<string, unknown>> {
         const prevTheme = this.theme;
         const prevDensity = this.density;
         const prevRowHeight = this.options.rowHeight;
+        const prevFitColumns = Boolean(this.options.fitColumns);
         const prevLoading = this.loading;
         const prevRowModelType = this.rowModel.getMode();
         const prevDatasource = this.serverDatasource;
@@ -1882,6 +1886,12 @@ export class StramienGridCore<TData = Record<string, unknown>> {
           }
         }
 
+        if ('fitColumns' in partial && Boolean(partial.fitColumns) !== prevFitColumns) {
+          this.columnController.setFitColumns(Boolean(partial.fitColumns));
+          this.columnController.applyFlexWidths(this.renderer.getColumnFitWidth());
+          structuralChange = true;
+        }
+
         if (partial.undoRedoCellEditingLimit !== undefined) {
           this.undoRedoStack.setLimit(partial.undoRedoCellEditingLimit);
         }
@@ -1934,7 +1944,7 @@ export class StramienGridCore<TData = Record<string, unknown>> {
             Boolean(this.options.masterDetail),
             this.options.columnTypes,
           );
-          const w = this.renderer.getViewportWidth();
+          const w = this.renderer.getColumnFitWidth();
           if (w > 0) this.columnController.setViewportWidth(w);
           structuralChange = true;
         }
@@ -2514,7 +2524,7 @@ export class StramienGridCore<TData = Record<string, unknown>> {
           Boolean(this.options.masterDetail),
           this.options.columnTypes,
         );
-        const w = this.renderer.getViewportWidth();
+        const w = this.renderer.getColumnFitWidth();
         if (w > 0) this.columnController.setViewportWidth(w);
         this.sortModel = [];
         this.filterModel = {};
