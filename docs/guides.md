@@ -369,20 +369,34 @@ Make sure no ancestor between the grid and the scrolling element has `overflow: 
 
 Every text the grid shows or announces can be replaced with `localeText`. Keys you leave out stay English.
 
+Dutch, German, French and Spanish ship with the core package, in a separate entry point (grids that do not import one do not load it):
+
+```ts
+import { de, es, fr, nl } from '@ya-grid/core/locales';
+
+createGrid(el, { localeText: nl });
+// Change a few texts of a translation:
+createGrid(el, { localeText: { ...nl, columns: 'Velden' } });
+```
+
+The same import works with the Angular, React and Vue packages (install `@ya-grid/core` next to them, as for the stylesheet), e.g. `<ya-grid [localeText]="nl">`. The translations use singular and plural forms where a count is shown (`1 rij`, `2 rijen`). `plural(singular, plural, countKey?)` from the same entry point builds such a text for your own translations.
+
+To write your own:
+
 ```ts
 import { createGrid, DEFAULT_LOCALE_TEXT, type LocaleText } from '@ya-grid/core';
 
-const nl: LocaleText = {
-  columns: 'Kolommen',
-  exportCsv: 'CSV exporteren',
-  rowCountFiltered: '{filtered} van {total} rijen',
-  filterContains: 'Bevat',
-  blankValue: '(Leeg)',
+const pt: LocaleText = {
+  columns: 'Colunas',
+  exportCsv: 'Exportar CSV',
+  rowCountFiltered: '{filtered} de {total} linhas',
+  filterContains: 'Contém',
+  blankValue: '(Vazio)',
   // A function gets the placeholder values, e.g. for plurals
-  rowCount: ({ count }) => (count === '1' ? '1 rij' : `${count} rijen`),
+  rowCount: ({ count }) => (count === '1' ? '1 linha' : `${count} linhas`),
 };
 
-createGrid(el, { localeText: nl /* ... */ });
+createGrid(el, { localeText: pt /* ... */ });
 ```
 
 - `DEFAULT_LOCALE_TEXT` lists every key with its English text; the comments in its type name the placeholders each key gets.

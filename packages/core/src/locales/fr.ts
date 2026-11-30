@@ -1,0 +1,157 @@
+import { plural as basePlural, type CompleteLocaleText } from '../i18n/locale-text.js';
+
+// French uses the singular for 0 and 1
+const plural = (singular: string, pluralForm: string, countKey = 'count') =>
+  basePlural(singular, pluralForm, countKey, ['0', '1']);
+
+// French typography: a non-breaking space before ":" and inside « »
+const NBSP = ' ';
+
+/** French (Français). */
+export const fr: CompleteLocaleText = {
+  // Grid
+  gridLabel: 'Tableau de données',
+  loading: 'Chargement…',
+  retry: 'Réessayer',
+  noRows: 'Aucune ligne à afficher',
+  noMatchingRows: 'Aucune ligne correspondante',
+  loadError: 'Échec du chargement des lignes depuis le serveur',
+  summaryLabel: 'Récapitulatif',
+
+  // Toolbar
+  searchPlaceholder: 'Rechercher dans toutes les colonnes…',
+  searchLabel: 'Rechercher dans toutes les colonnes',
+  clearSearch: 'Effacer la recherche',
+  clearFilters: 'Effacer les filtres',
+  columns: 'Colonnes',
+  exportCsv: 'Exporter en CSV',
+  expandAll: 'Tout développer',
+  collapseAll: 'Tout réduire',
+  rowCount: plural('{count} ligne', '{count} lignes'),
+  rowCountFiltered: plural(
+    '{filtered} sur {total} ligne',
+    '{filtered} sur {total} lignes',
+    'total',
+  ),
+
+  // Header
+  selectAllRows: 'Sélectionner toutes les lignes',
+  filterColumn: 'Filtrer {column}',
+  columnActions: 'Actions de la colonne {column}',
+
+  // Floating filters
+  floatingFilterPlaceholder: 'Filtrer {column}…',
+  floatingNumberFilterHint:
+    'Un nombre, une comparaison (<20, <=20, >50, >=50, !=0) ou un intervalle (10-20)',
+  clearColumnFilter: 'Effacer le filtre sur {column}',
+  floatingSetAll: 'Tous',
+  selectedCount: '{count} sélectionnés',
+
+  // Rows and cells
+  selectRow: 'Sélectionner la ligne {index}',
+  expandRowDetails: 'Afficher les détails de la ligne',
+  collapseRowDetails: 'Masquer les détails de la ligne',
+  rowDetails: 'Détails de la ligne {id}',
+  treeToggle: 'Développer ou réduire {label}',
+  editCell: 'Modifier {column}',
+  editNotSaved: `Modification non enregistrée${NBSP}: {error}`,
+
+  // Pagination
+  pageSize: `Taille de page${NBSP}:`,
+  rowsPerPage: 'Lignes par page',
+  firstPage: 'Première page',
+  previousPage: 'Page précédente',
+  nextPage: 'Page suivante',
+  lastPage: 'Dernière page',
+  pageRange: '{start}–{end} sur {total}',
+  pageOf: 'Page {page} sur {total}',
+
+  // Column chooser
+  findColumn: 'Rechercher une colonne…',
+  showAllColumns: 'Tout afficher',
+  resetLayout: 'Réinitialiser la disposition',
+
+  // Column menu
+  pinTooNarrow: 'Le tableau est trop étroit pour épingler des colonnes',
+  pinLeft: 'Épingler à gauche',
+  pinRight: 'Épingler à droite',
+  noPin: 'Ne pas épingler',
+  autoSizeColumn: 'Ajuster la largeur',
+  fitAllColumns: 'Ajuster toutes les colonnes',
+  hideColumn: 'Masquer la colonne',
+  groupBy: 'Grouper par {column}',
+  ungroup: 'Dégrouper {column}',
+  groupHiddenHint: 'Masquée tant que les lignes sont groupées par cette colonne',
+  showHiddenColumns: 'Afficher les colonnes masquées',
+  showColumn: `Afficher «${NBSP}{column}${NBSP}»`,
+
+  // Filter popover
+  filterTitle: `Filtre${NBSP}: {column}`,
+  filterContains: 'Contient',
+  filterNotContains: 'Ne contient pas',
+  filterEquals: 'Égal à',
+  filterTextNotEqual: 'Différent de',
+  filterNotEqual: 'Différent de',
+  filterStartsWith: 'Commence par',
+  filterEndsWith: 'Se termine par',
+  filterBlank: 'Vide',
+  filterNotBlank: 'Non vide',
+  filterLessThan: 'Inférieur à',
+  filterLessThanOrEqual: 'Inférieur ou égal à',
+  filterGreaterThan: 'Supérieur à',
+  filterGreaterThanOrEqual: 'Supérieur ou égal à',
+  filterInRange: 'Entre',
+  filterBefore: 'Avant',
+  filterAfter: 'Après',
+  filterValuePlaceholder: 'Valeur du filtre…',
+  filterFromPlaceholder: 'Valeur…',
+  filterToPlaceholder: 'Jusqu’à…',
+  searchValues: 'Rechercher des valeurs…',
+  selectAll: '(Tout sélectionner)',
+  blankValue: '(Vide)',
+  clearFilter: 'Effacer',
+  applyFilter: 'Appliquer',
+
+  // Active filter summaries
+  summaryBefore: 'avant {value}',
+  summaryAfter: 'après {value}',
+  summaryNotContains: `pas «${NBSP}{value}${NBSP}»`,
+  summaryFiltered: 'Filtré',
+
+  // Screen reader announcements
+  copied: 'Copié dans le presse-papiers',
+  copyFailed: 'Échec de la copie dans le presse-papiers',
+  searchMatched: plural(
+    `Recherche «${NBSP}{query}${NBSP}»${NBSP}: {count} ligne trouvée`,
+    `Recherche «${NBSP}{query}${NBSP}»${NBSP}: {count} lignes trouvées`,
+  ),
+  searchCleared: plural(
+    'Recherche effacée, {count} ligne affichée',
+    'Recherche effacée, {count} lignes affichées',
+  ),
+  filterUpdated: plural(
+    'Filtre mis à jour, {count} ligne correspondante',
+    'Filtre mis à jour, {count} lignes correspondantes',
+  ),
+  filtersCleared: plural(
+    'Tous les filtres effacés, {count} ligne affichée',
+    'Tous les filtres effacés, {count} lignes affichées',
+  ),
+  sortedBy: plural(
+    'Trié par {column}, {direction}, {count} ligne',
+    'Trié par {column}, {direction}, {count} lignes',
+  ),
+  sortAscending: 'ordre croissant',
+  sortDescending: 'ordre décroissant',
+  sortCleared: 'Tri sur {column} supprimé',
+  nodeExpanded: '{label} développé',
+  nodeCollapsed: '{label} réduit',
+  pastedCells: plural('{count} cellule collée', '{count} cellules collées'),
+  pastedCellsSkipped: plural(
+    '{count} cellule collée, {skipped} ignorée(s)',
+    '{count} cellules collées, {skipped} ignorée(s)',
+  ),
+  cellsSelected: '{rows} × {columns} cellules sélectionnées',
+  expandedAll: 'Toutes les branches développées',
+  collapsedAll: 'Toutes les branches réduites',
+};

@@ -118,6 +118,7 @@ export {
   formatLocaleText,
   markVanillaRenderer,
   percentColumn,
+  plural,
   sparklineColumn,
   VANILLA_RENDERER_SYMBOL,
 } from '@ya-grid/core';

@@ -123,12 +123,14 @@ export { createGrid, YaGridCore } from './core/ya-grid.js';
 export { UndoRedoStack } from './editing/undo-redo-stack.js';
 export { buildCsvString, buildTsvString, downloadCsvFile } from './export/csv-exporter.js';
 export {
+  type CompleteLocaleText,
   DEFAULT_LOCALE_TEXT,
   formatLocaleText,
   type LocaleText,
   type LocaleTextKey,
   type LocaleTextParams,
   type LocaleTextValue,
+  plural,
 } from './i18n/locale-text.js';
 export {
   buildQuickFilterHaystack,

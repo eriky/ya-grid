@@ -1,8 +1,8 @@
 import type { ColumnFilterModel, NumberFilterModel, NumberFilterOperator } from '../api/types.js';
-import { DEFAULT_LOCALE_TEXT, formatLocaleText, type Translate } from '../i18n/locale-text.js';
+import { createTranslator, type Translate } from '../i18n/locale-text.js';
 import { BLANK_SET_KEY } from './filter-engine.js';
 
-const englishText: Translate = (key, params) => formatLocaleText(DEFAULT_LOCALE_TEXT[key], params);
+const englishText: Translate = createTranslator(() => undefined);
 
 const NUM = String.raw`[-+]?(?:\d+(?:[.,]\d*)?|[.,]\d+)`;
 const COMPARISON = new RegExp(String.raw`^(<=|>=|!=|<>|≠|≤|≥|<|>|=)?\s*(${NUM})$`);

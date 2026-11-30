@@ -1,0 +1,150 @@
+import { type CompleteLocaleText, plural } from '../i18n/locale-text.js';
+
+/** German (Deutsch). */
+export const de: CompleteLocaleText = {
+  // Grid
+  gridLabel: 'Datentabelle',
+  loading: 'Wird geladen…',
+  retry: 'Erneut versuchen',
+  noRows: 'Keine Zeilen vorhanden',
+  noMatchingRows: 'Keine passenden Zeilen gefunden',
+  loadError: 'Zeilen konnten nicht vom Server geladen werden',
+  summaryLabel: 'Zusammenfassung',
+
+  // Toolbar
+  searchPlaceholder: 'Alle Spalten durchsuchen…',
+  searchLabel: 'Alle Spalten durchsuchen',
+  clearSearch: 'Suche löschen',
+  clearFilters: 'Filter zurücksetzen',
+  columns: 'Spalten',
+  exportCsv: 'CSV exportieren',
+  expandAll: 'Alle aufklappen',
+  collapseAll: 'Alle zuklappen',
+  rowCount: plural('{count} Zeile', '{count} Zeilen'),
+  rowCountFiltered: plural(
+    '{filtered} von {total} Zeile',
+    '{filtered} von {total} Zeilen',
+    'total',
+  ),
+
+  // Header
+  selectAllRows: 'Alle Zeilen auswählen',
+  filterColumn: '{column} filtern',
+  columnActions: 'Spaltenaktionen für {column}',
+
+  // Floating filters
+  floatingFilterPlaceholder: '{column} filtern…',
+  floatingNumberFilterHint:
+    'Eine Zahl, ein Vergleich (<20, <=20, >50, >=50, !=0) oder ein Bereich (10-20)',
+  clearColumnFilter: 'Filter für {column} entfernen',
+  floatingSetAll: 'Alle',
+  selectedCount: '{count} ausgewählt',
+
+  // Rows and cells
+  selectRow: 'Zeile {index} auswählen',
+  expandRowDetails: 'Zeilendetails aufklappen',
+  collapseRowDetails: 'Zeilendetails zuklappen',
+  rowDetails: 'Details zu Zeile {id}',
+  treeToggle: '{label} auf- oder zuklappen',
+  editCell: '{column} bearbeiten',
+  editNotSaved: 'Änderung nicht gespeichert: {error}',
+
+  // Pagination
+  pageSize: 'Seitengröße:',
+  rowsPerPage: 'Zeilen pro Seite',
+  firstPage: 'Erste Seite',
+  previousPage: 'Vorherige Seite',
+  nextPage: 'Nächste Seite',
+  lastPage: 'Letzte Seite',
+  pageRange: '{start}–{end} von {total}',
+  pageOf: 'Seite {page} von {total}',
+
+  // Column chooser
+  findColumn: 'Spalte suchen…',
+  showAllColumns: 'Alle anzeigen',
+  resetLayout: 'Layout zurücksetzen',
+
+  // Column menu
+  pinTooNarrow: 'Die Tabelle ist zu schmal, um Spalten zu fixieren',
+  pinLeft: 'Links fixieren',
+  pinRight: 'Rechts fixieren',
+  noPin: 'Nicht fixieren',
+  autoSizeColumn: 'Spaltenbreite anpassen',
+  fitAllColumns: 'Alle Spalten einpassen',
+  hideColumn: 'Spalte ausblenden',
+  groupBy: 'Nach {column} gruppieren',
+  ungroup: 'Gruppierung nach {column} aufheben',
+  groupHiddenHint: 'Ausgeblendet, solange die Zeilen nach dieser Spalte gruppiert sind',
+  showHiddenColumns: 'Ausgeblendete Spalten anzeigen',
+  showColumn: '„{column}“ anzeigen',
+
+  // Filter popover
+  filterTitle: 'Filter: {column}',
+  filterContains: 'Enthält',
+  filterNotContains: 'Enthält nicht',
+  filterEquals: 'Ist gleich',
+  filterTextNotEqual: 'Ist ungleich',
+  filterNotEqual: 'Ungleich',
+  filterStartsWith: 'Beginnt mit',
+  filterEndsWith: 'Endet mit',
+  filterBlank: 'Leer',
+  filterNotBlank: 'Nicht leer',
+  filterLessThan: 'Kleiner als',
+  filterLessThanOrEqual: 'Kleiner oder gleich',
+  filterGreaterThan: 'Größer als',
+  filterGreaterThanOrEqual: 'Größer oder gleich',
+  filterInRange: 'Zwischen',
+  filterBefore: 'Vor',
+  filterAfter: 'Nach',
+  filterValuePlaceholder: 'Filterwert…',
+  filterFromPlaceholder: 'Wert…',
+  filterToPlaceholder: 'Bis Wert…',
+  searchValues: 'Werte suchen…',
+  selectAll: '(Alle auswählen)',
+  blankValue: '(Leer)',
+  clearFilter: 'Zurücksetzen',
+  applyFilter: 'Anwenden',
+
+  // Active filter summaries
+  summaryBefore: 'vor {value}',
+  summaryAfter: 'nach {value}',
+  summaryNotContains: 'nicht „{value}“',
+  summaryFiltered: 'Gefiltert',
+
+  // Screen reader announcements
+  copied: 'In die Zwischenablage kopiert',
+  copyFailed: 'Kopieren in die Zwischenablage fehlgeschlagen',
+  searchMatched: plural(
+    'Suche „{query}“: {count} Zeile gefunden',
+    'Suche „{query}“: {count} Zeilen gefunden',
+  ),
+  searchCleared: plural(
+    'Suche gelöscht, {count} Zeile angezeigt',
+    'Suche gelöscht, {count} Zeilen angezeigt',
+  ),
+  filterUpdated: plural(
+    'Filter aktualisiert, {count} passende Zeile',
+    'Filter aktualisiert, {count} passende Zeilen',
+  ),
+  filtersCleared: plural(
+    'Alle Filter zurückgesetzt, {count} Zeile angezeigt',
+    'Alle Filter zurückgesetzt, {count} Zeilen angezeigt',
+  ),
+  sortedBy: plural(
+    'Sortiert nach {column}, {direction}, {count} Zeile',
+    'Sortiert nach {column}, {direction}, {count} Zeilen',
+  ),
+  sortAscending: 'aufsteigend',
+  sortDescending: 'absteigend',
+  sortCleared: 'Sortierung nach {column} aufgehoben',
+  nodeExpanded: '{label} aufgeklappt',
+  nodeCollapsed: '{label} zugeklappt',
+  pastedCells: plural('{count} Zelle eingefügt', '{count} Zellen eingefügt'),
+  pastedCellsSkipped: plural(
+    '{count} Zelle eingefügt, {skipped} übersprungen',
+    '{count} Zellen eingefügt, {skipped} übersprungen',
+  ),
+  cellsSelected: '{rows} × {columns} Zellen ausgewählt',
+  expandedAll: 'Alle Zweige aufgeklappt',
+  collapsedAll: 'Alle Zweige zugeklappt',
+};
