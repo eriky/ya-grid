@@ -73,7 +73,7 @@ Passed as the second argument to `createGrid(container, options)`, as Signal inp
 | `pagination` | `boolean` | `false` | Enables client-side or server-side pagination bar. |
 | `paginationPageSize` | `number` | `25` | Rows per page. |
 | `paginationPageSizeSelector` | `number[] \| false` | `[10, 25, 50, 100]` | Page size dropdown options, or `false` to hide. |
-| `virtualization` | `boolean \| VirtualizationConfig` | `true` (auto) | Windowed vertical row rendering. Config: `{ enabled?, overscan?, threshold? }`. |
+| `virtualization` | `boolean \| VirtualizationConfig` | `true` (auto) | Windowed rendering of rows, and of center columns when there are 8 or more and they do not all fit (pinned columns, headers and pinned rows are always rendered in full; not used with `autoHeight` columns). Config: `{ enabled?, overscan?, threshold?, columns? }`; `columns: false` keeps row windowing but renders every column. `false` turns both off. |
 | `responsivePinning` | `boolean \| ResponsivePinningConfig` | `true` (`minCenterWidth: 220`) | Automatically unpins left/right columns into the center horizontal scroll zone when the viewport is too narrow to keep `minCenterWidth` available. Restores pinning automatically when widened without losing column state. |
 
 ### Inline Editing & State Persistence

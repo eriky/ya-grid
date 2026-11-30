@@ -495,6 +495,12 @@ export interface VirtualizationConfig {
   enabled?: boolean;
   overscan?: number;
   threshold?: number;
+  /**
+   * Render only the center columns near the visible area (plus a buffer) when they do not
+   * all fit. Pinned columns, headers and pinned rows are always rendered in full. Not used
+   * with `autoHeight` columns. Defaults to `true`.
+   */
+  columns?: boolean;
 }
 
 /**
