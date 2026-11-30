@@ -118,6 +118,7 @@ export class YaGridComponent<TData = Record<string, unknown>> {
   readonly treeIndentPx = input<number | undefined>(undefined);
   readonly treeToggleLabel = input<GridOptions<TData>['treeToggleLabel']>(undefined);
   readonly treeExpandAllControl = input<GridOptions<TData>['treeExpandAllControl']>(undefined);
+  readonly groupHideGroupedColumns = input<boolean | undefined>(undefined);
   readonly pinnedTopRowData = input<TData[] | undefined>(undefined);
   readonly pinnedBottomRowData = input<TData[] | undefined>(undefined);
   readonly pinnedBottomSummary = input<boolean | PinnedSummaryConfig | undefined>(undefined);
@@ -305,6 +306,7 @@ export class YaGridComponent<TData = Record<string, unknown>> {
       treeIndentPx: this.treeIndentPx(),
       treeToggleLabel: this.treeToggleLabel(),
       treeExpandAllControl: this.treeExpandAllControl(),
+      groupHideGroupedColumns: this.groupHideGroupedColumns(),
       pinnedTopRowData: this.pinnedTopRowData(),
       pinnedBottomRowData: this.pinnedBottomRowData(),
       pinnedBottomSummary: this.pinnedBottomSummary(),

@@ -5,6 +5,15 @@ All notable changes to **YA-Grid** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+- **Row grouping:** group rows by one or more columns' values with `ColDef.rowGroup: true` (order with `rowGroupIndex`) or `api.setRowGroupColumns(colIds)` / `api.getRowGroupColumns()`. Group rows reuse the tree data model, so they get `aggFunc` aggregates, child counts, `groupDefaultExpanded`, the expand/collapse APIs, `treeExpandAllControl`, `treeExpansionChanged`, filter auto-expand, sorting within each level and `treegrid` ARIA. Empty values form one `(Blank)` group, and group row ids derive from the group keys, so expansion survives `rowData` updates and transactions. Editing a grouped value moves the row to its new group. Client-side row model only; ignored (with one console warning) while `treeData` is on.
+- **`groupHideGroupedColumns`** (default `true`): hides the grouped columns while grouped, without marking them hidden in the column state. Forwarded by all adapters.
+- **`ColDef.enableRowGroup`:** adds **Group by &lt;column&gt;** / **Ungroup &lt;column&gt;** to the column menu.
+- **`GridState.rowGroupColumns`:** `getState()`, `applyState()`, `initialState` and `resetState()` include the grouping.
+- CSV export of grouped data writes the data rows in group order (collapsed groups included) with the grouped columns.
+
 ## [0.9.0] - 2026-11-29
 
 ### Added

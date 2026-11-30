@@ -48,6 +48,14 @@ import {
 import type { HeaderCheckboxState } from '../selection/selection-controller.js';
 import { VirtualHeightIndex } from './virtual-height-index.js';
 
+// Row grouping texts (English; meant to go through a future localeText option)
+/** Column menu item that groups the rows by the column. */
+const MENU_GROUP_BY = (headerName: string) => `Group by ${headerName}`;
+/** Column menu item that removes the column from the row grouping. */
+const MENU_UNGROUP = (headerName: string) => `Ungroup ${headerName}`;
+/** Tooltip of a column chooser entry whose column is hidden because the rows are grouped by it. */
+const CHOOSER_GROUP_HIDDEN_HINT = 'Hidden while the rows are grouped by this column';
+
 export type RenderBodyMode = 'full' | 'scroll' | 'expand' | 'data';
 
 export type CellFlashDirection = 'up' | 'down' | 'change';
@@ -75,7 +83,17 @@ export interface RendererCallbacks<TData> {
   getFilteredRowCount: () => number;
   getVisibleRowCount: () => number;
   getTotalRowCount: () => number;
+  /** Tree data or row grouping is active (rows form a hierarchy). */
   isTreeDataEnabled: () => boolean;
+  /** Row grouping (not tree data) is active. */
+  isRowGroupingActive: () => boolean;
+  /** Row grouping can apply (client-side row model, no tree data). */
+  canRowGroup: () => boolean;
+  /** Configured group columns, outermost first. */
+  getRowGroupColumnIds: () => string[];
+  /** True when a column is hidden only because the rows are grouped by it. */
+  isColumnGroupHidden: (colId: string) => boolean;
+  onSetRowGroupColumns: (colIds: string[]) => void;
   getTreeColumnId: () => string | null;
   getTreeShowChildCount: () => boolean;
   getTreeIndentPx: () => number;
@@ -3786,8 +3804,12 @@ export class DomRenderer<TData = Record<string, unknown>> {
       this.callbacks.isTreeDataEnabled() && col.colId === this.callbacks.getTreeColumnId();
     cell.classList.toggle('ya-tree-cell', isTreeCell);
 
+    // A row grouping group row always shows its group key: the hierarchy column's own
+    // formatter (say, a currency) does not apply to the key of another column
     const displayText =
-      isTreeCell && node.isGroupRow && !formattedValue ? (node.treeGroupKey ?? '') : formattedValue;
+      isTreeCell && node.isGroupRow && (!formattedValue || this.callbacks.isRowGroupingActive())
+        ? (node.treeGroupKey ?? '')
+        : formattedValue;
 
     let contentTarget: HTMLElement = cell;
     if (isTreeCell) {
@@ -4433,7 +4455,11 @@ export class DomRenderer<TData = Record<string, unknown>> {
         lbl.className = 'ya-set-option';
         const cb = document.createElement('input');
         cb.type = 'checkbox';
-        cb.checked = !col.hide;
+        // A column hidden by row grouping cannot be shown from here; ungroup it instead
+        const groupHidden = this.callbacks.isColumnGroupHidden(col.colId);
+        cb.checked = !col.hide && !groupHidden;
+        cb.disabled = groupHidden;
+        if (groupHidden) lbl.title = CHOOSER_GROUP_HIDDEN_HINT;
         cb.addEventListener('change', () => {
           this.callbacks.onSetColumnVisible(col.colId, cb.checked);
         });
@@ -4548,6 +4574,31 @@ export class DomRenderer<TData = Record<string, unknown>> {
     addDivider();
 
     addItem('Hide Column', () => this.callbacks.onSetColumnVisible(col.colId, false));
+
+    // Row grouping: "Group by" this column, and "Ungroup" for every grouped column that allows
+    // it (grouped columns are usually hidden, so their own menus are out of reach)
+    if (this.callbacks.canRowGroup()) {
+      const groupIds = this.callbacks.getRowGroupColumnIds();
+      const allCols = this.callbacks.getAllColumns();
+      const ungroupable = groupIds
+        .map((id) => allCols.find((c) => c.colId === id))
+        .filter((c): c is ResolvedColDef<TData, unknown> => Boolean(c?.enableRowGroup));
+      const canGroupThis =
+        col.enableRowGroup && !col.isSelectionColumn && !col.isDetailColumn && !col.rowGroup;
+      if (canGroupThis || ungroupable.length > 0) {
+        addDivider();
+        if (canGroupThis) {
+          addItem(MENU_GROUP_BY(col.headerName), () =>
+            this.callbacks.onSetRowGroupColumns([...groupIds, col.colId]),
+          );
+        }
+        for (const grouped of ungroupable) {
+          addItem(MENU_UNGROUP(grouped.headerName), () =>
+            this.callbacks.onSetRowGroupColumns(groupIds.filter((id) => id !== grouped.colId)),
+          );
+        }
+      }
+    }
 
     const hiddenCols = this.callbacks
       .getAllColumns()

@@ -86,6 +86,7 @@ app.innerHTML = `
       <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
         <select id="datasetSelect" class="demo-select" aria-label="Dataset mode">
           <option value="standard">Data: 500 rows (Paginated)</option>
+          <option value="grouped">Data: 500 rows grouped (Department → Team)</option>
           <option value="orgTree">Data: Org Tree (VP → Lead → Team)</option>
           <option value="virtual10k">Data: 10,000 rows (Virtualized)</option>
           <option value="virtual50k">Data: 50,000 rows (Virtualized)</option>
@@ -170,6 +171,7 @@ function buildColumnDefs(): ColumnDefItem<Employee>[] {
           editable: true,
           cellEditor: 'select',
           cellEditorParams: { values: DEPARTMENTS },
+          enableRowGroup: true,
         },
         {
           field: 'team',
@@ -180,6 +182,7 @@ function buildColumnDefs(): ColumnDefItem<Employee>[] {
           editable: true,
           cellEditor: 'select',
           cellEditorParams: { values: TEAMS },
+          enableRowGroup: true,
         },
         {
           field: 'role',
@@ -576,13 +579,15 @@ document.getElementById('datasetSelect')!.addEventListener('change', (e) => {
   stopLive();
   liveBtn.disabled = datasetMode === 'serverSide';
   liveBtn.style.opacity = datasetMode === 'serverSide' ? '0.45' : '1';
-  const isTree = datasetMode === 'orgTree';
-  if (datasetMode === 'standard') {
+  const isTree = datasetMode === 'orgTree' || datasetMode === 'grouped';
+  // Row grouping (also reachable from the Department / Team column menus) only in "grouped"
+  if (datasetMode !== 'grouped') api.setRowGroupColumns([]);
+  if (datasetMode === 'standard' || datasetMode === 'grouped') {
     rows = SAMPLE_EMPLOYEES.map((emp) => ({ ...emp }));
     api.updateOptions({
       rowModelType: 'clientSide',
       treeData: false,
-      pagination: true,
+      pagination: datasetMode === 'standard',
       columnDefs: buildColumnDefs(),
       rowData: rows,
     });
@@ -613,6 +618,7 @@ document.getElementById('datasetSelect')!.addEventListener('change', (e) => {
       columnDefs: buildColumnDefs(),
     });
   }
+  if (datasetMode === 'grouped') api.setRowGroupColumns(['department', 'team']);
   api.setColumnWidth('name', isTree ? 256 : 172);
 });
 
