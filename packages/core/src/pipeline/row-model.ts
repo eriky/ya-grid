@@ -28,6 +28,7 @@ export class RowModel<TData = Record<string, unknown>> {
   private displayedNodes: RowNode<TData>[] = [];
   private treeExpandableIds: string[] = [];
   private treeExpandedIds: string[] = [];
+  private treeOrderedNodes: RowNode<TData>[] = [];
 
   private serverTotalRows = 0;
   private serverDistinctValues: Record<string, string[]> = {};
@@ -151,6 +152,7 @@ export class RowModel<TData = Record<string, unknown>> {
     this.treeNodeById.clear();
     this.treeExpandableIds = [];
     this.treeExpandedIds = [];
+    this.treeOrderedNodes = [];
     this.distinctCache.clear();
     this.filteredNodes = nextNodes;
     this.realFilteredNodes = nextNodes;
@@ -222,12 +224,14 @@ export class RowModel<TData = Record<string, unknown>> {
       this.treeNodeById = res.nodeById;
       this.treeExpandableIds = res.expandableIds;
       this.treeExpandedIds = res.expandedIds;
+      this.treeOrderedNodes = res.orderedNodes;
     } else {
       if (this.treeNodeById.size > 0) {
         clearTreeMetadata(this.allNodes);
         this.treeNodeById.clear();
         this.treeExpandableIds = [];
         this.treeExpandedIds = [];
+        this.treeOrderedNodes = [];
       }
       this.filteredNodes = filterRowNodes(
         this.allNodes,
@@ -313,6 +317,11 @@ export class RowModel<TData = Record<string, unknown>> {
 
   getExpandedTreeNodeIds(): string[] {
     return [...this.treeExpandedIds];
+  }
+
+  /** Tree data / row grouping: every node of the filtered tree in display order, collapsed ones included. */
+  getTreeOrderedNodes(): RowNode<TData>[] {
+    return this.treeOrderedNodes;
   }
 
   getPaginationState(): PaginationState {

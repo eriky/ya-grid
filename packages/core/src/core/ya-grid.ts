@@ -37,6 +37,7 @@ import {
   getFormattedCellValue,
   getRawCellValue,
   parseLocalDate,
+  setFilterKey,
 } from '../pipeline/filter-engine.js';
 import { RowModel } from '../pipeline/row-model.js';
 import type { TreeBuildConfig } from '../pipeline/tree-model.js';
@@ -200,6 +201,10 @@ export class YaGridCore<TData = Record<string, unknown>> {
   private treeExpandedOverrides = new Map<string, boolean>();
   private treeExpandAllMode: 'all' | 'none' | null = null;
   private treeFilterCollapsedIds = new Set<string>();
+  /** The group columns the tree expansion state belongs to (see syncRowGroupState). */
+  private rowGroupKey = '';
+  /** Reasons already warned about for ignored row grouping (once per grid). */
+  private readonly rowGroupWarnings = new Set<'treeData' | 'serverSide'>();
   private pinnedTopRows: TData[] = [];
   private pinnedBottomRows: TData[] = [];
   private destroyed = false;
@@ -242,7 +247,12 @@ export class YaGridCore<TData = Record<string, unknown>> {
       this.columnController.applyColumnState(options.initialState.columns);
     }
 
+    if (options.initialState?.rowGroupColumns) {
+      this.columnController.setRowGroupColumns(options.initialState.rowGroupColumns);
+    }
+
     this.rowModel.setMode(options.rowModelType ?? 'clientSide');
+    this.syncRowGroupEnv();
     this.selectionController.setRetainMissing(this.rowModel.getMode() === 'serverSide');
     this.rowModel.configurePagination(
       Boolean(options.pagination),
@@ -273,7 +283,12 @@ export class YaGridCore<TData = Record<string, unknown>> {
       getFilteredRowCount: () => this.rowModel.getFilteredCount(),
       getVisibleRowCount: () => this.rowModel.getVisibleRowCount(),
       getTotalRowCount: () => this.rowModel.getTotalCount(),
-      isTreeDataEnabled: () => this.isTreeDataActive(),
+      isTreeDataEnabled: () => this.isHierarchyActive(),
+      isRowGroupingActive: () => this.isRowGroupingActive(),
+      canRowGroup: () => !this.options.treeData && this.rowModel.getMode() === 'clientSide',
+      getRowGroupColumnIds: () => this.columnController.getRowGroupColumnIds(),
+      isColumnGroupHidden: (colId) => this.columnController.isGroupHidden(colId),
+      onSetRowGroupColumns: (colIds) => this.api.setRowGroupColumns(colIds),
       getTreeColumnId: () => this.resolveTreeColumnId(),
       getTreeShowChildCount: () => this.options.treeShowChildCount !== false,
       getTreeIndentPx: () => this.options.treeIndentPx ?? 22,
@@ -430,10 +445,60 @@ export class YaGridCore<TData = Record<string, unknown>> {
     );
   }
 
+  /** Row grouping in effect: group columns set, client-side row model, no tree data. */
+  private isRowGroupingActive(): boolean {
+    return this.columnController.getActiveRowGroupColumnIds().length > 0;
+  }
+
+  /** Tree data or row grouping: rows form a hierarchy built by the tree model. */
+  private isHierarchyActive(): boolean {
+    return this.isTreeDataActive() || this.isRowGroupingActive();
+  }
+
+  /**
+   * Tells the column controller whether grouping can apply (not with tree data or the
+   * server-side row model) and whether grouped columns hide. Returns true when the displayed
+   * columns changed.
+   */
+  private syncRowGroupEnv(): boolean {
+    return this.columnController.setRowGroupEnv(
+      !this.options.treeData && this.rowModel.getMode() === 'clientSide',
+      this.options.groupHideGroupedColumns !== false,
+    );
+  }
+
+  /**
+   * Before a recompute: forgets tree expansion state that belonged to other group columns
+   * (group row ids only encode the group keys), and warns once when configured grouping is
+   * ignored.
+   */
+  private syncRowGroupState(): void {
+    const key = this.columnController.getActiveRowGroupColumnIds().join('\u0001');
+    if (key !== this.rowGroupKey) {
+      this.rowGroupKey = key;
+      this.treeExpandedOverrides.clear();
+      this.treeExpandAllMode = null;
+      this.treeFilterCollapsedIds.clear();
+    }
+    if (this.columnController.getRowGroupColumnIds().length === 0) return;
+    const reason = this.options.treeData
+      ? 'treeData'
+      : this.rowModel.getMode() === 'serverSide'
+        ? 'serverSide'
+        : null;
+    if (!reason || this.rowGroupWarnings.has(reason)) return;
+    this.rowGroupWarnings.add(reason);
+    console.warn(
+      reason === 'treeData'
+        ? 'YA-Grid: row grouping (ColDef.rowGroup) is ignored while treeData is on.'
+        : 'YA-Grid: row grouping (ColDef.rowGroup) needs the client-side row model; it is ignored with rowModelType "serverSide".',
+    );
+  }
+
   /** Where the expand/collapse-all control shows, or `null` when it is off or not a tree. */
   private resolveTreeExpandAllControl(): { header: boolean; toolbar: boolean } | null {
     const opt = this.options.treeExpandAllControl;
-    if (!opt || !this.isTreeDataActive()) return null;
+    if (!opt || !this.isHierarchyActive()) return null;
     return {
       header: opt === true || opt === 'header' || opt === 'both',
       toolbar: opt === 'toolbar' || opt === 'both',
@@ -467,26 +532,64 @@ export class YaGridCore<TData = Record<string, unknown>> {
     return Object.keys(this.filterModel).length > 0 || this.quickFilterText.trim().length > 0;
   }
 
+  /**
+   * The column that shows the hierarchy: `treeColumnId` when it is displayed, otherwise the
+   * first displayed data column (with row grouping, the first one that is not grouped).
+   */
   private resolveTreeColumnId(): string | null {
-    if (!this.isTreeDataActive()) return null;
-    if (this.options.treeColumnId) {
-      const explicit = this.columnController.getColumn(this.options.treeColumnId);
-      if (explicit && !explicit.hide && !explicit.isSelectionColumn && !explicit.isDetailColumn) {
-        return explicit.colId;
-      }
-    }
-    const first = this.columnController
+    if (!this.isHierarchyActive()) return null;
+    const displayed = this.columnController
       .getDisplayedColumnsFlat()
-      .find((c) => !c.isSelectionColumn && !c.isDetailColumn);
+      .filter((c) => !c.isSelectionColumn && !c.isDetailColumn);
+    if (this.options.treeColumnId) {
+      const explicit = displayed.find((c) => c.colId === this.options.treeColumnId);
+      if (explicit) return explicit.colId;
+    }
+    const groupIds = this.columnController.getActiveRowGroupColumnIds();
+    const first = displayed.find((c) => !groupIds.includes(c.colId)) ?? displayed[0];
     return first?.colId ?? null;
   }
 
   private buildTreeConfig(): TreeBuildConfig<TData> | null {
-    if (!this.isTreeDataActive()) return null;
+    if (!this.isHierarchyActive()) return null;
     const treeColId = this.resolveTreeColumnId();
     const treeColDef = treeColId ? this.columnController.getColumn(treeColId) : undefined;
+    let getPath: TreeBuildConfig<TData>['getPath'];
+    let fillGroupData: TreeBuildConfig<TData>['fillGroupData'];
+    if (this.isTreeDataActive()) {
+      const getDataPath = this.options.getDataPath!;
+      getPath = (node) => getDataPath(node.data);
+    } else {
+      // Row grouping: one path segment per group column (its displayed text, `(Blank)` for
+      // empty values, as in set filters) plus the row id. Group row ids derive from the
+      // length-prefixed group keys, so they are unique and stay stable across data updates.
+      const groupCols = this.columnController
+        .getActiveRowGroupColumnIds()
+        .map((id) => this.columnController.getColumn(id))
+        .filter((c): c is ResolvedColDef<TData, unknown> => Boolean(c));
+      getPath = (node) => {
+        const path: string[] = [];
+        for (const col of groupCols) {
+          const raw = getRawCellValue(node, col, this.api);
+          path.push(setFilterKey(raw, getFormattedCellValue(node, col, raw, this.api)));
+        }
+        path.push(node.id);
+        return path;
+      };
+      // Group rows carry their (and their ancestors') grouped values, so sorting by a grouped
+      // column orders the groups and a visible grouped column shows its value
+      fillGroupData = (data, level, descendants) => {
+        const first = descendants[0];
+        if (!first) return;
+        for (let i = 0; i <= level && i < groupCols.length; i++) {
+          const col = groupCols[i]!;
+          if (col.field) setFieldValue(data, col.field, getRawCellValue(first, col, this.api));
+        }
+      };
+    }
     return {
-      getDataPath: this.options.getDataPath!,
+      getPath,
+      fillGroupData,
       treeColDef,
       groupDefaultExpanded: this.options.groupDefaultExpanded ?? 0,
       expandAllMode: this.treeExpandAllMode,
@@ -1102,6 +1205,7 @@ export class YaGridCore<TData = Record<string, unknown>> {
 
   private recomputeAndRender(): void {
     if (this.destroyed) return;
+    this.syncRowGroupState();
     this.rowModel.recompute(
       this.columnController.getAllColumns(),
       this.filterModel,
@@ -1197,6 +1301,7 @@ export class YaGridCore<TData = Record<string, unknown>> {
     bodyMode?: RenderBodyMode,
   ): void {
     if (this.destroyed) return;
+    this.syncRowGroupState();
     const aggBefore = cellChanges ? this.snapshotTreeAggregates() : null;
     this.rowModel.recompute(
       this.columnController.getAllColumns(),
@@ -1213,12 +1318,13 @@ export class YaGridCore<TData = Record<string, unknown>> {
   }
 
   /**
-   * Tree data: aggregated values of the displayed rows with children, by row and column.
+   * Tree data / row grouping: aggregated values of the displayed rows with children, by row
+   * and column.
    * Group rows are rebuilt with the same ids when their descendants change, so a patch that
    * only follows changed leaves would leave their aggregates stale.
    */
   private snapshotTreeAggregates(): Map<string, unknown[]> | null {
-    if (!this.options.treeData) return null;
+    if (!this.isHierarchyActive()) return null;
     const aggCols = this.columnController.getAllColumns().filter((c) => c.aggFunc);
     if (aggCols.length === 0) return null;
     const out = new Map<string, unknown[]>();
@@ -1482,6 +1588,7 @@ export class YaGridCore<TData = Record<string, unknown>> {
         const prevGetDataPath = this.options.getDataPath;
         const prevTreeColumnId = this.options.treeColumnId;
         const prevGroupDefaultExpanded = this.options.groupDefaultExpanded;
+        const prevGroupHide = this.options.groupHideGroupedColumns;
         const prevRenderOnly = RENDER_ONLY_OPTION_KEYS.map((key) => this.options[key]);
         const prevLayout = [
           this.options.heightMode,
@@ -1626,6 +1733,17 @@ export class YaGridCore<TData = Record<string, unknown>> {
           if (this.isTreeDataActive()) {
             structuralChange = true;
           }
+        }
+
+        // treeData, the row model type and groupHideGroupedColumns decide whether row grouping
+        // applies and which columns it hides
+        if (this.syncRowGroupEnv()) structuralChange = true;
+        if (
+          'groupHideGroupedColumns' in partial &&
+          partial.groupHideGroupedColumns !== prevGroupHide &&
+          this.isRowGroupingActive()
+        ) {
+          structuralChange = true;
         }
 
         if (partial.theme !== undefined) this.theme = partial.theme;
@@ -2070,6 +2188,7 @@ export class YaGridCore<TData = Record<string, unknown>> {
         const pag = this.rowModel.getPaginationState();
         return {
           columns: this.columnController.getColumnState(),
+          rowGroupColumns: this.columnController.getRowGroupColumnIds(),
           sortModel: [...this.sortModel],
           filterModel: { ...this.filterModel },
           quickFilterText: this.quickFilterText,
@@ -2082,6 +2201,9 @@ export class YaGridCore<TData = Record<string, unknown>> {
       applyState: (state: Partial<GridState>) => {
         if (state.columns) {
           this.columnController.applyColumnState(state.columns);
+        }
+        if (Array.isArray(state.rowGroupColumns)) {
+          this.columnController.setRowGroupColumns(state.rowGroupColumns);
         }
         if (state.sortModel !== undefined) {
           this.sortModel = [...state.sortModel];
@@ -2135,10 +2257,14 @@ export class YaGridCore<TData = Record<string, unknown>> {
       },
 
       getDataAsCsv: (params?: CsvExportParams) => {
+        // Row grouping exports the data rows in group order, collapsed groups included, and no
+        // group rows; the grouped columns (exported even while hidden by grouping) carry the keys
         const rows =
           this.rowModel.getMode() === 'serverSide'
             ? this.rowModel.getDisplayedNodes()
-            : this.rowModel.getSortedNodes();
+            : this.isRowGroupingActive()
+              ? this.rowModel.getTreeOrderedNodes().filter((n) => !n.isGroupRow)
+              : this.rowModel.getSortedNodes();
         return buildCsvString(
           rows,
           this.columnController.getAllColumnsInDisplayOrder(),
@@ -2161,6 +2287,9 @@ export class YaGridCore<TData = Record<string, unknown>> {
           this.rowModel.setMode('serverSide');
           this.selectionController.setRetainMissing(true);
           this.options.rowModelType = 'serverSide';
+          const columnsChanged = this.syncRowGroupEnv();
+          this.syncRowGroupState();
+          if (columnsChanged) this.renderer.renderAll();
           void this.fetchServerSideRows();
         }
       },
@@ -2213,7 +2342,7 @@ export class YaGridCore<TData = Record<string, unknown>> {
       getExpandedRowIds: () => [...this.expandedRowIds],
 
       setTreeNodeExpanded: (rowId: string, expanded: boolean) => {
-        if (!this.isTreeDataActive()) return;
+        if (!this.isHierarchyActive()) return;
         const node = this.rowModel.getNodeById(rowId);
         if (!node?.hasChildren) return;
         if (Boolean(node.expanded) === expanded) return;
@@ -2239,14 +2368,14 @@ export class YaGridCore<TData = Record<string, unknown>> {
       },
 
       toggleTreeNodeExpanded: (rowId: string) => {
-        if (!this.isTreeDataActive()) return;
+        if (!this.isHierarchyActive()) return;
         const node = this.rowModel.getNodeById(rowId);
         if (!node?.hasChildren) return;
         this.api.setTreeNodeExpanded(rowId, !node.expanded);
       },
 
       expandAllTreeNodes: () => {
-        if (!this.isTreeDataActive()) return;
+        if (!this.isHierarchyActive()) return;
         this.treeExpandAllMode = 'all';
         this.treeExpandedOverrides.clear();
         this.treeFilterCollapsedIds.clear();
@@ -2256,7 +2385,7 @@ export class YaGridCore<TData = Record<string, unknown>> {
       },
 
       collapseAllTreeNodes: () => {
-        if (!this.isTreeDataActive()) return;
+        if (!this.isHierarchyActive()) return;
         this.treeExpandAllMode = 'none';
         this.treeExpandedOverrides.clear();
         this.treeFilterCollapsedIds.clear();
@@ -2271,6 +2400,19 @@ export class YaGridCore<TData = Record<string, unknown>> {
       },
 
       getExpandedTreeNodeIds: () => this.rowModel.getExpandedTreeNodeIds(),
+
+      setRowGroupColumns: (colIds: string[]) => {
+        if (!this.columnController.setRowGroupColumns(colIds)) return;
+        if (this.rowModel.getMode() === 'serverSide') {
+          this.syncRowGroupState();
+          this.renderer.renderAll();
+        } else {
+          this.recomputeAndRender();
+        }
+        this.emitStateChanged();
+      },
+
+      getRowGroupColumns: () => this.columnController.getRowGroupColumnIds(),
 
       setPinnedTopRowData: (rows: TData[]) => {
         this.pinnedTopRows = [...rows];

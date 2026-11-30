@@ -3,8 +3,18 @@ import { filterRowNodes, getRawCellValue } from './filter-engine.js';
 import { sortRowNodes } from './sort-engine.js';
 
 export interface TreeBuildConfig<TData> {
-  getDataPath: (data: TData) => string[];
+  /** Path segments of a row: the app's `getDataPath` for tree data, group keys + id for grouping. */
+  getPath: (node: RowNode<TData>) => string[];
   treeColDef?: ResolvedColDef<TData, unknown>;
+  /**
+   * Fills extra fields of a synthesized group row's data (row grouping: the grouped columns'
+   * values). Runs before the tree column's key and the aggregates are written.
+   */
+  fillGroupData?: (
+    data: Record<string, unknown>,
+    level: number,
+    realDescendants: RowNode<TData>[],
+  ) => void;
   groupDefaultExpanded: number;
   expandAllMode: 'all' | 'none' | null;
   expandedOverrides: ReadonlyMap<string, boolean>;
@@ -22,6 +32,8 @@ export interface TreeBuildResult<TData> {
   expandableIds: string[];
   /** IDs of currently expanded tree nodes in the filtered tree. */
   expandedIds: string[];
+  /** Every node of the filtered tree in hierarchical display order, collapsed branches included. */
+  orderedNodes: RowNode<TData>[];
 }
 
 interface InternalTreeEntry<TData> {
@@ -172,7 +184,7 @@ export function buildTreeResult<TData>(
   };
 
   for (const node of allNodes) {
-    const rawPath = config.getDataPath(node.data);
+    const rawPath = config.getPath(node);
     const segments =
       Array.isArray(rawPath) && rawPath.length > 0
         ? rawPath.map((s) => String(s))
@@ -255,6 +267,7 @@ export function buildTreeResult<TData>(
     if (entry.node === null) {
       // Synthesize a filler group row for intermediate path segments without a backing row
       const synthData: Record<string, unknown> = {};
+      config.fillGroupData?.(synthData, entry.level, realDescendants);
       if (config.treeColDef?.field) {
         setNestedField(synthData, config.treeColDef.field, entry.key);
       }
@@ -315,6 +328,7 @@ export function buildTreeResult<TData>(
   const orderedRoots = sortEntries(keptRoots);
 
   const flattenedNodes: RowNode<TData>[] = [];
+  const orderedNodes: RowNode<TData>[] = [];
   const expandableIds: string[] = [];
   const expandedIds: string[] = [];
 
@@ -348,6 +362,7 @@ export function buildTreeResult<TData>(
       node.treeGroupKey = entry.key;
 
       nodeById.set(node.id, node);
+      orderedNodes.push(node);
       if (hasChildren) {
         expandableIds.push(node.id);
         if (expanded) expandedIds.push(node.id);
@@ -371,5 +386,6 @@ export function buildTreeResult<TData>(
     nodeById,
     expandableIds,
     expandedIds,
+    orderedNodes,
   };
 }

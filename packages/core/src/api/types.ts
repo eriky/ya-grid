@@ -73,23 +73,35 @@ export interface RowNode<TData = Record<string, unknown>> {
   sourceIndex: number;
   rowIndex: number;
   selected: boolean;
-  /** Zero-based nesting depth when `treeData` is enabled (`0` for root rows). */
+  /**
+   * Zero-based nesting depth when `treeData` or row grouping is active (`0` for root rows).
+   * The fields below are set in both modes and cleared when neither is active.
+   */
   treeLevel?: number;
-  /** Parent node ID when `treeData` is enabled (`null` for root rows). */
+  /** Parent node ID (`null` for root rows). */
   parentId?: string | null;
-  /** Hierarchy path segments for this row when `treeData` is enabled. */
+  /**
+   * Hierarchy path segments for this row. With row grouping: the group keys of its ancestors
+   * followed by the row's own id for a data row (a group row's path ends at its own key).
+   */
   treePath?: string[];
-  /** True when this row has one or more child rows in `treeData` mode. */
+  /** True when this row has one or more child rows. */
   hasChildren?: boolean;
-  /** Number of direct child rows in `treeData` mode. */
+  /** Number of direct child rows. */
   childCount?: number;
-  /** Total number of real descendant rows under this node in `treeData` mode. */
+  /** Total number of real descendant rows under this node. */
   descendantCount?: number;
-  /** True when this branch is currently expanded in `treeData` mode. */
+  /** True when this branch is currently expanded. */
   expanded?: boolean;
-  /** True for auto-synthesized group rows created for intermediate path segments without a backing row. */
+  /**
+   * True for synthesized group rows: tree data path segments without a backing row, and the
+   * group rows of row grouping.
+   */
   isGroupRow?: boolean;
-  /** Segment label for this tree node (the last entry in `treePath`). */
+  /**
+   * Segment label for this tree node (the last entry in `treePath`). For a row grouping group
+   * row, the group key: the grouped column's displayed text, or `'(Blank)'` for empty values.
+   */
   treeGroupKey?: string;
 }
 
@@ -491,6 +503,11 @@ export interface ColumnStateItem {
 
 export interface GridState {
   columns: ColumnStateItem[];
+  /**
+   * Column ids the rows are grouped by, outermost first (`[]` for no grouping). Always set by
+   * `getState()`; `applyState()` leaves grouping unchanged when it is missing.
+   */
+  rowGroupColumns?: string[];
   sortModel: SortModelItem[];
   filterModel: FilterModel;
   quickFilterText: string;
@@ -684,8 +701,30 @@ export interface ColDef<TData = Record<string, unknown>, TValue = unknown> {
   /** Automatically measures row height across pinned and center zones to fit wrapped content. */
   autoHeight?: boolean;
 
-  // Aggregation (for pinned summary rows)
-  /** Built-in (`'sum' | 'avg' | 'min' | 'max' | 'count'`) or custom aggregator for `pinnedBottomSummary`. */
+  // Row grouping
+  /**
+   * Group the rows by this column's values (client-side row model only; ignored with
+   * `treeData`). Group rows show the group key and, for columns with an `aggFunc`, the
+   * aggregate of their rows. See `GridOptions.groupHideGroupedColumns`.
+   */
+  rowGroup?: boolean;
+  /**
+   * Order of this column among the grouped columns (lower first). Columns without it follow in
+   * definition order. Setting it also groups by the column unless `rowGroup` is `false`.
+   */
+  rowGroupIndex?: number;
+  /**
+   * Adds "Group by <column>" (or "Ungroup <column>" while grouped) to this column's menu.
+   * While the rows are grouped by such columns, every column menu lists their "Ungroup" items,
+   * so hidden grouped columns can be ungrouped too. Default: `false`.
+   */
+  enableRowGroup?: boolean;
+
+  // Aggregation (for pinned summary rows, tree data and row grouping)
+  /**
+   * Built-in (`'sum' | 'avg' | 'min' | 'max' | 'count'`) or custom aggregator for
+   * `pinnedBottomSummary` and for the group rows of tree data and row grouping.
+   */
   aggFunc?: AggFunc<TData>;
   /** Formats the aggregated value rendered in the pinned bottom summary row. */
   summaryFormatter?: (params: {
@@ -857,8 +896,9 @@ export interface GridOptions<TData = Record<string, unknown>> {
    */
   expandOnRowClick?: boolean;
 
-  // Tree Data (Hierarchical Rows)
-  /** Enables hierarchical tree rows built from `getDataPath`. */
+  // Tree Data (Hierarchical Rows). The tree options below also apply to row grouping
+  // (`ColDef.rowGroup`), except `treeData` and `getDataPath`.
+  /** Enables hierarchical tree rows built from `getDataPath`. Row grouping is ignored while it is on. */
   treeData?: boolean;
   /** Returns the hierarchy path segments for each row, e.g. `['VP Engineering', 'Platform', 'Alice']`. */
   getDataPath?: (data: TData) => string[];
@@ -888,6 +928,14 @@ export interface GridOptions<TData = Record<string, unknown>> {
    * shows both. `true` means `'header'`. Defaults to `false`.
    */
   treeExpandAllControl?: TreeExpandAllControl;
+
+  // Row grouping (see ColDef.rowGroup)
+  /**
+   * Hide the columns the rows are grouped by, as their values show in the group rows. They come
+   * back when ungrouped, are still exported to CSV, and are not stored as hidden in the column
+   * state. Defaults to `true`.
+   */
+  groupHideGroupedColumns?: boolean;
 
   // Pinned Summary Rows
   pinnedTopRowData?: TData[];
@@ -1115,6 +1163,16 @@ export interface GridApi<TData = Record<string, unknown>> {
   expandAllTreeNodes: () => void;
   collapseAllTreeNodes: () => void;
   getExpandedTreeNodeIds: () => string[];
+
+  // Row grouping
+  /**
+   * Groups the rows by these columns, outermost first (`[]` removes grouping). Unknown ids are
+   * ignored. Overrides the `rowGroup` / `rowGroupIndex` of the column definitions until the
+   * definitions change their grouping or `resetState()` is called.
+   */
+  setRowGroupColumns: (colIds: string[]) => void;
+  /** Column ids the rows are grouped by, outermost first (`[]` for no grouping). */
+  getRowGroupColumns: () => string[];
 
   // Pinned Summary Rows
   setPinnedTopRowData: (rows: TData[]) => void;

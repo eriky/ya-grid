@@ -68,10 +68,105 @@ export class ColumnController<TData = Record<string, unknown>> {
   >();
   private userOrder: string[] | null = null;
 
+  /**
+   * Row grouping set through the API, the column menu or applyState. Like the overrides above
+   * it survives new column definitions, unless those change their own grouping
+   * (`declaredRowGroupKey`). Cleared by resetUserState().
+   */
+  private userRowGroup: string[] | null = null;
+  /** Grouping declared by the column definitions (`rowGroup` / `rowGroupIndex`). */
+  private declaredRowGroup: string[] = [];
+  private declaredRowGroupKey = '';
+  /** The configured grouping: `userRowGroup` or else `declaredRowGroup`, existing columns only. */
+  private rowGroupIds: string[] = [];
+  /** False while grouping cannot apply (tree data, server-side row model). */
+  private rowGroupEnabled = true;
+  private hideGroupedColumns = true;
+  /** Columns hidden because the rows are grouped by them (`groupHideGroupedColumns`). */
+  private groupHidden = new Set<string>();
+
   /** Forget user column changes; the next setColumnDefs uses the definitions as written. */
   resetUserState(): void {
     this.userOverrides.clear();
     this.userOrder = null;
+    this.userRowGroup = null;
+  }
+
+  /** Whether a column is on screen: not hidden by the user and not hidden by grouping. */
+  private isDisplayed(col: ResolvedColDef<TData, unknown>): boolean {
+    return !col.hide && !this.groupHidden.has(col.colId);
+  }
+
+  /**
+   * Sets whether row grouping can apply and whether grouped columns are hidden. Returns true
+   * when the displayed columns changed.
+   */
+  setRowGroupEnv(enabled: boolean, hideGroupedColumns: boolean): boolean {
+    this.rowGroupEnabled = enabled;
+    this.hideGroupedColumns = hideGroupedColumns;
+    return this.refreshRowGroups(true);
+  }
+
+  /**
+   * Groups by these columns (outermost first) until resetUserState() or definitions that
+   * change their grouping. Returns true when the grouping changed.
+   */
+  setRowGroupColumns(colIds: string[]): boolean {
+    const before = this.rowGroupIds.join('\u0001');
+    this.userRowGroup = this.validRowGroupIds(colIds);
+    this.refreshRowGroups(true);
+    return this.rowGroupIds.join('\u0001') !== before;
+  }
+
+  /** The configured group columns, outermost first, even while grouping cannot apply. */
+  getRowGroupColumnIds(): string[] {
+    return [...this.rowGroupIds];
+  }
+
+  /** The group columns in effect: none while grouping cannot apply. */
+  getActiveRowGroupColumnIds(): string[] {
+    return this.rowGroupEnabled ? this.rowGroupIds : [];
+  }
+
+  /** True when a column is hidden only because the rows are grouped by it. */
+  isGroupHidden(colId: string): boolean {
+    return this.groupHidden.has(colId);
+  }
+
+  private validRowGroupIds(colIds: readonly string[]): string[] {
+    const out: string[] = [];
+    for (const id of colIds) {
+      const col = this.getColumn(id);
+      if (!col || this.isSystemColumn(col) || out.includes(id)) continue;
+      out.push(id);
+    }
+    return out;
+  }
+
+  /**
+   * Re-derives the configured grouping and the columns it hides, and mirrors it on the
+   * resolved columns' `rowGroup` / `rowGroupIndex`. Returns true when the hidden set changed.
+   */
+  private refreshRowGroups(relayout: boolean): boolean {
+    this.rowGroupIds = this.validRowGroupIds(this.userRowGroup ?? this.declaredRowGroup);
+    for (const col of this.columns) {
+      if (this.isSystemColumn(col)) continue;
+      const idx = this.rowGroupIds.indexOf(col.colId);
+      col.rowGroup = idx >= 0;
+      col.rowGroupIndex = idx >= 0 ? idx : undefined;
+    }
+    const nextHidden =
+      this.rowGroupEnabled && this.hideGroupedColumns ? this.rowGroupIds : ([] as string[]);
+    const changed =
+      nextHidden.length !== this.groupHidden.size ||
+      nextHidden.some((id) => !this.groupHidden.has(id));
+    if (!changed) return false;
+    this.groupHidden = new Set(nextHidden);
+    if (relayout) {
+      if (this.viewportWidth > 0) this.applyFlexWidths(this.viewportWidth);
+      this.updatePinningCollapse();
+    }
+    return true;
   }
 
   private setOverride(
@@ -252,9 +347,40 @@ export class ColumnController<TData = Record<string, unknown>> {
 
     visit(columnDefs, []);
 
+    // Grouping declared by the definitions, in definition order: columns with a
+    // `rowGroupIndex` first (by index), then the other `rowGroup: true` columns.
+    const declared = resolved
+      .map((col, defIdx) => ({ col, defIdx }))
+      .filter(
+        ({ col }) =>
+          !this.isSystemColumn(col) &&
+          (col.rowGroup === true ||
+            (col.rowGroup !== false &&
+              typeof col.rowGroupIndex === 'number' &&
+              Number.isFinite(col.rowGroupIndex))),
+      )
+      .sort((a, b) => {
+        const ai = a.col.rowGroupIndex;
+        const bi = b.col.rowGroupIndex;
+        const aHas = typeof ai === 'number' && Number.isFinite(ai);
+        const bHas = typeof bi === 'number' && Number.isFinite(bi);
+        if (aHas && bHas && ai !== bi) return ai - bi;
+        if (aHas !== bHas) return aHas ? -1 : 1;
+        return a.defIdx - b.defIdx;
+      })
+      .map(({ col }) => col.colId);
+    const declaredKey = declared.join('\u0001');
+    if (declaredKey !== this.declaredRowGroupKey) {
+      // The definitions changed their grouping: they win over an earlier API/menu grouping
+      this.userRowGroup = null;
+      this.declaredRowGroupKey = declaredKey;
+    }
+    this.declaredRowGroup = declared;
+
     this.columns = resolved;
     this.manualWidths.clear();
     this.applyUserState();
+    this.refreshRowGroups(false);
     if (this.viewportWidth > 0) {
       this.applyFlexWidths(this.viewportWidth);
     }
@@ -299,7 +425,7 @@ export class ColumnController<TData = Record<string, unknown>> {
     let pinnedWidth = 0;
     let hasCenter = false;
     for (const col of this.columns) {
-      if (col.hide) continue;
+      if (!this.isDisplayed(col)) continue;
       if (col.pinned === 'left' || col.pinned === 'right') {
         pinnedWidth += col.width;
       } else {
@@ -330,12 +456,13 @@ export class ColumnController<TData = Record<string, unknown>> {
     return this.columns.filter((c) => !this.isSystemColumn(c));
   }
 
+  /** Columns on screen: not hidden by the user nor by row grouping. */
   getVisibleColumns(): ResolvedColDef<TData, unknown>[] {
-    return this.columns.filter((c) => !c.hide);
+    return this.columns.filter((c) => this.isDisplayed(c));
   }
 
   hasAutoHeightColumns(): boolean {
-    return this.columns.some((c) => !c.hide && c.autoHeight);
+    return this.columns.some((c) => this.isDisplayed(c) && c.autoHeight);
   }
 
   getColumn(colId: string): ResolvedColDef<TData, unknown> | undefined {
@@ -348,7 +475,7 @@ export class ColumnController<TData = Record<string, unknown>> {
     const right: ResolvedColDef<TData, unknown>[] = [];
 
     for (const col of this.columns) {
-      if (col.hide) continue;
+      if (!this.isDisplayed(col)) continue;
       if (col.pinned === 'left') {
         left.push(col);
       } else if (col.pinned === 'right') {

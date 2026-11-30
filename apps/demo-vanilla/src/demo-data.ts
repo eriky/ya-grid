@@ -65,7 +65,13 @@ export interface Employee {
   orgPath?: string[];
 }
 
-export type DatasetMode = 'standard' | 'orgTree' | 'virtual10k' | 'virtual50k' | 'serverSide';
+export type DatasetMode =
+  | 'standard'
+  | 'grouped'
+  | 'orgTree'
+  | 'virtual10k'
+  | 'virtual50k'
+  | 'serverSide';
 
 export const DEFAULT_ROW_COUNT = 500;
 
