@@ -1,6 +1,6 @@
 {
   "name": "@ya-grid/angular",
-  "version": "0.11.0",
+  "version": "0.12.0",
   "description": "Modern Angular (v18+, Signals, zoneless) adapter for YA-Grid",
   "license": "MIT",
   "author": "Erik-Jan van Baaren <erikjan@gmail.com>",

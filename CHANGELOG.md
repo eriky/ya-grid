@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-11-30
+
 ### Added
 - **`getRowHeight({ data, node, api })`:** a height per row from its data, laid out before the rows render. `undefined` means `rowHeight`; with `autoHeight` columns it is the row's minimum. Forwarded by all adapters.
 - **Scroll API:** `api.ensureRowVisible(rowId, align?)` and `api.ensureIndexVisible(index, align?)` scroll a row into view (`'auto'`, `'start'`, `'center'` or `'end'`), moving to its page first, and keep it clear of the sticky header in page-scroll mode. `api.getScrollPosition()` / `api.setScrollPosition({ top, left })` read and restore the position.
