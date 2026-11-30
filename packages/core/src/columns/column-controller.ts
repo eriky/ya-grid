@@ -155,8 +155,16 @@ export class ColumnController<TData = Record<string, unknown>> {
       col.rowGroup = idx >= 0;
       col.rowGroupIndex = idx >= 0 ? idx : undefined;
     }
-    const nextHidden =
+    let nextHidden =
       this.rowGroupEnabled && this.hideGroupedColumns ? this.rowGroupIds : ([] as string[]);
+    // Never hide every column: when all displayed data columns are grouped, keep them visible
+    // (the first one then shows the hierarchy) so a header menu stays in reach
+    if (
+      nextHidden.length > 0 &&
+      !this.columns.some((c) => !this.isSystemColumn(c) && !c.hide && !nextHidden.includes(c.colId))
+    ) {
+      nextHidden = [];
+    }
     const changed =
       nextHidden.length !== this.groupHidden.size ||
       nextHidden.some((id) => !this.groupHidden.has(id));
@@ -615,6 +623,7 @@ export class ColumnController<TData = Record<string, unknown>> {
     if (col.hide === nextHide) return false;
     col.hide = nextHide;
     this.setOverride(colId, { hide: nextHide });
+    this.refreshRowGroups(false);
     if (this.viewportWidth > 0) {
       this.applyFlexWidths(this.viewportWidth);
     }
@@ -731,6 +740,7 @@ export class ColumnController<TData = Record<string, unknown>> {
 
     this.columns = ordered;
     this.recordUserOrder();
+    this.refreshRowGroups(false);
     this.updatePinningCollapse();
     return true;
   }

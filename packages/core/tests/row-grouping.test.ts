@@ -341,11 +341,16 @@ describe('row grouping', () => {
   });
 
   it('honours treeColumnId and shows the group key whatever that column formats', () => {
-    const { cell, groupId } = setup({
+    const { api, cell, groupId } = setup({
       treeColumnId: 'salary',
+      groupDefaultExpanded: -1,
       columnDefs: cols({
         salary: {
-          valueFormatter: ({ value }) => `$${Number(value).toFixed(2)}`,
+          // Group rows without an aggregate pass undefined; a group key must never get here
+          valueFormatter: ({ value }) => {
+            if (typeof value === 'string') throw new Error(`formatter got "${value}"`);
+            return value == null ? '' : `$${(value as number).toFixed(2)}`;
+          },
           aggFunc: undefined,
         },
       }),
@@ -354,6 +359,31 @@ describe('row grouping', () => {
     expect(cell(eng, 'salary')?.classList.contains('ya-tree-cell')).toBe(true);
     expect(cell(eng, 'salary')?.querySelector('.ya-tree-content')?.textContent).toBe('Eng');
     expect(cell(eng, 'name')?.classList.contains('ya-tree-cell')).toBe(false);
+    expect(cell('1', 'salary')?.textContent).toBe('$100.00');
+
+    // Changing treeColumnId at runtime moves the hierarchy
+    api.updateOptions({ treeColumnId: 'team' });
+    expect(cell(eng, 'team')?.classList.contains('ya-tree-cell')).toBe(true);
+    expect(cell(eng, 'team')?.querySelector('.ya-tree-content')?.textContent).toBe('Eng');
+    expect(cell(eng, 'salary')?.classList.contains('ya-tree-cell')).toBe(false);
+  });
+
+  it('keeps grouped columns visible when every displayed column is grouped', () => {
+    const { api, headerIds, cell, groupId } = setup({
+      columnDefs: [
+        { field: 'dept', headerName: 'Department', enableRowGroup: true },
+        { field: 'team', headerName: 'Team', enableRowGroup: true },
+      ],
+    });
+    api.setRowGroupColumns(['dept']);
+    expect(headerIds()).toEqual(['team']);
+    api.setRowGroupColumns(['dept', 'team']);
+    expect(headerIds()).toEqual(['dept', 'team']);
+    expect(cell(groupId('Eng'), 'dept')?.querySelector('.ya-tree-content')?.textContent).toBe(
+      'Eng',
+    );
+    api.setRowGroupColumns(['dept']);
+    expect(headerIds()).toEqual(['team']);
   });
 
   it('turns grouping on and off at runtime through columnDefs and the API', () => {

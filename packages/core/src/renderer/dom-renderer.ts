@@ -4128,7 +4128,14 @@ export class DomRenderer<TData = Record<string, unknown>> {
   ): void {
     const api = this.callbacks.getApi();
     const rawValue = getRawCellValue(node, col, api);
-    const formattedValue = getFormattedCellValue(node, col, rawValue, api);
+    const isTreeCell =
+      this.callbacks.isTreeDataEnabled() && col.colId === this.callbacks.getTreeColumnId();
+    // A row grouping group row shows its group key in the hierarchy cell. The column's own
+    // formatter (say, a currency) is not called with the key of another column.
+    const groupKeyCell = isTreeCell && node.isGroupRow && this.callbacks.isRowGroupingActive();
+    const formattedValue = groupKeyCell
+      ? (node.treeGroupKey ?? '')
+      : getFormattedCellValue(node, col, rawValue, api);
 
     // Re-populated cells (live patches, finished edits) must drop classes from the old value
     const previousClasses = this.appliedCellClasses.get(cell);
@@ -4156,16 +4163,10 @@ export class DomRenderer<TData = Record<string, unknown>> {
       this.appliedCellClasses.delete(cell);
     }
 
-    const isTreeCell =
-      this.callbacks.isTreeDataEnabled() && col.colId === this.callbacks.getTreeColumnId();
     cell.classList.toggle('ya-tree-cell', isTreeCell);
 
-    // A row grouping group row always shows its group key: the hierarchy column's own
-    // formatter (say, a currency) does not apply to the key of another column
     const displayText =
-      isTreeCell && node.isGroupRow && (!formattedValue || this.callbacks.isRowGroupingActive())
-        ? (node.treeGroupKey ?? '')
-        : formattedValue;
+      isTreeCell && node.isGroupRow && !formattedValue ? (node.treeGroupKey ?? '') : formattedValue;
 
     let contentTarget: HTMLElement = cell;
     if (isTreeCell) {
@@ -4210,7 +4211,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
       }
     }
 
-    const subtitle = getCellSubtitle(node, col, rawValue, api);
+    const subtitle = groupKeyCell ? undefined : getCellSubtitle(node, col, rawValue, api);
     const params: CellRendererParams<TData, unknown> = {
       value: rawValue,
       formattedValue: displayText,
