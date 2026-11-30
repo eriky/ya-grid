@@ -416,6 +416,7 @@ const OPTION_KEYS = [
   'maxHeight',
   'stickyHeader',
   'rowHeight',
+  'fitColumns',
   'getRowHeight',
   'getRowHref',
   'asyncTransactionWaitMillis',
@@ -538,6 +539,7 @@ export const StramienGrid = defineComponent({
       default: undefined,
     },
     rowHeight: { type: Number, default: undefined },
+    fitColumns: { type: Boolean as PropType<boolean | undefined>, default: undefined },
     getRowHeight: {
       type: Function as PropType<GridOptions<any>['getRowHeight']>,
       default: undefined,

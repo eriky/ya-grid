@@ -299,3 +299,13 @@ describe('sticky header in a padded scroll container', () => {
     expect(root.style.getPropertyValue('--st-sticky-inset')).toBe('');
   });
 });
+
+describe("theme 'inherit'", () => {
+  it('marks the grid so CSS takes the color-scheme from the page', () => {
+    const { el, api } = setup({ theme: 'inherit' });
+    const root = el.querySelector<HTMLElement>('.st-grid')!;
+    expect(root.dataset.stTheme).toBe('inherit');
+    api.setTheme('auto');
+    expect(root.hasAttribute('data-st-theme')).toBe(false);
+  });
+});

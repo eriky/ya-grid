@@ -104,6 +104,15 @@ export function distributeWidths(
 export class ColumnController<TData = Record<string, unknown>> {
   private columns: ResolvedColDef<TData, unknown>[] = [];
   private manualWidths = new Set<string>();
+  /** `fitColumns`: the columns fill the width, except the ones in `userWidths`. */
+  private fitColumns = false;
+  /**
+   * Columns the user (or `setColumnWidth`) resized: `fitColumns` keeps their width and fits
+   * the others around them. Cleared by resetUserState().
+   */
+  private userWidths = new Set<string>();
+  /** Each column's width as defined, before user changes: the weights of `fitColumns`. */
+  private baseWidths = new Map<string, number>();
   private viewportWidth = 0;
   private responsivePinning: Required<ResponsivePinningConfig> = {
     enabled: true,
@@ -141,6 +150,7 @@ export class ColumnController<TData = Record<string, unknown>> {
   /** Forget user column changes; the next setColumnDefs uses the definitions as written. */
   resetUserState(): void {
     this.userOverrides.clear();
+    this.userWidths.clear();
     this.userOrder = null;
     this.userRowGroup = null;
   }
@@ -439,6 +449,7 @@ export class ColumnController<TData = Record<string, unknown>> {
     this.declaredRowGroup = declared;
 
     this.columns = resolved;
+    this.baseWidths = new Map(resolved.map((c) => [c.colId, c.width] as const));
     this.manualWidths.clear();
     this.applyUserState();
     this.refreshRowGroups(false);
@@ -623,30 +634,43 @@ export class ColumnController<TData = Record<string, unknown>> {
     return { widthsChanged, zonesChanged };
   }
 
+  setFitColumns(fit: boolean): void {
+    this.fitColumns = fit;
+  }
+
+  /**
+   * Sizes the columns that follow the width: with `fitColumns` all of them except the ones
+   * the user resized, in proportion to their defined widths; otherwise the `flex` columns,
+   * in proportion to their `flex`. Both fill `availableWidth` exactly where the min and max
+   * widths allow. Returns whether a width changed.
+   */
   applyFlexWidths(availableWidth: number): boolean {
+    if (availableWidth <= 0) return false;
     const visible = this.getVisibleColumns();
-    const flexCols = visible.filter((c) => (c.flex ?? 0) > 0 && !this.manualWidths.has(c.colId));
-    if (flexCols.length === 0 || availableWidth <= 0) {
-      return false;
-    }
+    const sized = this.fitColumns
+      ? visible.filter((c) => !this.isSystemColumn(c) && !this.userWidths.has(c.colId))
+      : visible.filter((c) => (c.flex ?? 0) > 0 && !this.manualWidths.has(c.colId));
+    if (sized.length === 0) return false;
 
     const fixedWidth = visible
-      .filter((c) => !flexCols.includes(c))
+      .filter((c) => !sized.includes(c))
       .reduce((sum, c) => sum + c.width, 0);
-
     const remaining = Math.max(0, availableWidth - fixedWidth);
-    const totalFlex = flexCols.reduce((sum, c) => sum + (c.flex ?? 0), 0);
-    if (totalFlex <= 0) return false;
-
+    const widths = distributeWidths(
+      sized.map((c) => ({
+        weight: this.fitColumns ? (this.baseWidths.get(c.colId) ?? c.width) : (c.flex ?? 0),
+        min: c.minWidth,
+        max: c.maxWidth,
+      })),
+      remaining,
+    );
     let changed = false;
-    for (const col of flexCols) {
-      const share = Math.floor((remaining * (col.flex ?? 1)) / totalFlex);
-      const clamped = Math.min(col.maxWidth, Math.max(col.minWidth, share));
-      if (col.width !== clamped) {
-        col.width = clamped;
+    sized.forEach((col, i) => {
+      if (col.width !== widths[i]) {
+        col.width = widths[i]!;
         changed = true;
       }
-    }
+    });
     return changed;
   }
 
@@ -656,7 +680,10 @@ export class ColumnController<TData = Record<string, unknown>> {
     const clamped = Math.round(Math.min(col.maxWidth, Math.max(col.minWidth, requestedWidth)));
     col.width = clamped;
     this.manualWidths.add(colId);
+    this.userWidths.add(colId);
     this.setOverride(colId, { width: clamped });
+    // The other columns fit around the new width
+    if (this.fitColumns && this.viewportWidth > 0) this.applyFlexWidths(this.viewportWidth);
     return clamped;
   }
 
@@ -665,6 +692,7 @@ export class ColumnController<TData = Record<string, unknown>> {
     if (!col || this.isSystemColumn(col) || col.pinned === pinned) return false;
     col.pinned = pinned;
     this.setOverride(colId, { pinned });
+    if (this.viewportWidth > 0) this.applyFlexWidths(this.viewportWidth);
     this.updatePinningCollapse();
     return true;
   }
@@ -751,7 +779,8 @@ export class ColumnController<TData = Record<string, unknown>> {
       .filter((c) => !this.isSystemColumn(c))
       .map((c) => ({
         colId: c.colId,
-        width: c.width,
+        // fitColumns sizes the others again; only a width the user chose is state
+        ...(this.fitColumns && !this.userWidths.has(c.colId) ? {} : { width: c.width }),
         pinned: c.pinned,
         hide: c.hide,
       }));
@@ -777,6 +806,7 @@ export class ColumnController<TData = Record<string, unknown>> {
       if (typeof item.width === 'number' && Number.isFinite(item.width)) {
         col.width = Math.round(Math.min(col.maxWidth, Math.max(col.minWidth, item.width)));
         this.manualWidths.add(col.colId);
+        if (this.fitColumns) this.userWidths.add(col.colId);
         this.setOverride(col.colId, { width: col.width });
       }
       ordered.push(col);

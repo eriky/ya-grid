@@ -531,7 +531,11 @@ export interface CellValueChangedEvent<TData = Record<string, unknown>, TValue =
 
 export interface ColumnStateItem {
   colId: string;
-  width: number;
+  /**
+   * Left out with `fitColumns` for columns the grid sizes itself, so restoring the state
+   * keeps only the widths the user chose.
+   */
+  width?: number;
   pinned: PinnedDirection;
   hide: boolean;
 }
@@ -687,7 +691,11 @@ export interface ColDef<TData = Record<string, unknown>, TValue = unknown> {
   width?: number;
   minWidth?: number;
   maxWidth?: number;
-  /** Distributes remaining horizontal viewport width proportionally. Set `minWidth` when combined with `wrapText`. */
+  /**
+   * Takes this share of the width the other columns leave (`flex: 2` gets twice what
+   * `flex: 1` gets), following the grid's width. Set `minWidth` when combined with `wrapText`.
+   * Ignored with `GridOptions.fitColumns`, which sizes every column.
+   */
   flex?: number;
   resizable?: boolean;
   movable?: boolean;
@@ -812,7 +820,12 @@ export interface RowSelectionConfig<TData = Record<string, unknown>> {
   isRowSelectable?: (node: RowNode<TData>) => boolean;
 }
 
-export type GridThemeMode = 'auto' | 'light' | 'dark';
+/**
+ * `'auto'` follows the operating system, `'light'` and `'dark'` force one, `'inherit'`
+ * follows the `color-scheme` of the page (or a wrapper element), for apps with their own
+ * light/dark switch.
+ */
+export type GridThemeMode = 'auto' | 'light' | 'dark' | 'inherit';
 export type GridDensity = 'default' | 'compact' | 'comfortable';
 
 export interface GridReadyEvent<TData = Record<string, unknown>> {
@@ -1054,6 +1067,14 @@ export interface GridOptions<TData = Record<string, unknown>> {
 
   // Appearance & accessibility
   rowHeight?: number;
+  /**
+   * The columns always fill the grid's width exactly, in proportion to their `width`: on
+   * first display, when the grid resizes, and when columns are shown, hidden or pinned. A
+   * column the user resizes keeps that width (also in `getState`), and the others fit around
+   * it; `resetState()` lets it fit again. Columns never go below their `minWidth`: when they
+   * do not fit, the grid scrolls sideways.
+   */
+  fitColumns?: boolean;
   /**
    * Height in px of one body row, from its data, for rows whose height is known before they
    * render. Return `undefined` for `rowHeight`. With `autoHeight` columns it is the row's

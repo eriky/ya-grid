@@ -151,6 +151,7 @@ export class StramienGridComponent<TData = Record<string, unknown>> {
   readonly maxHeight = input<string | undefined>(undefined);
   readonly stickyHeader = input<boolean | { top?: string } | undefined>(undefined);
   readonly rowHeight = input<number | undefined>(undefined);
+  readonly fitColumns = input<boolean | undefined>(undefined);
   readonly getRowHeight = input<GridOptions<TData>['getRowHeight']>(undefined);
   readonly getRowHref = input<GridOptions<TData>['getRowHref']>(undefined);
   readonly asyncTransactionWaitMillis = input<number | undefined>(undefined);
@@ -343,6 +344,7 @@ export class StramienGridComponent<TData = Record<string, unknown>> {
       maxHeight: this.maxHeight(),
       stickyHeader: this.stickyHeader(),
       rowHeight: this.rowHeight(),
+      fitColumns: this.fitColumns(),
       getRowHeight: this.getRowHeight(),
       getRowHref: this.getRowHref(),
       asyncTransactionWaitMillis: this.asyncTransactionWaitMillis(),

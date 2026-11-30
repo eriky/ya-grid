@@ -555,3 +555,14 @@ onCellClicked: ({ event, data, colDef }) => {
   router.navigateByUrl(`/devices/${data.id}`);
 },
 ```
+
+## 15. Column Widths
+
+Columns are as wide as their `width` (default 160px), and the grid scrolls sideways when they don't fit. Three ways to make them fill the grid instead:
+
+- **`fitColumns: true`** keeps every column filling the width exactly, in proportion to its `width`: on first display, when the grid resizes, and when columns are shown, hidden or pinned. A column the user resizes keeps that width, and the others fit around it. `getState()` saves only the widths the user chose, and `resetState()` makes all columns fit again. Columns never shrink below their `minWidth`; when they can't all fit, the grid scrolls sideways as usual.
+- **`flex`** on some columns: those take the width the others leave (`flex: 2` gets twice the share of `flex: 1`) and follow the grid's width, while the other columns keep theirs.
+- **`api.sizeColumnsToFit()`**, or "Fit all columns" in a column menu, fits the columns once, at the current width.
+
+Leave all three off for grids with many columns, where narrow, unreadable columns are worse than a horizontal scrollbar.
+
