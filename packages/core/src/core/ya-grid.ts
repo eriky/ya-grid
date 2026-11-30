@@ -127,15 +127,16 @@ function normalizeVirtualization(
   input?: boolean | VirtualizationConfig,
 ): Required<VirtualizationConfig> {
   if (input === false) {
-    return { enabled: false, overscan: 8, threshold: 60 };
+    return { enabled: false, overscan: 8, threshold: 60, columns: false };
   }
   if (input === true || input === undefined) {
-    return { enabled: true, overscan: 8, threshold: 60 };
+    return { enabled: true, overscan: 8, threshold: 60, columns: true };
   }
   return {
     enabled: input.enabled ?? true,
     overscan: Math.max(1, input.overscan ?? 8),
     threshold: Math.max(0, input.threshold ?? 60),
+    columns: input.columns ?? true,
   };
 }
 
@@ -1701,11 +1702,14 @@ export class YaGridCore<TData = Record<string, unknown>> {
       },
 
       autoSizeAllColumns: () => {
-        for (const col of this.columnController.getVisibleColumns()) {
-          if (col.resizable && !col.isSelectionColumn) {
-            this.api.autoSizeColumn(col.colId);
+        // Measure every column's cells, also those outside the rendered column window
+        this.renderer.withAllColumnsRendered(() => {
+          for (const col of this.columnController.getVisibleColumns()) {
+            if (col.resizable && !col.isSelectionColumn) {
+              this.api.autoSizeColumn(col.colId);
+            }
           }
-        }
+        });
       },
 
       selectRow: (rowId: string, selected?: boolean) => {

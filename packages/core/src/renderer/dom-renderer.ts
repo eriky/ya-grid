@@ -251,7 +251,27 @@ interface PooledRowEntry<TData> {
   leftSpacerEl: HTMLDivElement | null;
   centerSpacerEl: HTMLDivElement | null;
   rightSpacerEl: HTMLDivElement | null;
+  /** Center column range whose cells this row renders (see `ColumnWindow`). */
+  centerColStart: number;
+  centerColEnd: number;
 }
+
+/**
+ * The center columns whose body cells are rendered: `[start, end)`, with the width of the
+ * columns before `start` as row padding. Inactive (all columns) when they all fit or the
+ * width is unknown.
+ */
+interface ColumnWindow {
+  start: number;
+  end: number;
+  padLeft: number;
+  active: boolean;
+}
+
+/** Fewer center columns than this are always rendered in full. */
+const MIN_COLUMNS_TO_WINDOW = 8;
+/** Extra width rendered on each side of the visible center columns (px, at least). */
+const COLUMN_OVERSCAN_PX = 240;
 
 /**
  * True when a column's rendered cell can change although its own value did not: it has no
@@ -341,6 +361,10 @@ export class DomRenderer<TData = Record<string, unknown>> {
   private renderedRowIds: string[] = [];
   private renderedZoneColSig = '';
   private readonly rowPool = new Map<string, PooledRowEntry<TData>>();
+  /** Rendered center column range of the body rows. */
+  private colWindow: ColumnWindow = { start: 0, end: 0, padLeft: 0, active: false };
+  /** While > 0 every center column is rendered (e.g. to measure them all). */
+  private columnWindowSuspended = 0;
   private readonly heightIndex = new VirtualHeightIndex();
   private readonly measuredRowHeights = new Map<string, number>();
   private readonly measuredDetailHeights = new Map<string, number>();
@@ -529,6 +553,9 @@ export class DomRenderer<TData = Record<string, unknown>> {
         if (this.hScrollLeader === null && Math.abs(left - this.lastSyncedBodyScrollLeft) < 0.5) {
           return;
         }
+        // Remember it, so a later programmatic scroll back here (e.g. by focusing a cell) is
+        // not mistaken for the echo of a scrollbar sync
+        this.lastSyncedBodyScrollLeft = left;
         this.claimHScrollLeader('body');
         this.syncHorizontalScroll(left, 'body');
       },
@@ -2461,6 +2488,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
     const flatCols = this.callbacks.getDisplayedColumnsFlat();
     const colById = new Map<string, ResolvedColDef<TData, unknown>>();
     for (const col of flatCols) colById.set(col.colId, col);
+    this.colWindow = this.computeColumnWindow(zones.center, prevScrollLeft);
 
     const desiredLeft: HTMLElement[] = [];
     const desiredCenter: HTMLElement[] = [];
@@ -2502,6 +2530,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
             );
           }
         }
+        this.syncCenterCells(entry, zones.center, centerOffset);
         for (const cellEl of entry.cellElsByColId.values()) {
           cellEl.dataset.yaRowIndex = String(rowIdx);
         }
@@ -2672,13 +2701,19 @@ export class DomRenderer<TData = Record<string, unknown>> {
       leftSpacerEl: null,
       centerSpacerEl: null,
       rightSpacerEl: null,
+      centerColStart: 0,
+      centerColEnd: zones.center.length,
     };
 
     const createZoneRow = (
-      cols: ResolvedColDef<TData, unknown>[],
-      colStartIndex: number,
+      zoneCols: ResolvedColDef<TData, unknown>[],
+      zoneStartIndex: number,
+      isCenter = false,
     ): HTMLDivElement | null => {
-      if (cols.length === 0) return null;
+      if (zoneCols.length === 0) return null;
+      const win = isCenter ? this.colWindow : null;
+      const cols = win ? zoneCols.slice(win.start, win.end) : zoneCols;
+      const colStartIndex = win ? zoneStartIndex + win.start : zoneStartIndex;
       const rowEl = document.createElement('div');
       rowEl.className = 'ya-row';
       if (hasAutoHeight) rowEl.classList.add('ya-row-auto-height');
@@ -2709,13 +2744,18 @@ export class DomRenderer<TData = Record<string, unknown>> {
         }
         rowEl.appendChild(cellEl);
       });
+      if (win) {
+        entry.centerColStart = win.start;
+        entry.centerColEnd = win.end;
+        if (win.padLeft > 0) rowEl.style.paddingInlineStart = `${win.padLeft}px`;
+      }
 
       linkedRows.push(rowEl);
       return rowEl;
     };
 
     entry.leftEl = createZoneRow(zones.left, leftOffset);
-    entry.centerEl = createZoneRow(zones.center, centerOffset);
+    entry.centerEl = createZoneRow(zones.center, centerOffset, true);
     entry.rightEl = createZoneRow(zones.right, rightOffset);
     this.linkZoneRowsForAria(linkedRows);
     this.syncTreeRowAriaAndClasses(entry);
@@ -3748,6 +3788,161 @@ export class DomRenderer<TData = Record<string, unknown>> {
    * Scrolls a virtualized body so the displayed row at `rowIndex` is rendered, and renders
    * it synchronously. No-op when the row is already rendered.
    */
+  /** Which center columns to render for a horizontal scroll offset (see `ColumnWindow`). */
+  private computeColumnWindow(
+    cols: ResolvedColDef<TData, unknown>[],
+    scrollLeft: number,
+  ): ColumnWindow {
+    const all: ColumnWindow = { start: 0, end: cols.length, padLeft: 0, active: false };
+    const cfg = this.callbacks.getVirtualizationConfig();
+    if (!cfg.enabled || !cfg.columns || this.columnWindowSuspended > 0) return all;
+    if (cols.length < MIN_COLUMNS_TO_WINDOW || this.callbacks.hasAutoHeightColumns()) return all;
+    const viewport = this.bodyCenterEl.clientWidth;
+    if (viewport <= 0) return all;
+
+    const buffer = Math.max(COLUMN_OVERSCAN_PX, viewport / 2);
+    const from = scrollLeft - buffer;
+    const to = scrollLeft + viewport + buffer;
+    let start = -1;
+    let end = cols.length;
+    let x = 0;
+    for (let i = 0; i < cols.length; i++) {
+      const w = cols[i]!.width;
+      if (start === -1 && x + w > from) start = i;
+      if (x >= to) {
+        end = i;
+        break;
+      }
+      x += w;
+    }
+    if (start === -1) start = Math.max(0, cols.length - 1);
+    end = Math.max(end, start + 1);
+
+    // Keep the cell being edited and the focused cell rendered
+    for (const colId of this.columnsToKeepRendered()) {
+      const idx = cols.findIndex((c) => c.colId === colId);
+      if (idx === -1) continue;
+      start = Math.min(start, idx);
+      end = Math.max(end, idx + 1);
+    }
+
+    let padLeft = 0;
+    for (let i = 0; i < start; i++) padLeft += cols[i]!.width;
+    return { start, end, padLeft, active: start > 0 || end < cols.length };
+  }
+
+  private columnsToKeepRendered(): string[] {
+    const ids: string[] = [];
+    if (this.editingCell) ids.push(this.editingCell.colId);
+    const active = document.activeElement;
+    if (active instanceof HTMLElement && this.bodyViewportEl.contains(active)) {
+      const colId = active.closest<HTMLElement>('[data-ya-col-id]')?.dataset.yaColId;
+      if (colId) ids.push(colId);
+    }
+    return ids;
+  }
+
+  /** Re-windows the rendered rows' center cells after a horizontal scroll or width change. */
+  private updateColumnWindow(scrollLeft = this.bodyCenterEl.scrollLeft): void {
+    if (this.rowPool.size === 0) return;
+    const zones = this.callbacks.getColumnsByZone();
+    const next = this.computeColumnWindow(zones.center, scrollLeft);
+    const cur = this.colWindow;
+    if (next.start === cur.start && next.end === cur.end && next.padLeft === cur.padLeft) return;
+    this.colWindow = next;
+    for (const entry of this.rowPool.values()) {
+      this.syncCenterCells(entry, zones.center, zones.left.length);
+    }
+  }
+
+  /** Makes a pooled row render the cells of the current column window. */
+  private syncCenterCells(
+    entry: PooledRowEntry<TData>,
+    centerCols: ResolvedColDef<TData, unknown>[],
+    centerOffset: number,
+  ): void {
+    const rowEl = entry.centerEl;
+    if (!rowEl) return;
+    const { start, end, padLeft } = this.colWindow;
+    const pad = padLeft > 0 ? `${padLeft}px` : '';
+    if (rowEl.style.paddingInlineStart !== pad) rowEl.style.paddingInlineStart = pad;
+    if (entry.centerColStart === start && entry.centerColEnd === end) return;
+
+    const desired = centerCols.slice(start, end);
+    const desiredIds = new Set(desired.map((c) => c.colId));
+    for (const col of centerCols) {
+      if (desiredIds.has(col.colId)) continue;
+      const cell = entry.cellElsByColId.get(col.colId);
+      if (!cell) continue;
+      const key = `${entry.rowId}\u0001${col.colId}`;
+      const handle = this.mountedHandleMap.get(key);
+      if (handle) {
+        try {
+          handle.destroy();
+        } catch {
+          // Ignore cleanup errors from user components
+        }
+        this.mountedHandleMap.delete(key);
+      }
+      const keyIdx = entry.cellHandleKeys.indexOf(key);
+      if (keyIdx !== -1) entry.cellHandleKeys.splice(keyIdx, 1);
+      entry.cellElsByColId.delete(col.colId);
+      // Removed up front: the cells that stay are then already in order and are never
+      // moved below (moving the focused cell's node would blur it)
+      cell.remove();
+    }
+    const cells = desired.map((col, i) => {
+      const existing = entry.cellElsByColId.get(col.colId);
+      if (existing) return existing;
+      const cell = this.createBodyCell(entry, col, centerOffset + start + i);
+      entry.cellElsByColId.set(col.colId, cell);
+      const key = `${entry.rowId}\u0001${col.colId}`;
+      if (this.mountedHandleMap.has(key) && !entry.cellHandleKeys.includes(key)) {
+        entry.cellHandleKeys.push(key);
+      }
+      return cell;
+    });
+    this.reconcileZoneChildren(rowEl, cells);
+    entry.centerColStart = start;
+    entry.centerColEnd = end;
+    if (desiredIds.has(this.callbacks.getTreeColumnId() ?? '')) this.syncTreeRowState(entry);
+  }
+
+  private isColumnRendered(colId: string): boolean {
+    const zones = this.callbacks.getColumnsByZone();
+    const idx = zones.center.findIndex((c) => c.colId === colId);
+    return idx === -1 || (idx >= this.colWindow.start && idx < this.colWindow.end);
+  }
+
+  /** Runs `fn` with every center column rendered (used to measure columns). */
+  withAllColumnsRendered<T>(fn: () => T): T {
+    this.columnWindowSuspended++;
+    try {
+      if (this.columnWindowSuspended === 1) this.updateColumnWindow();
+      return fn();
+    } finally {
+      this.columnWindowSuspended--;
+      if (this.columnWindowSuspended === 0) this.updateColumnWindow();
+    }
+  }
+
+  /** Scrolls a center column outside the column window into view and renders it. */
+  private ensureColumnRendered(colIndex: number): void {
+    if (!this.colWindow.active) return;
+    const zones = this.callbacks.getColumnsByZone();
+    const ci = colIndex - zones.left.length;
+    if (ci < 0 || ci >= zones.center.length) return;
+    if (ci >= this.colWindow.start && ci < this.colWindow.end) return;
+    let x = 0;
+    for (let i = 0; i < ci; i++) x += zones.center[i]!.width;
+    const w = zones.center[ci]!.width;
+    const viewport = this.bodyCenterEl.clientWidth;
+    const current = this.bodyCenterEl.scrollLeft;
+    const next = x < current ? x : Math.max(0, x + w - viewport);
+    this.bodyCenterEl.scrollLeft = next;
+    this.syncHorizontalScroll(next, 'layout');
+  }
+
   private ensureRowRendered(rowIndex: number): void {
     const range = this.renderedVirtualRange;
     if (!range.virtualized || (rowIndex >= range.start && rowIndex < range.end)) return;
@@ -4136,6 +4331,9 @@ export class DomRenderer<TData = Record<string, unknown>> {
   }
 
   measureColumnContentWidth(colId: string): number {
+    if (this.colWindow.active && !this.isColumnRendered(colId)) {
+      return this.withAllColumnsRendered(() => this.measureColumnContentWidth(colId));
+    }
     let max = 0;
     const cells = this.rootEl.querySelectorAll<HTMLElement>(
       `[data-ya-col-id="${escapeAttr(colId)}"]`,
@@ -4181,6 +4379,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
     }
     this.headerCenterEl.scrollLeft = scrollLeft;
     this.floatingCenterEl.scrollLeft = scrollLeft;
+    this.updateColumnWindow(scrollLeft);
 
     for (const el of this.cachedSyncCenterEls) {
       el.scrollLeft = scrollLeft;
@@ -4346,6 +4545,11 @@ export class DomRenderer<TData = Record<string, unknown>> {
     if (!target && pos.rowIndex >= 0) {
       // Target row is outside the virtual window (e.g. Ctrl+End): render it first
       this.ensureRowRendered(pos.rowIndex);
+      target = query();
+    }
+    if (!target && pos.rowIndex >= 0) {
+      // Target column is outside the rendered column window (e.g. End)
+      this.ensureColumnRendered(pos.colIndex);
       target = query();
     }
     // Only move the tab stop once there is a target, so the grid always keeps one
