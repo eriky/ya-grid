@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.14.0] - 2026-11-30
+
 ### Added
 - **`fitColumns: true`:** the columns always fill the grid's width exactly, in proportion to their `width`: on first display, when the grid resizes, and when columns are shown, hidden or pinned. A column the user resizes keeps that width and the others fit around it. `getState()` then saves only the widths the user chose, `resetState()` lets every column fit again, and columns never go below their `minWidth` (the grid scrolls sideways instead). Forwarded by all adapters.
 
