@@ -389,6 +389,7 @@ const OPTION_KEYS = [
   'treeIndentPx',
   'treeToggleLabel',
   'treeExpandAllControl',
+  'groupHideGroupedColumns',
   'pinnedTopRowData',
   'pinnedBottomRowData',
   'pinnedBottomSummary',
@@ -472,6 +473,10 @@ export const YaGrid = defineComponent({
     },
     treeExpandAllControl: {
       type: [Boolean, String] as PropType<TreeExpandAllControl | undefined>,
+      default: undefined,
+    },
+    groupHideGroupedColumns: {
+      type: Boolean as PropType<boolean | undefined>,
       default: undefined,
     },
     pinnedTopRowData: { type: Array as PropType<any[]>, default: undefined },

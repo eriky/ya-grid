@@ -411,3 +411,31 @@ createGrid(el, {
 - A drag across cells does not also select or expand the row it ends on; Shift+click extends the cell block instead of selecting a range of rows (use the row checkboxes for that).
 - Style the block with `--ya-range-bg` and `--ya-range-border` (default: the accent colours).
 
+## 12. Row Grouping
+
+Tree data needs a path per row. When the hierarchy is just "rows that share a value", group by columns instead:
+
+```ts
+columnDefs: [
+  { field: 'name', headerName: 'Employee' },
+  { field: 'department', rowGroup: true, enableRowGroup: true },
+  { field: 'team', rowGroup: true, enableRowGroup: true },
+  { field: 'salary', aggFunc: 'sum' },
+  { field: 'id', aggFunc: 'count' },
+],
+groupDefaultExpanded: 1,          // departments open, teams closed
+treeExpandAllControl: 'header',
+```
+
+The rows are now grouped by department, then team. Group rows are built on the tree data model, so what works for tree data works for them: aggregates from `aggFunc`, the child count badge, `groupDefaultExpanded`, the expand/collapse APIs and `treeExpandAllControl`, the `treeExpansionChanged` event, `ArrowRight` / `ArrowLeft` and the `treegrid` ARIA roles. Filtering keeps the groups that contain matches and opens them while the filter is active. Sorting orders the groups among themselves and the rows within each group: sorting by an `aggFunc` column orders groups by their aggregate, and sorting by the hierarchy column or a grouped column orders them by key. Without a sort, groups appear in the order of their first row.
+
+- **Order:** columns with a `rowGroupIndex` come first (lowest outermost), then the other `rowGroup: true` columns in definition order. `rowGroupIndex` on its own also groups by the column.
+- **Keys:** rows are grouped by the grouped column's displayed text (after its `valueFormatter`). Empty values (`null`, `undefined`, `''`) form one `(Blank)` group, as in set filters; a real value `"(Blank)"` would join it. Group row ids are built from the group keys, so expanded groups stay expanded when `rowData` is replaced or changed with `applyTransaction`.
+- **Columns:** the grouped columns are hidden, as their values show in the group rows (`groupHideGroupedColumns: false` keeps them, and group rows then show their value in them). If every visible column is grouped, they all stay visible so the grid never ends up without columns. The group key, child count and toggle go in `treeColumnId`, or else in the first visible column that is not grouped. That column's `valueFormatter` does not apply to the group key. In the column chooser, a column hidden by grouping is shown unchecked and disabled.
+- **Changing the grouping:** `api.setRowGroupColumns(['department'])` / `api.getRowGroupColumns()`, or the column menu items **Group by &lt;column&gt;** / **Ungroup &lt;column&gt;** on columns with `enableRowGroup`. The grouping is part of `getState()` (`rowGroupColumns`), so `initialState` and `applyState` restore it and `resetState()` goes back to the column definitions. Passing new `columnDefs` with the same `rowGroup` settings keeps a grouping set through the API or menu; definitions that change their grouping replace it. Changing the group columns collapses the groups again.
+- **Edits:** editing a grouped value (with `groupHideGroupedColumns: false`) moves the row to its new group and updates the aggregates of both groups. Undo moves it back.
+- **CSV export** writes the data rows in group order, collapsed groups included, with the grouped columns even while they are hidden. Group rows are not exported. (Tree data exports the displayed rows instead.)
+- **Selection** skips group rows: checkboxes, select all and the pinned summary count data rows only.
+- **Group rows have no data row of their own:** they get no master–detail toggle, and `actionsColumn()` leaves them empty (`showOnGroupRows: true` shows the buttons there too). Pasting skips them.
+- **Limits:** grouping needs the client-side row model and is ignored while `treeData` is on. In both cases the grid logs one console warning and leaves the columns visible.
+

@@ -155,6 +155,30 @@ describe('localeText', () => {
     expect(el.querySelectorAll('.ya-page-btn')).toHaveLength(4);
   });
 
+  it('translates row grouping: the blank group and the column menu items', () => {
+    const { el } = setup({
+      localeText: {
+        blankValue: '(Leeg)',
+        groupBy: 'Groeperen op {column}',
+        ungroup: 'Niet groeperen op {column}',
+      },
+      columnDefs: [
+        { field: 'name', headerName: 'Naam' },
+        { field: 'team', headerName: 'Team', rowGroup: true, enableRowGroup: true },
+        { field: 'score', headerName: 'Score', enableRowGroup: true },
+      ],
+      pagination: false,
+    });
+    const groupCells = [
+      ...el.querySelectorAll('.ya-row-tree-group [data-ya-col-id="name"] .ya-tree-content'),
+    ];
+    expect(groupCells.map((c) => c.textContent?.trim())).toContain('(Leeg)');
+    el.querySelectorAll<HTMLButtonElement>('.ya-menu-btn')[1]!.click();
+    const menu = el.querySelector('.ya-popover')!.textContent ?? '';
+    expect(menu).toContain('Groeperen op Score');
+    expect(menu).toContain('Niet groeperen op Team');
+  });
+
   it('lets text-specific options win', () => {
     const { el } = setup({
       localeText: { searchPlaceholder: 'Zoeken…', gridLabel: 'Tabel', noRows: 'Geen rijen' },

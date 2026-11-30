@@ -48,6 +48,16 @@ Passed as the second argument to `createGrid(container, options)`, as Signal inp
 | `treeToggleLabel` | `({ node, data, label, expanded, api }) => string` | `Toggle <label>` | Accessible name of a row's expand/collapse button. |
 | `treeExpandAllControl` | `'header' \| 'toolbar' \| 'both' \| boolean` | `false` | Built-in expand/collapse-all control. `'header'` (or `true`) puts a chevron in front of the tree column's header text: it expands all levels while any node is collapsed, otherwise collapses all. `'toolbar'` adds **Expand all** / **Collapse all** toolbar buttons; `'both'` shows both. |
 
+All options in this table except `treeData` and `getDataPath` also apply to [row grouping](#row-grouping).
+
+### Row Grouping
+
+Group the rows by column values with `ColDef.rowGroup` / `rowGroupIndex` or `api.setRowGroupColumns(...)` (client-side row model only; ignored, with a one-time console warning, while `treeData` is on or with `rowModelType: 'serverSide'`). The tree data options above (`treeColumnId`, `groupDefaultExpanded`, `treeShowChildCount`, `treeIndentPx`, `treeToggleLabel`, `treeExpandAllControl`) apply to the group rows. See the [guide](./guides.md#10-row-grouping).
+
+| Option | Type | Default | Description |
+| --- | --- | --- | --- |
+| `groupHideGroupedColumns` | `boolean` | `true` | Hides the grouped columns, as their values show in the group rows. They return when ungrouped, are still exported to CSV, and are not saved as hidden in the column state. |
+
 ### Pinned Summary Rows
 
 | Option | Type | Default | Description |
@@ -85,7 +95,7 @@ Passed as the second argument to `createGrid(container, options)`, as Signal inp
 | `undoRedoCellEditing` | `boolean` | `true` | Enables `Cmd/Ctrl+Z` undo and `Cmd/Ctrl+Shift+Z` / `Ctrl+Y` redo for cell edits. |
 | `undoRedoCellEditingLimit` | `number` | `50` | Maximum undo history depth. |
 | `cellSelection` | `boolean \| { paste?: boolean }` | `false` | Select a block of body cells by dragging, Shift+click or Shift+arrow keys (Escape clears). Ctrl/Cmd+C copies it as tab-separated text. With `paste` (default on), Ctrl/Cmd+V pastes clipboard text into the editable cells from the block's top-left cell (or the focused cell), parsed like the column's editor and checked by its `validator`, as one undo step; a single value fills the whole block. |
-| `initialState` | `Partial<GridState>` | `undefined` | Restores column order/widths/pins/visibility, sort, filters, search, and pagination on init. |
+| `initialState` | `Partial<GridState>` | `undefined` | Restores column order/widths/pins/visibility, row grouping (`rowGroupColumns`), sort, filters, search, and pagination on init. |
 | `initialSortModel` | `SortModelItem[]` | `[]` | Initial sort order (when `initialState` is not provided). |
 | `initialFilterModel` | `FilterModel` | `{}` | Initial column filters (when `initialState` is not provided). |
 
@@ -164,7 +174,10 @@ interface ColGroupDef<TData> {
 | `autoHeight` | `boolean` | Auto-measures row height across pinned and center zones to fit wrapped content. |
 | `cellClass` / `headerClass` | `string \| string[] \| ((params) => ...)` | Extra CSS class(es) for cells or headers. |
 | `enableCellChangeFlash` | `boolean` | Per-column override for live cell change flashing. |
-| `aggFunc` | `'sum' \| 'avg' \| 'min' \| 'max' \| 'count' \| ((params) => unknown)` | Aggregation used by `pinnedBottomSummary`. Built-in functions skip blank (`null`, `undefined`, empty) and non-numeric cells; `count` counts non-blank cells. Without a `valueFormatter`/`summaryFormatter`, `avg` is shown with at most two decimals. |
+| `rowGroup` | `boolean` | Groups the rows by this column's values (see [Row Grouping](#row-grouping)). Rows are grouped by the column's displayed text; empty values form one `(Blank)` group. |
+| `rowGroupIndex` | `number` | Order among the grouped columns (lower is outer). Columns without it follow in definition order. Setting it alone also groups by the column, unless `rowGroup: false`. |
+| `enableRowGroup` | `boolean` | Adds **Group by &lt;column&gt;** (or **Ungroup &lt;column&gt;** while grouped) to the column menu. While rows are grouped by such columns, every column menu lists their **Ungroup** items, so hidden grouped columns can be ungrouped too. Default `false`. |
+| `aggFunc` | `'sum' \| 'avg' \| 'min' \| 'max' \| 'count' \| ((params) => unknown)` | Aggregation used by `pinnedBottomSummary` and by the group rows of tree data and row grouping. Built-in functions skip blank (`null`, `undefined`, empty) and non-numeric cells; `count` counts non-blank cells. Without a `valueFormatter`/`summaryFormatter`, `avg` is shown with at most two decimals. |
 | `summaryFormatter` | `({ value, colDef, api }) => string` | Formats the aggregated value in the pinned summary row. |
 
 ---
@@ -196,11 +209,12 @@ Returned by `createGrid(...)` and passed on `(gridReady)` (Angular) / `onGridRea
 - `getCellRange()` → `{ startRowIndex, endRowIndex, colIds } | null` / `setCellRange({ startRowIndex, endRowIndex, startColId, endColId } | null)` (with `cellSelection`)
 
 ### State Persistence & CSV Export
-- `getState()` / `applyState(partialState)` / `resetState()`
-- `getDataAsCsv(params?)` / `exportDataAsCsv(params?)` — columns in on-screen order. `CsvExportParams`: `{ fileName?, onlySelected?, includeHiddenColumns?, columnSeparator?, columnIds?, skipHeader?, sanitizeFormulas? }`. `sanitizeFormulas` (default `true`) prefixes text cells starting with `=`, `+`, `-`, `@`, tab or carriage return with `'` so spreadsheet apps do not run them as formulas. Left unchanged: numbers such as `-5`, and signed text that a `valueFormatter` produced from a numeric raw value (`-$1,250`, `-5%`, `+3.2%` from `currencyColumn` / `percentColumn`), unless the text after the sign contains formula syntax (`=`, `+`, `-`, `(`, `\|`, `!`, `@`, `"`). This trusts your `valueFormatter`: if it copies untrusted text into a numeric column's output, that text is exported without the prefix only when it starts with `+`/`-` and contains none of those characters; text starting with `=` or `@` is always prefixed. Numeric raw values are finite numbers or strings that parse as one. Columns with `suppressCsvExport: true` (such as `actionsColumn()`) are omitted.
+- `getState()` / `applyState(partialState)` / `resetState()` — `GridState`: `{ columns, rowGroupColumns, sortModel, filterModel, quickFilterText, pagination? }`. `applyState` leaves grouping unchanged when `rowGroupColumns` is missing.
+- `getDataAsCsv(params?)` / `exportDataAsCsv(params?)` — columns in on-screen order. With row grouping, exports the filtered data rows in group order (collapsed groups included, no group rows) with the grouped columns, even while `groupHideGroupedColumns` hides them. With tree data, exports the displayed rows (group rows included, collapsed branches left out). `CsvExportParams`: `{ fileName?, onlySelected?, includeHiddenColumns?, columnSeparator?, columnIds?, skipHeader?, sanitizeFormulas? }`. `sanitizeFormulas` (default `true`) prefixes text cells starting with `=`, `+`, `-`, `@`, tab or carriage return with `'` so spreadsheet apps do not run them as formulas. Left unchanged: numbers such as `-5`, and signed text that a `valueFormatter` produced from a numeric raw value (`-$1,250`, `-5%`, `+3.2%` from `currencyColumn` / `percentColumn`), unless the text after the sign contains formula syntax (`=`, `+`, `-`, `(`, `\|`, `!`, `@`, `"`). This trusts your `valueFormatter`: if it copies untrusted text into a numeric column's output, that text is exported without the prefix only when it starts with `+`/`-` and contains none of those characters; text starting with `=` or `@` is always prefixed. Numeric raw values are finite numbers or strings that parse as one. Columns with `suppressCsvExport: true` (such as `actionsColumn()`) are omitted.
 
-### Tree Data
-- `setTreeNodeExpanded(rowId, expanded)` / `toggleTreeNodeExpanded(rowId)` / `expandAllTreeNodes()` / `collapseAllTreeNodes()` / `getExpandedTreeNodeIds()`
+### Tree Data & Row Grouping
+- `setTreeNodeExpanded(rowId, expanded)` / `toggleTreeNodeExpanded(rowId)` / `expandAllTreeNodes()` / `collapseAllTreeNodes()` / `getExpandedTreeNodeIds()` — also expand and collapse the group rows of row grouping.
+- `setRowGroupColumns(colIds)` / `getRowGroupColumns()` — Groups the rows by these columns, outermost first (`[]` removes grouping; unknown ids are ignored), and fires `stateChanged`. The API grouping (also set by the column menu and `applyState`) overrides the `rowGroup` / `rowGroupIndex` of the column definitions until definitions with a different grouping are passed or `resetState()` is called, so re-passing equal `columnDefs` (as framework adapters do) keeps it.
 
 ### Master–Detail, Pinned Summary & Server-Side
 - `setRowExpanded(rowId, expanded)` / `toggleRowExpanded(rowId)` / `expandAllRows()` / `collapseAllRows()` / `getExpandedRowIds()`

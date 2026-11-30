@@ -79,7 +79,17 @@ export interface RendererCallbacks<TData> {
   getFilteredRowCount: () => number;
   getVisibleRowCount: () => number;
   getTotalRowCount: () => number;
+  /** Tree data or row grouping is active (rows form a hierarchy). */
   isTreeDataEnabled: () => boolean;
+  /** Row grouping (not tree data) is active. */
+  isRowGroupingActive: () => boolean;
+  /** Row grouping can apply (client-side row model, no tree data). */
+  canRowGroup: () => boolean;
+  /** Configured group columns, outermost first. */
+  getRowGroupColumnIds: () => string[];
+  /** True when a column is hidden only because the rows are grouped by it. */
+  isColumnGroupHidden: (colId: string) => boolean;
+  onSetRowGroupColumns: (colIds: string[]) => void;
   getTreeColumnId: () => string | null;
   getTreeShowChildCount: () => boolean;
   getTreeIndentPx: () => number;
@@ -800,6 +810,11 @@ export class DomRenderer<TData = Record<string, unknown>> {
   /** Built-in text (see `localeText`). */
   private t(key: LocaleTextKey, params?: LocaleTextParams): string {
     return this.callbacks.translate(key, params);
+  }
+
+  /** Label of a row group key: the empty-value group gets the translated `blankValue`. */
+  private groupKeyLabel(key: string | undefined): string {
+    return key === undefined ? '' : this.setValueLabel(key);
   }
 
   /** Display label of a set filter key: the empty-value key gets the translated label. */
@@ -4110,7 +4125,14 @@ export class DomRenderer<TData = Record<string, unknown>> {
   ): void {
     const api = this.callbacks.getApi();
     const rawValue = getRawCellValue(node, col, api);
-    const formattedValue = getFormattedCellValue(node, col, rawValue, api);
+    const isTreeCell =
+      this.callbacks.isTreeDataEnabled() && col.colId === this.callbacks.getTreeColumnId();
+    // A row grouping group row shows its group key in the hierarchy cell. The column's own
+    // formatter (say, a currency) is not called with the key of another column.
+    const groupKeyCell = isTreeCell && node.isGroupRow && this.callbacks.isRowGroupingActive();
+    const formattedValue = groupKeyCell
+      ? this.groupKeyLabel(node.treeGroupKey)
+      : getFormattedCellValue(node, col, rawValue, api);
 
     // Re-populated cells (live patches, finished edits) must drop classes from the old value
     const previousClasses = this.appliedCellClasses.get(cell);
@@ -4138,8 +4160,6 @@ export class DomRenderer<TData = Record<string, unknown>> {
       this.appliedCellClasses.delete(cell);
     }
 
-    const isTreeCell =
-      this.callbacks.isTreeDataEnabled() && col.colId === this.callbacks.getTreeColumnId();
     cell.classList.toggle('ya-tree-cell', isTreeCell);
 
     const displayText =
@@ -4188,7 +4208,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
       }
     }
 
-    const subtitle = getCellSubtitle(node, col, rawValue, api);
+    const subtitle = groupKeyCell ? undefined : getCellSubtitle(node, col, rawValue, api);
     const params: CellRendererParams<TData, unknown> = {
       value: rawValue,
       formattedValue: displayText,
@@ -4818,7 +4838,11 @@ export class DomRenderer<TData = Record<string, unknown>> {
         lbl.className = 'ya-set-option';
         const cb = document.createElement('input');
         cb.type = 'checkbox';
-        cb.checked = !col.hide;
+        // A column hidden by row grouping cannot be shown from here; ungroup it instead
+        const groupHidden = this.callbacks.isColumnGroupHidden(col.colId);
+        cb.checked = !col.hide && !groupHidden;
+        cb.disabled = groupHidden;
+        if (groupHidden) lbl.title = this.t('groupHiddenHint');
         cb.addEventListener('change', () => {
           this.callbacks.onSetColumnVisible(col.colId, cb.checked);
         });
@@ -4931,6 +4955,31 @@ export class DomRenderer<TData = Record<string, unknown>> {
     addDivider();
 
     addItem(this.t('hideColumn'), () => this.callbacks.onSetColumnVisible(col.colId, false));
+
+    // Row grouping: "Group by" this column, and "Ungroup" for every grouped column that allows
+    // it (grouped columns are usually hidden, so their own menus are out of reach)
+    if (this.callbacks.canRowGroup()) {
+      const groupIds = this.callbacks.getRowGroupColumnIds();
+      const allCols = this.callbacks.getAllColumns();
+      const ungroupable = groupIds
+        .map((id) => allCols.find((c) => c.colId === id))
+        .filter((c): c is ResolvedColDef<TData, unknown> => Boolean(c?.enableRowGroup));
+      const canGroupThis =
+        col.enableRowGroup && !col.isSelectionColumn && !col.isDetailColumn && !col.rowGroup;
+      if (canGroupThis || ungroupable.length > 0) {
+        addDivider();
+        if (canGroupThis) {
+          addItem(this.t('groupBy', { column: col.headerName }), () =>
+            this.callbacks.onSetRowGroupColumns([...groupIds, col.colId]),
+          );
+        }
+        for (const grouped of ungroupable) {
+          addItem(this.t('ungroup', { column: grouped.headerName }), () =>
+            this.callbacks.onSetRowGroupColumns(groupIds.filter((id) => id !== grouped.colId)),
+          );
+        }
+      }
+    }
 
     const hiddenCols = this.callbacks
       .getAllColumns()

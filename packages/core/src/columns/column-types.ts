@@ -693,6 +693,11 @@ export interface ActionsColumnOptions<TData = Record<string, unknown>> {
   align?: 'left' | 'center' | 'right';
   /** Gap between buttons in pixels (default `4`). */
   gap?: number;
+  /**
+   * Also show the buttons on group rows that the grid builds for row grouping and tree data
+   * (they have no data row of their own). Default `false`.
+   */
+  showOnGroupRows?: boolean;
 }
 
 const ACTION_ICON_PATHS: Record<BuiltInActionIcon, string[]> = {
@@ -790,13 +795,20 @@ function createActionIconNode<TData>(
 export function actionsColumn<TData = Record<string, unknown>>(
   options: ActionsColumnOptions<TData>,
 ): Partial<ColDef<TData, unknown>> {
-  const { actions, variant: defaultVariant = 'ghost', align = 'center', gap = 4 } = options;
+  const {
+    actions,
+    variant: defaultVariant = 'ghost',
+    align = 'center',
+    gap = 4,
+    showOnGroupRows = false,
+  } = options;
 
   const renderer = markVanillaRenderer<TData, unknown>(
     (params: CellRendererParams<TData, unknown>) => {
-      const defs = typeof actions === 'function' ? actions(params) : actions;
       const wrap = document.createElement('div');
       wrap.className = 'ya-actions-cell';
+      if (params.node.isGroupRow && !showOnGroupRows) return wrap;
+      const defs = typeof actions === 'function' ? actions(params) : actions;
       if (gap !== 4) wrap.style.gap = `${gap}px`;
 
       for (const action of defs) {
