@@ -365,3 +365,28 @@ Make sure no ancestor between the grid and the scrolling element has `overflow: 
 - Set filters skip empty values of parent rows in tree data: parents stay visible while a descendant matches, so a blank choice for them would filter nothing.
 - When rows change (new `rowData`, `applyTransaction`, edits), the aggregated values of their ancestor group rows are re-rendered too.
 
+## 10. Translating the Built-in Text
+
+Every text the grid shows or announces can be replaced with `localeText`. Keys you leave out stay English.
+
+```ts
+import { createGrid, DEFAULT_LOCALE_TEXT, type LocaleText } from '@ya-grid/core';
+
+const nl: LocaleText = {
+  columns: 'Kolommen',
+  exportCsv: 'CSV exporteren',
+  rowCountFiltered: '{filtered} van {total} rijen',
+  filterContains: 'Bevat',
+  blankValue: '(Leeg)',
+  // A function gets the placeholder values, e.g. for plurals
+  rowCount: ({ count }) => (count === '1' ? '1 rij' : `${count} rijen`),
+};
+
+createGrid(el, { localeText: nl /* ... */ });
+```
+
+- `DEFAULT_LOCALE_TEXT` lists every key with its English text; the comments in its type name the placeholders each key gets.
+- Counts are passed already formatted for the user's locale (`1,234`), so a function value receives them as strings.
+- `blankValue` only changes the label of the empty-value choice in set filters. The filter model keeps `(Blank)`, so saved filters keep working in every language.
+- Options that set a text themselves still win: `noRowsMessage`, `noMatchingRowsMessage`, `ariaLabel`, `globalSearch.placeholder` / `ariaLabel`, `pinnedBottomSummary.label`, `treeToggleLabel`.
+- `api.updateOptions({ localeText })` (or the `localeText` input/prop in the adapters) switches language at runtime.

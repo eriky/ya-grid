@@ -154,6 +154,7 @@ export class YaGridComponent<TData = Record<string, unknown>> {
   readonly ariaLabel = input<string | undefined>(undefined);
   readonly noRowsMessage = input<string | undefined>(undefined);
   readonly noMatchingRowsMessage = input<string | undefined>(undefined);
+  readonly localeText = input<GridOptions<TData>['localeText']>(undefined);
   readonly loading = input<boolean | undefined>(undefined);
 
   // Outputs
@@ -336,6 +337,7 @@ export class YaGridComponent<TData = Record<string, unknown>> {
       ariaLabel: this.ariaLabel(),
       noRowsMessage: this.noRowsMessage(),
       noMatchingRowsMessage: this.noMatchingRowsMessage(),
+      localeText: this.localeText(),
       loading: this.loading(),
     };
   }
