@@ -848,8 +848,17 @@ export class YaGridCore<TData = Record<string, unknown>> {
       const node = this.rowModel.getDisplayedNodes()[rowIndex];
       const col = this.columnController.getDisplayedColumnsFlat()[colIndex];
       if (!node || !col || col.isSelectionColumn) return;
-      const raw = getRawCellValue(node, col, this.api);
-      text = getFormattedCellValue(node, col, raw, this.api);
+      if (
+        node.isGroupRow &&
+        this.isRowGroupingActive() &&
+        col.colId === this.resolveTreeColumnId()
+      ) {
+        // The hierarchy cell of a group row shows (and copies) the group key
+        text = node.treeGroupKey ?? '';
+      } else {
+        const raw = getRawCellValue(node, col, this.api);
+        text = getFormattedCellValue(node, col, raw, this.api);
+      }
     }
     if (!text) return;
 
@@ -1457,7 +1466,7 @@ export class YaGridCore<TData = Record<string, unknown>> {
           ('getDataPath' in partial && partial.getDataPath !== prevGetDataPath) ||
           ('treeColumnId' in partial && partial.treeColumnId !== prevTreeColumnId)
         ) {
-          if (this.isTreeDataActive()) {
+          if (this.isHierarchyActive()) {
             structuralChange = true;
           }
         }

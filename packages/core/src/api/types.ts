@@ -892,7 +892,7 @@ export interface GridOptions<TData = Record<string, unknown>> {
   /**
    * Hide the columns the rows are grouped by, as their values show in the group rows. They come
    * back when ungrouped, are still exported to CSV, and are not stored as hidden in the column
-   * state. Defaults to `true`.
+   * state. When every visible column is grouped, none is hidden. Defaults to `true`.
    */
   groupHideGroupedColumns?: boolean;
 
