@@ -25,9 +25,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`wrapText` keeps line breaks:** `'1\n2\n3'` shows three lines, and `autoHeight` rows grow to fit them.
 - **`initialState.pagination.currentPage` is restored** for client-side rows; the grid always opened on the first page.
 - **`refreshCells()` renders cells in place.** It rebuilt every visible row, mounting React, Vue and Angular cell components again and losing their state.
-- In page-scroll mode inside a scroll container with top padding, the grid counted the sticky header as shorter than it is, by the size of that padding, so keyboard navigation could leave the focused row under the header.
 
 ### Changed
+- **The sticky header pins to the visible top of a scroll container with top padding.** CSS counts a sticky `top` from inside the padding, so with `padding-top: 40px` the header used to stop 40px down and rows showed above it. `stickyHeader.top` now counts from the container's edge. Remove a workaround such as `top: 'calc(-1 * <padding>)'`, which would now move the header above the edge. Keyboard navigation and the scroll API also keep rows clear of the header in such containers.
 - **Replacing all row data stays fast when most of it changed.** `setRowData`, `updateOptions({ rowData })` (the adapters' `rowData` prop) and `applyTransaction` already updated only the cells whose value changed. An update that changes more than 20,000 cells now stops comparing and renders the visible cells again in place, without change flashes. A refetch that only replaces the row objects and changes a few values still flashes those. Focus, the scroll position, an open editor and open detail panels are kept, as before. Comparing the data also costs less: replacing 100,000 rows × 20 columns where every value changed took about 1 s in tests and now takes under 0.1 s. The live data guide now describes replacing all the data next to `applyTransaction`.
 
 ## [0.11.0] - 2026-11-30

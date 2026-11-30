@@ -2323,7 +2323,9 @@
     flex-direction: column;
     flex-shrink: 0;
     position: sticky;
-    top: var(--ya-sticky-top, 0px);
+    /* A sticky offset counts from inside the scroll container's top padding; the grid sets
+       --ya-sticky-inset to that padding so `top` counts from the container's visible edge */
+    top: calc(var(--ya-sticky-top, 0px) - var(--ya-sticky-inset, 0px));
     z-index: 7;
     background-color: var(--ya-surface);
   }

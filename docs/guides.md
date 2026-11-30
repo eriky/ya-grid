@@ -410,12 +410,7 @@ createGrid(el, {
 
 Make sure no ancestor between the grid and the scrolling element has `overflow: hidden`, which would stop the header from sticking (`overflow: clip` is fine).
 
-A sticky `top` counts from inside the scrolling element's top padding. With `padding-top: 40px` on that element, `top: 0` pins the header 40px below its top edge, and rows scroll through the band above it. Subtract the padding to pin the header to the edge:
-
-```ts
-// The scrolling element has padding-top: var(--content-padding-top)
-stickyHeader: { top: 'calc(-1 * var(--content-padding-top))' },
-```
+`top` counts from the visible top edge of the page or of the scrolling element, also when that element has top padding (plain CSS `position: sticky` would count from inside the padding and leave a band of rows above the header). The grid reads the padding again when the window resizes.
 
 ## 9. Tree Data Details
 

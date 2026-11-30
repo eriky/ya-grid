@@ -106,7 +106,7 @@ Group the rows by column values with `ColDef.rowGroup` / `rowGroupIndex` or `api
 | --- | --- | --- | --- |
 | `heightMode` | `'fill' \| 'content'` | `'fill'` | `fill`: fills the container's height and scrolls rows inside. `content`: as tall as the rows; the page (or the nearest scrolling ancestor) scrolls them, still virtualized, with a sticky header and a horizontal scrollbar that sticks to the bottom of the screen. See [Content height](./guides.md#8-content-height-layout--sticky-header). |
 | `maxHeight` | `string` (CSS length) | `undefined` | With `heightMode: 'content'`: grow up to this height, then scroll inside. |
-| `stickyHeader` | `boolean \| { top?: string }` | `true` in page-scroll mode | Keeps group headers, headers, floating filters and pinned top rows at the top of the screen while the page scrolls. `top` is a CSS length for an app bar above it, e.g. `'var(--topbar-h)'`. |
+| `stickyHeader` | `boolean \| { top?: string }` | `true` in page-scroll mode | Keeps group headers, headers, floating filters and pinned top rows at the top of the screen while the page scrolls. `top` is a CSS length for an app bar above it, e.g. `'var(--topbar-h)'`, measured from the visible top edge of the scrolling element (its top padding is taken into account). |
 
 ### Appearance & Accessibility
 

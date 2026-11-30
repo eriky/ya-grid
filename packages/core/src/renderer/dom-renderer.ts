@@ -437,6 +437,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
   /** Content height without `maxHeight`: the page (or a scrolling ancestor) scrolls the rows. */
   private pageScroll = false;
   private pageScrollHandler: (() => void) | null = null;
+  private pageResizeHandler: (() => void) | null = null;
   private headerStackEl!: HTMLDivElement;
   private rowHeightProbeEl: HTMLDivElement | null = null;
   private lastViewportHeight = 0;
@@ -721,6 +722,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
       this.resizeObserver = new ResizeObserver((entries) => {
         for (const entry of entries) {
           if (entry.target === this.headerStackEl) {
+            this.syncStickyInset();
             // Lets focused cells scroll clear of a sticky header (scroll-margin-top)
             this.rootEl.style.setProperty(
               '--ya-header-stack-height',
@@ -808,6 +810,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
     const top = typeof options.stickyHeader === 'object' ? options.stickyHeader.top : undefined;
     if (sticky && top) this.rootEl.style.setProperty('--ya-sticky-top', top);
     else this.rootEl.style.removeProperty('--ya-sticky-top');
+    this.syncStickyInset();
 
     if (pageScroll === this.pageScroll) return;
     this.pageScroll = pageScroll;
@@ -815,8 +818,13 @@ export class DomRenderer<TData = Record<string, unknown>> {
       // Scroll events do not bubble; a capturing listener on the window sees the page and
       // any scrolling ancestor
       this.pageScrollHandler = () => this.rewindowIfNeeded();
+      this.pageResizeHandler = () => {
+        // A responsive layout may change the scroll container's padding
+        this.syncStickyInset();
+        this.rewindowIfNeeded();
+      };
       window.addEventListener('scroll', this.pageScrollHandler, { capture: true, passive: true });
-      window.addEventListener('resize', this.pageScrollHandler, { passive: true });
+      window.addEventListener('resize', this.pageResizeHandler, { passive: true });
     } else {
       this.removePageScrollListeners();
     }
@@ -825,8 +833,22 @@ export class DomRenderer<TData = Record<string, unknown>> {
   private removePageScrollListeners(): void {
     if (!this.pageScrollHandler) return;
     window.removeEventListener('scroll', this.pageScrollHandler, { capture: true });
-    window.removeEventListener('resize', this.pageScrollHandler);
+    if (this.pageResizeHandler) window.removeEventListener('resize', this.pageResizeHandler);
     this.pageScrollHandler = null;
+    this.pageResizeHandler = null;
+  }
+
+  /**
+   * Sets `--ya-sticky-inset` to the top padding of the scroll container the sticky header
+   * sticks in, which CSS would otherwise add to the header's `top`. The window has none.
+   */
+  private syncStickyInset(): void {
+    const parent = this.rootEl.hasAttribute('data-ya-sticky') ? this.getScrollParent() : null;
+    const padding = parent ? Number.parseFloat(getComputedStyle(parent).paddingTop) || 0 : 0;
+    const value = padding > 0 ? `${padding}px` : '';
+    if (this.rootEl.style.getPropertyValue('--ya-sticky-inset') === value) return;
+    if (value) this.rootEl.style.setProperty('--ya-sticky-inset', value);
+    else this.rootEl.style.removeProperty('--ya-sticky-inset');
   }
 
   /** Built-in text (see `localeText`). */

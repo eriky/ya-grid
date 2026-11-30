@@ -278,3 +278,24 @@ describe('scroll API', () => {
     expect(renderedIds()).toContain('200');
   });
 });
+
+describe('sticky header in a padded scroll container', () => {
+  it("counts the container's top padding into the sticky offset", () => {
+    const container = document.createElement('div');
+    container.style.overflowY = 'auto';
+    container.style.paddingTop = '40px';
+    const el = document.createElement('div');
+    container.appendChild(el);
+    document.body.appendChild(container);
+    hosts.push(container);
+    const api = createGrid<Row>(el, {
+      columnDefs: [{ field: 'name' }],
+      rowData: makeRows(5),
+      heightMode: 'content',
+    });
+    const root = el.querySelector<HTMLElement>('.ya-grid')!;
+    expect(root.style.getPropertyValue('--ya-sticky-inset')).toBe('40px');
+    api.updateOptions({ stickyHeader: false });
+    expect(root.style.getPropertyValue('--ya-sticky-inset')).toBe('');
+  });
+});
