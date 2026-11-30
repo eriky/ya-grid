@@ -2348,7 +2348,7 @@ export class StramienGridCore<TData = Record<string, unknown>> {
       },
 
       sizeColumnsToFit: () => {
-        const width = this.renderer.getViewportWidth();
+        const width = this.renderer.getColumnFitWidth();
         const wasCollapsed = this.columnController.isPinningCollapsed();
         if (this.columnController.sizeColumnsToFit(width)) {
           if (this.columnController.isPinningCollapsed() !== wasCollapsed) {

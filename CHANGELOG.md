@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- **"Fit all columns" (`api.sizeColumnsToFit()`) fits in one click.** Columns held at their `minWidth` or `maxWidth` took or left space the other columns didn't make up for, and the last column could be pushed past the edge, so a horizontal scrollbar was left and every further click got a bit closer. Widths are now spread again over the columns that aren't at a limit, until everything fits, and the borders of the pinned zones and a vertical scrollbar are left out of the space. A second click changes nothing.
+
 ## [0.13.0] - 2026-11-30
 
 ### Changed

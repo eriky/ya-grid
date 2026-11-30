@@ -48,6 +48,59 @@ export interface HeaderGroupRowZones {
   right: HeaderGroupCellSpan[];
 }
 
+/**
+ * Whole-pixel widths that add up to `total`, proportional to `weight` within each column's
+ * `min` and `max`. Columns that hit a limit are fixed there and the rest of the space is
+ * spread over the others again, until none hits one; rounding leftovers go to the columns
+ * with the largest remainders. When the limits make `total` impossible, every column ends
+ * at the limit it hit.
+ */
+export function distributeWidths(
+  cols: ReadonlyArray<{ weight: number; min: number; max: number }>,
+  total: number,
+): number[] {
+  const out = new Array<number>(cols.length).fill(0);
+  let free = cols.map((_, i) => i);
+  let space = total;
+  for (;;) {
+    const weight = free.reduce((sum, i) => sum + Math.max(0, cols[i]!.weight), 0);
+    const share = (i: number) =>
+      weight > 0 ? (Math.max(0, cols[i]!.weight) / weight) * space : space / free.length;
+    const clamped = free.filter((i) => {
+      const ideal = share(i);
+      return ideal < cols[i]!.min || ideal > cols[i]!.max;
+    });
+    if (clamped.length === 0) break;
+    for (const i of clamped) {
+      out[i] = share(i) < cols[i]!.min ? cols[i]!.min : cols[i]!.max;
+      space -= out[i]!;
+    }
+    free = free.filter((i) => !clamped.includes(i));
+    if (free.length === 0) return out;
+  }
+  const exact = free.map((i) => {
+    const weight = free.reduce((sum, j) => sum + Math.max(0, cols[j]!.weight), 0);
+    return weight > 0 ? (Math.max(0, cols[i]!.weight) / weight) * space : space / free.length;
+  });
+  // A tiny epsilon keeps an exact fit (a repeated fit) from losing a pixel to float error
+  const floors = exact.map((x) => Math.floor(x + 1e-6));
+  let leftover = Math.round(space - floors.reduce((a, b) => a + b, 0));
+  const byRemainder = exact
+    .map((x, k) => ({ k, rest: x - floors[k]! }))
+    .sort((a, b) => b.rest - a.rest || a.k - b.k);
+  for (const { k } of byRemainder) {
+    if (leftover <= 0) break;
+    const i = free[k]!;
+    if (floors[k]! + 1 > cols[i]!.max) continue;
+    floors[k]!++;
+    leftover--;
+  }
+  free.forEach((i, k) => {
+    out[i] = floors[k]!;
+  });
+  return out;
+}
+
 export class ColumnController<TData = Record<string, unknown>> {
   private columns: ResolvedColDef<TData, unknown>[] = [];
   private manualWidths = new Set<string>();
@@ -679,17 +732,14 @@ export class ColumnController<TData = Record<string, unknown>> {
     const currentTotal = resizableCols.reduce((sum, c) => sum + c.width, 0);
     if (currentTotal <= 0) return false;
 
-    let allocated = 0;
+    const widths = distributeWidths(
+      resizableCols.map((c) => ({ weight: c.width, min: c.minWidth, max: c.maxWidth })),
+      targetSpace,
+    );
     resizableCols.forEach((col, index) => {
-      const isLast = index === resizableCols.length - 1;
-      const ideal = isLast
-        ? targetSpace - allocated
-        : Math.round((col.width / currentTotal) * targetSpace);
-      const clamped = Math.min(col.maxWidth, Math.max(col.minWidth, ideal));
-      col.width = clamped;
-      allocated += clamped;
+      col.width = widths[index]!;
       this.manualWidths.add(col.colId);
-      this.setOverride(col.colId, { width: clamped });
+      this.setOverride(col.colId, { width: col.width });
     });
 
     this.updatePinningCollapse();
