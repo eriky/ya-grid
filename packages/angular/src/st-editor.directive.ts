@@ -5,9 +5,9 @@ import type {
   GridApi,
   ResolvedColDef,
   RowNode,
-} from '@ya-grid/core';
+} from '@stramien/core';
 
-export interface YaEditorTemplateContext<TData = Record<string, unknown>, TValue = unknown> {
+export interface StEditorTemplateContext<TData = Record<string, unknown>, TValue = unknown> {
   /** All editor params (`let-params`). */
   $implicit: CellEditorComponentParams<TData, TValue>;
   params: CellEditorComponentParams<TData, TValue>;
@@ -29,7 +29,7 @@ export interface YaEditorTemplateContext<TData = Record<string, unknown>, TValue
  * the function form of `cellEditor`):
  *
  * ```html
- * <ng-template yaEditor="tags" let-p>
+ * <ng-template stEditor="tags" let-p>
  *   <app-tags-input [value]="p.value" (valueChange)="p.setValue($event)" />
  * </ng-template>
  * ```
@@ -39,12 +39,12 @@ export interface YaEditorTemplateContext<TData = Record<string, unknown>, TValue
  * commits too.
  */
 @Directive({
-  selector: 'ng-template[yaEditor]',
+  selector: 'ng-template[stEditor]',
   standalone: true,
 })
-export class YaEditorDirective {
-  readonly name = input.required<string>({ alias: 'yaEditor' });
-  readonly templateRef = inject(TemplateRef<YaEditorTemplateContext<any, any>>);
+export class StEditorDirective {
+  readonly name = input.required<string>({ alias: 'stEditor' });
+  readonly templateRef = inject(TemplateRef<StEditorTemplateContext<any, any>>);
 
   /**
    * An editor template can serve rows and values of any type (the function form of
@@ -52,9 +52,9 @@ export class YaEditorDirective {
    * input without `$any()`. Use a component in `cellEditors` for a fully typed editor.
    */
   static ngTemplateContextGuard(
-    _dir: YaEditorDirective,
+    _dir: StEditorDirective,
     ctx: unknown,
-  ): ctx is YaEditorTemplateContext<any, any> {
+  ): ctx is StEditorTemplateContext<any, any> {
     return true;
   }
 }

@@ -3,7 +3,7 @@ import type {
   CellRendererParams,
   ColumnDefItem,
   GridApi,
-} from '@ya-grid/core';
+} from '@stramien/core';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   type App,
@@ -16,7 +16,7 @@ import {
   nextTick,
   ref,
 } from 'vue';
-import { vanillaRenderer, YaGrid, type YaGridExpose } from '../src/index.js';
+import { StramienGrid, type StramienGridExpose, vanillaRenderer } from '../src/index.js';
 
 interface Row {
   id: number;
@@ -92,14 +92,14 @@ const ThrowingCell = defineComponent({
   },
 });
 
-describe('@ya-grid/vue adapter', () => {
+describe('@stramien/vue adapter', () => {
   it('renders scoped #cell-<colId> slots, Vue component renderers, and #detail slots cleanly', async () => {
     let api: GridApi<Row> | null = null;
     let exposedApiInsideReady: GridApi<Row> | null = null;
 
     const Host = defineComponent({
       setup() {
-        const gridRef = ref<YaGridExpose<Row> | null>(null);
+        const gridRef = ref<StramienGridExpose<Row> | null>(null);
         const rows = ref<Row[]>([
           { id: 1, name: 'Alice', v: 10 },
           { id: 2, name: 'Bram', v: 20 },
@@ -110,7 +110,7 @@ describe('@ya-grid/vue adapter', () => {
         ];
         return () =>
           h(
-            YaGrid,
+            StramienGrid,
             {
               ref: gridRef,
               rowData: rows.value,
@@ -160,7 +160,7 @@ describe('@ya-grid/vue adapter', () => {
         const rows = [{ id: 1, name: 'Alice', v: 10 }];
         const cols: ColumnDefItem<Row>[] = [{ field: 'name' }];
         return () =>
-          h(YaGrid, {
+          h(StramienGrid, {
             rowData: rows,
             columnDefs: cols,
             getRowId: ({ data }: { data: Row }) => String(data.id),
@@ -207,7 +207,7 @@ describe('@ya-grid/vue adapter', () => {
         return () =>
           h('div', [
             h('p', { class: 'outside-vue' }, 'alive'),
-            h(YaGrid, { rowData: rows, columnDefs: cols }),
+            h(StramienGrid, { rowData: rows, columnDefs: cols }),
           ]);
       },
     });
@@ -235,7 +235,7 @@ describe('@ya-grid/vue adapter', () => {
     const Host = defineComponent({
       setup() {
         return () =>
-          h(YaGrid, {
+          h(StramienGrid, {
             rowData: rows,
             columnDefs: cols,
             getRowId: ({ data }: { data: Row }) => String(data.id),
@@ -251,7 +251,7 @@ describe('@ya-grid/vue adapter', () => {
     const el = mountVue(Host);
     await flushPortals();
 
-    const viewport = el.querySelector('.ya-body-viewport') as HTMLDivElement;
+    const viewport = el.querySelector('.st-body-viewport') as HTMLDivElement;
     Object.defineProperty(viewport, 'clientHeight', { value: 400, configurable: true });
     api!.refreshCells();
     await flushPortals();
@@ -289,7 +289,7 @@ describe('@ya-grid/vue adapter', () => {
     const Host = defineComponent({
       setup() {
         return () =>
-          h(YaGrid, {
+          h(StramienGrid, {
             rowData: [{ id: 1, name: 'a', v: 1 }],
             columnDefs: cols,
             getRowId: ({ data }: { data: Row }) => String(data.id),
@@ -323,7 +323,7 @@ describe('@ya-grid/vue adapter', () => {
         const rows = [{ id: 1, name: 'Alice', v: 10 }];
         const cols: ColumnDefItem<Row>[] = [{ field: 'name' }];
         return () =>
-          h(YaGrid, {
+          h(StramienGrid, {
             rowData: rows,
             columnDefs: cols,
             getRowId: ({ data }: { data: Row }) => `r${data.id}`,
@@ -364,7 +364,7 @@ describe('@ya-grid/vue adapter', () => {
         ];
         return () => {
           const t = tick.value;
-          return h(YaGrid, {
+          return h(StramienGrid, {
             rowData: rows,
             columnDefs: cols,
             getRowId: ({ data }: { data: Row }) => String(data.id),
@@ -427,7 +427,7 @@ describe('@ya-grid/vue adapter', () => {
         ];
         return () =>
           h(
-            YaGrid,
+            StramienGrid,
             {
               rowData: rows,
               columnDefs: cols,
@@ -453,7 +453,7 @@ describe('@ya-grid/vue adapter', () => {
     ]);
     expect([...el.querySelectorAll('.fn-ok')].map((n) => n.textContent)).toEqual(['10']);
     expect(errSpy).toHaveBeenCalledWith(
-      '[ya-grid] A cell renderer threw an error',
+      '[stramien] A cell renderer threw an error',
       expect.any(Error),
       expect.anything(),
     );
@@ -480,7 +480,7 @@ describe('@ya-grid/vue adapter', () => {
           { colId: 'dom', field: 'v', cellRenderer: domFn as never },
           { colId: 'text', field: 'v', cellRenderer: textFn as never },
         ];
-        return () => h(YaGrid, { rowData: rows, columnDefs: cols });
+        return () => h(StramienGrid, { rowData: rows, columnDefs: cols });
       },
     });
 
@@ -489,7 +489,7 @@ describe('@ya-grid/vue adapter', () => {
 
     expect(el.querySelector('.fn-cell')?.textContent).toBe('fn:Alice:Alice');
     expect(el.querySelector('.dom-fn')?.textContent).toBe('dom:10');
-    expect(el.querySelector('.ya-body-viewport [data-ya-col-id="text"]')?.textContent).toContain(
+    expect(el.querySelector('.st-body-viewport [data-st-col-id="text"]')?.textContent).toContain(
       'text:10',
     );
     expect(errSpy).not.toHaveBeenCalled();
@@ -531,7 +531,7 @@ describe('@ya-grid/vue adapter', () => {
           { colId: 'arr', field: 'v', cellRenderer: ArrayPropsCell as never },
           { colId: 'none', field: 'v', cellRenderer: NoPropsCell as never },
         ];
-        return () => h(YaGrid, { rowData: rows, columnDefs: cols });
+        return () => h(StramienGrid, { rowData: rows, columnDefs: cols });
       },
     });
 
@@ -581,7 +581,7 @@ describe('@ya-grid/vue adapter', () => {
         ];
         return () =>
           h(
-            YaGrid,
+            StramienGrid,
             {
               rowData: rows.value,
               pinnedTopRowData: pinned.value,
@@ -629,7 +629,7 @@ describe('@ya-grid/vue adapter', () => {
         const rows = [{ id: 1, name: 'Alice', v: 10 }];
         const cols: ColumnDefItem<Row>[] = [{ field: 'name' }];
         return () =>
-          h(YaGrid, {
+          h(StramienGrid, {
             rowData: rows,
             columnDefs: cols,
             class: 'my-grid',
@@ -646,11 +646,11 @@ describe('@ya-grid/vue adapter', () => {
     const host = el.querySelector('#grid-1') as HTMLElement;
     expect(host).not.toBeNull();
     expect(host.classList.contains('my-grid')).toBe(true);
-    expect(host.classList.contains('ya-grid-vue-host')).toBe(true);
+    expect(host.classList.contains('st-grid-vue-host')).toBe(true);
     expect(host.style.height).toBe('321px');
     expect(host.style.width).toBe('100%');
     expect(host.dataset.test).toBe('grid');
-    expect(host.querySelector('.ya-body-viewport')).not.toBeNull();
+    expect(host.querySelector('.st-body-viewport')).not.toBeNull();
     expect(warnSpy).not.toHaveBeenCalled();
     warnSpy.mockRestore();
   });
@@ -665,7 +665,7 @@ describe('@ya-grid/vue adapter', () => {
       setup() {
         return () =>
           h(
-            YaGrid,
+            StramienGrid,
             {
               rowData: rows,
               columnDefs: cols,
@@ -688,7 +688,7 @@ describe('@ya-grid/vue adapter', () => {
 
     const el = mountVue(Host);
     await flushPortals();
-    const viewport = el.querySelector('.ya-body-viewport') as HTMLDivElement;
+    const viewport = el.querySelector('.st-body-viewport') as HTMLDivElement;
     Object.defineProperty(viewport, 'clientHeight', { value: 400, configurable: true });
     api!.refreshCells();
     await flushPortals();
@@ -724,7 +724,7 @@ describe('@ya-grid/vue adapter', () => {
         return () =>
           show.value
             ? h(
-                YaGrid,
+                StramienGrid,
                 {
                   rowData: rows,
                   columnDefs: cols,
@@ -753,7 +753,7 @@ describe('@ya-grid/vue adapter', () => {
     expect(el.querySelector('.gone')).not.toBeNull();
     expect(el.querySelector('.vue-slot-cell')).toBeNull();
     expect(el.querySelector('.vue-comp-cell')).toBeNull();
-    expect(el.querySelector('.ya-vue-cell')).toBeNull();
+    expect(el.querySelector('.st-vue-cell')).toBeNull();
   });
 
   it('does not leak stray params attributes onto async component renderers (#6)', async () => {
@@ -801,7 +801,7 @@ describe('@ya-grid/vue adapter', () => {
           { field: 'v', cellRenderer: AsyncValueInputCell as never },
         ];
         return () =>
-          h(YaGrid, {
+          h(StramienGrid, {
             rowData: rows,
             columnDefs: cols,
             getRowId: ({ data }: { data: Row }) => String(data.id),
@@ -870,7 +870,7 @@ describe('Vue custom cell editors', () => {
         ];
         return () =>
           h(
-            YaGrid,
+            StramienGrid,
             {
               rowData: [{ id: 1, name: 'Anouk', v: 1 }],
               columnDefs: cols,

@@ -12,7 +12,7 @@ beforeAll(() => {
   Object.defineProperty(HTMLElement.prototype, 'clientWidth', {
     configurable: true,
     get(this: HTMLElement) {
-      return this.classList.contains('ya-body-center') ? VIEWPORT : 0;
+      return this.classList.contains('st-body-center') ? VIEWPORT : 0;
     },
   });
 });
@@ -52,7 +52,7 @@ function setup(options: Partial<GridOptions<Row>> = {}, colOverrides: Partial<Co
     getRowId: ({ data }) => String(data.id),
     ...options,
   });
-  const center = el.querySelector<HTMLElement>('.ya-body-center')!;
+  const center = el.querySelector<HTMLElement>('.st-body-center')!;
   let left = 0;
   Object.defineProperty(center, 'scrollLeft', {
     configurable: true,
@@ -66,9 +66,9 @@ function setup(options: Partial<GridOptions<Row>> = {}, colOverrides: Partial<Co
     center.dispatchEvent(new Event('scroll'));
   };
   const centerRow = (rowId = 'r0') =>
-    el.querySelector<HTMLElement>(`.ya-body-center .ya-row[data-ya-row-id="${rowId}"]`)!;
+    el.querySelector<HTMLElement>(`.st-body-center .st-row[data-st-row-id="${rowId}"]`)!;
   const renderedCols = (rowId = 'r0') =>
-    [...centerRow(rowId).querySelectorAll<HTMLElement>('.ya-cell')].map((c) => c.dataset.yaColId);
+    [...centerRow(rowId).querySelectorAll<HTMLElement>('.st-cell')].map((c) => c.dataset.stColId);
   return { el, api, center, scrollTo, centerRow, renderedCols };
 }
 
@@ -81,8 +81,8 @@ describe('column virtualization', () => {
     // 400px viewport + 240px buffer each side: columns starting before 640px
     expect(renderedCols()).toEqual(range(0, 7));
     expect(centerRow().style.paddingInlineStart).toBe('');
-    expect(el.querySelectorAll('.ya-header-cell')).toHaveLength(COLS);
-    const cells = [...centerRow().querySelectorAll<HTMLElement>('.ya-cell')];
+    expect(el.querySelectorAll('.st-header-cell')).toHaveLength(COLS);
+    const cells = [...centerRow().querySelectorAll<HTMLElement>('.st-cell')];
     expect(cells.map((c) => c.getAttribute('aria-colindex'))).toEqual(
       range(0, 7).map((_, i) => String(i + 1)),
     );
@@ -98,9 +98,9 @@ describe('column virtualization', () => {
     expect(renderedCols()).toEqual(range(12, 22));
     expect(renderedCols('r4')).toEqual(range(12, 22));
     expect(centerRow().style.paddingInlineStart).toBe('1200px');
-    const first = centerRow().querySelector<HTMLElement>('.ya-cell')!;
+    const first = centerRow().querySelector<HTMLElement>('.st-cell')!;
     expect(first.getAttribute('aria-colindex')).toBe('13');
-    expect(first.dataset.yaColIndex).toBe('12');
+    expect(first.dataset.stColIndex).toBe('12');
     expect(first.textContent).toContain('0:12');
 
     scrollTo(0);
@@ -117,7 +117,7 @@ describe('column virtualization', () => {
       })),
     });
     scrollTo(2000);
-    expect(el.querySelector('.ya-body-left .ya-cell[data-ya-col-id="c0"]')).toBeTruthy();
+    expect(el.querySelector('.st-body-left .st-cell[data-st-col-id="c0"]')).toBeTruthy();
     expect(renderedCols()).not.toContain('c1');
   });
 
@@ -134,19 +134,19 @@ describe('column virtualization', () => {
   it('keyboard End renders and focuses the last column', () => {
     const { el } = setup();
     const first = el.querySelector<HTMLElement>(
-      '.ya-cell[data-ya-row-index="0"][data-ya-col-index="0"]',
+      '.st-cell[data-st-row-index="0"][data-st-col-index="0"]',
     )!;
     first.focus();
     first.dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true }));
     const active = document.activeElement as HTMLElement;
-    expect(active.dataset.yaColId).toBe(`c${COLS - 1}`);
-    expect(active.dataset.yaRowIndex).toBe('0');
+    expect(active.dataset.stColId).toBe(`c${COLS - 1}`);
+    expect(active.dataset.stRowIndex).toBe('0');
   });
 
   it('keeps focus on a cell when the window moves past columns before it', () => {
     const { el, scrollTo } = setup();
     const cell = el.querySelector<HTMLElement>(
-      '.ya-row[data-ya-row-id="r0"] [data-ya-col-id="c5"]',
+      '.st-row[data-st-row-id="r0"] [data-st-col-id="c5"]',
     )!;
     cell.tabIndex = 0;
     cell.focus();
@@ -157,10 +157,10 @@ describe('column virtualization', () => {
   it('keeps the focused and the edited cell rendered while scrolling away', () => {
     const { el, api, scrollTo, renderedCols } = setup();
     api.startEditingCell({ rowId: 'r1', colId: 'c1' });
-    expect(el.querySelector('.ya-cell-editing')).toBeTruthy();
+    expect(el.querySelector('.st-cell-editing')).toBeTruthy();
     scrollTo(2000);
     expect(renderedCols('r1')).toContain('c1');
-    expect(el.querySelector('.ya-cell-editing[data-ya-col-id="c1"]')).toBeTruthy();
+    expect(el.querySelector('.st-cell-editing[data-st-col-id="c1"]')).toBeTruthy();
     api.stopEditing();
   });
 
@@ -168,11 +168,11 @@ describe('column virtualization', () => {
     const { el, api, scrollTo } = setup();
     api.applyTransaction({ update: [{ ...rows(1)[0]!, c3: 'new-3', c20: 'new-20' }] });
     expect(
-      el.querySelector('.ya-row[data-ya-row-id="r0"] [data-ya-col-id="c3"]')!.textContent,
+      el.querySelector('.st-row[data-st-row-id="r0"] [data-st-col-id="c3"]')!.textContent,
     ).toContain('new-3');
     scrollTo(1700);
     expect(
-      el.querySelector('.ya-row[data-ya-row-id="r0"] [data-ya-col-id="c20"]')!.textContent,
+      el.querySelector('.st-row[data-st-row-id="r0"] [data-st-col-id="c20"]')!.textContent,
     ).toContain('new-20');
   });
 

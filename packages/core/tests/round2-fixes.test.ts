@@ -31,7 +31,7 @@ const rows = (): Row[] => [
 const cellText = (el: HTMLElement, rowId: string, colId: string) =>
   el
     .querySelector(
-      `.ya-body-viewport .ya-row[data-ya-row-id="${rowId}"] .ya-cell[data-ya-col-id="${colId}"]`,
+      `.st-body-viewport .st-row[data-st-row-id="${rowId}"] .st-cell[data-st-col-id="${colId}"]`,
     )
     ?.textContent?.trim();
 
@@ -72,7 +72,7 @@ describe('cells that read other fields of their row', () => {
     expect(cellText(el, '1', 'total')).toBe('20');
 
     api.startEditingCell({ rowId: '1', colId: 'qty' });
-    const input = el.querySelector('.ya-cell-editor-input') as HTMLInputElement;
+    const input = el.querySelector('.st-cell-editor-input') as HTMLInputElement;
     input.value = '5';
     api.stopEditing();
     expect(cellText(el, '1', 'qty')).toBe('5');
@@ -89,19 +89,19 @@ describe('cells that read other fields of their row', () => {
     });
     const cell = () =>
       el.querySelector(
-        '.ya-body-viewport .ya-row[data-ya-row-id="1"] .ya-cell[data-ya-col-id="name"]',
+        '.st-body-viewport .st-row[data-st-row-id="1"] .st-cell[data-st-col-id="name"]',
       ) as HTMLElement;
-    expect(cell().classList.contains('ya-cell-editable')).toBe(true);
+    expect(cell().classList.contains('st-cell-editable')).toBe(true);
 
     api.applyTransaction({ update: [{ ...rows()[0]!, locked: true }] });
-    expect(cell().classList.contains('ya-cell-editable')).toBe(false);
+    expect(cell().classList.contains('st-cell-editable')).toBe(false);
     cell().dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
-    expect(el.querySelector('.ya-cell-editor-input')).toBeNull();
+    expect(el.querySelector('.st-cell-editor-input')).toBeNull();
 
     api.applyTransaction({ update: [{ ...rows()[0]!, locked: false }] });
-    expect(cell().classList.contains('ya-cell-editable')).toBe(true);
+    expect(cell().classList.contains('st-cell-editable')).toBe(true);
     cell().dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
-    expect(el.querySelector('.ya-cell-editor-input')).not.toBeNull();
+    expect(el.querySelector('.st-cell-editor-input')).not.toBeNull();
     api.destroy();
   });
 
@@ -159,7 +159,7 @@ describe('detail panels of changed rows', () => {
         { ...rows()[1]!, name: 'y' },
       ],
     });
-    expect(el.querySelectorAll('.ya-body-viewport .ya-detail-toggle-btn')).toHaveLength(2);
+    expect(el.querySelectorAll('.st-body-viewport .st-detail-toggle-btn')).toHaveLength(2);
     api.destroy();
   });
 
@@ -173,12 +173,12 @@ describe('detail panels of changed rows', () => {
       detailCellRenderer: ({ data }) => `detail ${data.name}`,
     });
     api.setRowExpanded('1', true);
-    const detail = () => el.querySelector('.ya-detail-row[data-ya-detail-for="1"]')?.textContent;
+    const detail = () => el.querySelector('.st-detail-row[data-st-detail-for="1"]')?.textContent;
     expect(detail()).toBe('detail a');
 
     api.applyTransaction({ update: [{ ...rows()[0]!, name: 'renamed' }] });
     expect(detail()).toBe('detail renamed');
-    expect(el.querySelectorAll('.ya-detail-row')).toHaveLength(1);
+    expect(el.querySelectorAll('.st-detail-row')).toHaveLength(1);
     api.destroy();
   });
 });
@@ -190,7 +190,7 @@ describe('variable-height virtualization at the bottom', () => {
     Object.defineProperty(proto, 'offsetHeight', {
       configurable: true,
       get() {
-        return this.classList?.contains('ya-row') ? 80 : 0;
+        return this.classList?.contains('st-row') ? 80 : 0;
       },
     });
     const raf = vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => {
@@ -207,16 +207,16 @@ describe('variable-height virtualization at the bottom', () => {
         columnDefs: [{ field: 'text', wrapText: true, autoHeight: true }],
         virtualization: { enabled: true, overscan: 4, threshold: 50 },
       });
-      const viewport = el.querySelector('.ya-body-viewport') as HTMLDivElement;
+      const viewport = el.querySelector('.st-body-viewport') as HTMLDivElement;
       Object.defineProperty(viewport, 'clientHeight', { value: 400, configurable: true });
 
       // Jump to the bottom (the grid clamps the offset to its estimated total height)
       viewport.scrollTop = 1e9;
       viewport.dispatchEvent(new Event('scroll'));
 
-      const center = el.querySelector('.ya-body-center-inner') as HTMLElement;
-      const rendered = center.querySelectorAll('.ya-row');
-      expect(rendered[rendered.length - 1]?.getAttribute('data-ya-row-id')).toBe('1999');
+      const center = el.querySelector('.st-body-center-inner') as HTMLElement;
+      const rendered = center.querySelectorAll('.st-row');
+      expect(rendered[rendered.length - 1]?.getAttribute('data-st-row-id')).toBe('1999');
       // Content bottom = padTop + rendered rows (80px each); the viewport must end there
       const padTop = Number.parseFloat(center.style.paddingTop || '0');
       const contentBottom = padTop + rendered.length * 80;
@@ -234,7 +234,7 @@ describe('responsive pinning', () => {
     Object.defineProperty(HTMLElement.prototype, 'clientWidth', {
       configurable: true,
       get() {
-        return this.classList?.contains('ya-grid-surface') ? width : 0;
+        return this.classList?.contains('st-grid-surface') ? width : 0;
       },
     });
   };
@@ -247,7 +247,7 @@ describe('responsive pinning', () => {
     { field: 'qty', width: 150 },
   ];
   const leftHeaders = (el: HTMLElement) =>
-    el.querySelectorAll('.ya-header-root .ya-zone-left .ya-header-cell').length;
+    el.querySelectorAll('.st-header-root .st-zone-left .st-header-cell').length;
 
   it('re-evaluates the collapse when applyState pins a wide column', () => {
     narrow(400);
@@ -286,7 +286,7 @@ describe('responsive pinning', () => {
       expect(leftHeaders(el)).toBe(0);
       const header = (colId: string) =>
         el.querySelector(
-          `.ya-header-root .ya-header-cell[data-ya-col-id="${colId}"]`,
+          `.st-header-root .st-header-cell[data-st-col-id="${colId}"]`,
         ) as HTMLElement;
       header('qty').dispatchEvent(new Event('dragstart', { bubbles: true }));
       header('id').dispatchEvent(new MouseEvent('drop', { bubbles: true, clientX: 0 }));
@@ -312,9 +312,9 @@ describe('responsive pinning', () => {
         columnDefs: [{ field: 'id', width: 200, pinned: 'left' }, ...cols().slice(1)],
       });
       (
-        el.querySelector('.ya-header-cell[data-ya-col-id="name"] .ya-menu-btn') as HTMLElement
+        el.querySelector('.st-header-cell[data-st-col-id="name"] .st-menu-btn') as HTMLElement
       ).click();
-      const items = [...el.querySelectorAll<HTMLButtonElement>('.ya-popover .ya-menu-item')];
+      const items = [...el.querySelectorAll<HTMLButtonElement>('.st-popover .st-menu-item')];
       const pinLeft = items.find((b) => b.textContent === 'Pin Left');
       expect(pinLeft?.disabled).toBe(true);
       expect(items.find((b) => b.textContent === 'Hide Column')?.disabled).toBe(false);
@@ -349,7 +349,7 @@ describe('actionsColumn', () => {
     });
     const button = (rowId: string, id: string) =>
       el.querySelector<HTMLButtonElement>(
-        `.ya-body-viewport .ya-row[data-ya-row-id="${rowId}"] [data-ya-action="${id}"]`,
+        `.st-body-viewport .st-row[data-st-row-id="${rowId}"] [data-st-action="${id}"]`,
       )!;
     return { el, api, button };
   };
@@ -376,13 +376,13 @@ describe('actionsColumn', () => {
     // The focused button became disabled: focus falls back to the cell
     button('1', 'delete').focus();
     api.applyTransaction({ update: [{ ...rows()[0]!, locked: true }] });
-    expect(document.activeElement).toBe(button('1', 'delete').closest('.ya-cell'));
+    expect(document.activeElement).toBe(button('1', 'delete').closest('.st-cell'));
     api.destroy();
   });
 
   it('reaches the buttons from the keyboard: Enter, arrows and Escape', () => {
     const { el, api, button } = makeGrid(() => {});
-    const cell = button('1', 'edit').closest('.ya-cell') as HTMLElement;
+    const cell = button('1', 'edit').closest('.st-cell') as HTMLElement;
     expect(button('1', 'edit').tabIndex).toBe(-1);
     cell.focus();
     const key = (target: HTMLElement, k: string) =>
@@ -399,7 +399,7 @@ describe('actionsColumn', () => {
     expect(document.activeElement).toBe(button('1', 'edit'));
     key(button('1', 'edit'), 'Escape');
     expect(document.activeElement).toBe(cell);
-    expect(el.querySelector('.ya-cell-editor-input')).toBeNull();
+    expect(el.querySelector('.st-cell-editor-input')).toBeNull();
     api.destroy();
   });
 });

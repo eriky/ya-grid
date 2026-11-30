@@ -74,14 +74,14 @@ describe('Tier 1 Production Features', () => {
       virtualization: { enabled: true, overscan: 5, threshold: 50 },
     });
 
-    const renderedCenterRows = el.querySelectorAll('.ya-body-center .ya-row');
+    const renderedCenterRows = el.querySelectorAll('.st-body-center .st-row');
     expect(api.getDisplayedRows()).toHaveLength(5000);
     // Viewport defaults to 480px / 40px = 12 visible + 10 overscan = 22 rows (far fewer than 5000!)
     expect(renderedCenterRows.length).toBeGreaterThan(10);
     expect(renderedCenterRows.length).toBeLessThan(60);
 
     // Bottom spacer accounts for remaining unrendered rows
-    const centerInner = el.querySelector<HTMLElement>('.ya-body-center-inner')!;
+    const centerInner = el.querySelector<HTMLElement>('.st-body-center-inner')!;
     expect(Number.parseInt(centerInner.style.paddingBottom, 10)).toBeGreaterThan(150000);
 
     api.destroy();
@@ -128,7 +128,7 @@ describe('Tier 1 Production Features', () => {
     expect(api.getColumns().find((c) => c.colId === 'category')?.hide).toBe(true);
 
     // Column chooser button is rendered in toolbar
-    expect(el.querySelector('.ya-column-chooser-btn')).toBeTruthy();
+    expect(el.querySelector('.st-column-chooser-btn')).toBeTruthy();
 
     api.destroy();
   });
@@ -156,7 +156,7 @@ describe('Tier 1 Production Features', () => {
     const csvSelected = api.getDataAsCsv({ onlySelected: true });
     expect(csvSelected.split('\r\n')).toEqual(['ID,Name,Price', '2,Beta Suite,$250']);
 
-    expect(el.querySelector('.ya-export-csv-btn')).toBeTruthy();
+    expect(el.querySelector('.st-export-csv-btn')).toBeTruthy();
 
     api.destroy();
   });
@@ -174,18 +174,18 @@ describe('Tier 1 Production Features', () => {
     });
 
     const priceCell = el.querySelector<HTMLElement>(
-      '.ya-row[data-ya-row-id="2"] .ya-cell[data-ya-col-id="price"]',
+      '.st-row[data-st-row-id="2"] .st-cell[data-st-col-id="price"]',
     )!;
     priceCell.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
 
-    const input = priceCell.querySelector<HTMLInputElement>('.ya-cell-editor-input')!;
+    const input = priceCell.querySelector<HTMLInputElement>('.st-cell-editor-input')!;
     expect(input).toBeTruthy();
     expect(input.value).toBe('250');
 
     // Invalid value triggers validation error and keeps editor open
     input.value = '-10';
     input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
-    expect(priceCell.querySelector('.ya-cell-editor-error')?.textContent).toBe(
+    expect(priceCell.querySelector('.st-cell-editor-error')?.textContent).toBe(
       'Price must be >= 0',
     );
     expect(rows[1]!.price).toBe(250);
@@ -237,7 +237,7 @@ describe('Tier 1 Production Features', () => {
     });
 
     const priceCell = el.querySelector<HTMLElement>(
-      '.ya-row[data-ya-row-id="1"] .ya-cell[data-ya-col-id="price"]',
+      '.st-row[data-st-row-id="1"] .st-cell[data-st-col-id="price"]',
     )!;
     const customInner = priceCell.querySelector<HTMLElement>('.custom-price-bar')!;
 
@@ -245,14 +245,14 @@ describe('Tier 1 Production Features', () => {
     customInner.dispatchEvent(new MouseEvent('click', { bubbles: true }));
     expect(api.getSelectedRows().map((r) => r.id)).toEqual([1]);
     // Cell and custom component MUST stay mounted in-place so dblclick fires cleanly
-    expect(el.querySelector('.ya-row[data-ya-row-id="1"] .ya-cell[data-ya-col-id="price"]')).toBe(
+    expect(el.querySelector('.st-row[data-st-row-id="1"] .st-cell[data-st-col-id="price"]')).toBe(
       priceCell,
     );
     expect(priceCell.querySelector('.custom-price-bar')).toBe(customInner);
 
     // Simulate dblclick on the custom component child
     customInner.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
-    const editor = priceCell.querySelector<HTMLInputElement>('.ya-cell-editor-input')!;
+    const editor = priceCell.querySelector<HTMLInputElement>('.st-cell-editor-input')!;
     expect(editor).toBeTruthy();
     expect(editor.value).toBe('120');
 
@@ -313,12 +313,12 @@ describe('Tier 1 Production Features', () => {
     shouldFail = true;
     api.setQuickFilter('Delta');
     await vi.waitFor(() => {
-      expect(el.querySelector('.ya-overlay')?.textContent).toContain('Backend 503');
+      expect(el.querySelector('.st-overlay')?.textContent).toContain('Backend 503');
     });
 
     // Retry recovers cleanly
     shouldFail = false;
-    el.querySelector<HTMLButtonElement>('.ya-overlay button')!.click();
+    el.querySelector<HTMLButtonElement>('.st-overlay button')!.click();
     await vi.waitFor(() => {
       expect(api.getDisplayedRows()).toHaveLength(1);
       expect(api.getDisplayedRows()[0]?.data.name).toBe('Delta Cloud');

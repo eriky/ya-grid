@@ -1,4 +1,4 @@
-import '@ya-grid/core/styles.css';
+import '@stramien/core/styles.css';
 import './styles.css';
 import {
   actionsColumn,
@@ -12,7 +12,7 @@ import {
   currencyColumn,
   type GridDensity,
   sparklineColumn,
-} from '@ya-grid/core';
+} from '@stramien/core';
 import {
   applyRandomLiveTick,
   createMockServerDatasource,
@@ -39,7 +39,7 @@ import {
   WORK_MODES,
 } from './demo-data';
 
-const STATE_KEY = 'ya-grid-demo-state-v6';
+const STATE_KEY = 'st-grid-demo-state-v6';
 
 const COLUMN_TYPES: Record<string, ColumnTypeDef<Employee>> = {
   ...createBuiltInColumnTypes<Employee>(),
@@ -78,7 +78,7 @@ app.innerHTML = `
   <main style="max-width: 1460px; margin: clamp(12px, 2.5vw, 24px) auto; padding: 0 clamp(12px, 2.5vw, 20px);">
     <header style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:12px; margin-bottom:16px;">
       <div>
-        <h1 style="margin:0; font-size:22px;">YA-Grid — Vanilla TypeScript Playground</h1>
+        <h1 style="margin:0; font-size:22px;">Stramien — Vanilla TypeScript Playground</h1>
         <p style="margin:4px 0 0; color:#64748b; font-size:13.5px;">
           24 columns · Org Tree · Sparklines · Bars · Accounting currency · Row actions · 500–50k rows · Server-side 100k
         </p>
@@ -354,7 +354,7 @@ function buildColumnDefs(): ColumnDefItem<Employee>[] {
             track.style.cssText =
               'height:4px;border-radius:999px;background:color-mix(in srgb, currentColor 14%, transparent);overflow:hidden;';
             const fill = document.createElement('div');
-            fill.style.cssText = `height:100%;width:${pct}%;background:var(--ya-accent,#2563eb);border-radius:999px;`;
+            fill.style.cssText = `height:100%;width:${pct}%;background:var(--st-accent,#2563eb);border-radius:999px;`;
             track.appendChild(fill);
             wrapEl.append(lbl, track);
             return wrapEl;
@@ -503,19 +503,19 @@ const api = createGrid<Employee>(document.getElementById('grid')!, {
     card.style.cssText = 'display:flex;flex-direction:column;gap:8px;';
     card.innerHTML = `
       <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;">
-        <div><strong>${emp.name}</strong><span style="color:var(--ya-text-secondary,#64748b);font-size:13px;"> · ${emp.role} (${emp.department} / ${emp.team} · ${emp.level})</span></div>
+        <div><strong>${emp.name}</strong><span style="color:var(--st-text-secondary,#64748b);font-size:13px;"> · ${emp.role} (${emp.department} / ${emp.team} · ${emp.level})</span></div>
         <span style="display:inline-flex;padding:2px 9px;border-radius:999px;font-size:12px;font-weight:600;background:${colors.bg};color:${colors.fg};">${emp.status}</span>
       </div>
-      <p style="margin:0;font-size:13px;color:var(--ya-text-secondary,#475569);">${emp.notes}</p>
-      <div style="display:flex;flex-wrap:wrap;gap:20px;padding-top:6px;border-top:1px solid var(--ya-border-color,#e2e8f0);">
-        <div style="display:flex;flex-direction:column;gap:2px;"><span style="font-size:11px;text-transform:uppercase;color:var(--ya-text-secondary,#64748b);">Base Salary</span><span style="font-size:13.5px;font-weight:600;">${formatSalary(emp.salary)}</span></div>
-        <div style="display:flex;flex-direction:column;gap:2px;"><span style="font-size:11px;text-transform:uppercase;color:var(--ya-text-secondary,#64748b);">Bonus (${emp.bonusPct}%)</span><span style="font-size:13.5px;font-weight:600;">${formatSalary(Math.round((emp.salary * emp.bonusPct) / 100))}</span></div>
-        <div style="display:flex;flex-direction:column;gap:2px;"><span style="font-size:11px;text-transform:uppercase;color:var(--ya-text-secondary,#64748b);">Total Comp</span><span style="font-size:13.5px;font-weight:600;">${formatSalary(totalComp)}</span></div>
-        <div style="display:flex;flex-direction:column;gap:2px;"><span style="font-size:11px;text-transform:uppercase;color:var(--ya-text-secondary,#64748b);">Rating / Capacity</span><span style="font-size:13.5px;font-weight:600;">${formatRating(emp.performance)} · ${formatPercent(emp.utilization)}</span></div>
-        <div style="display:flex;flex-direction:column;gap:2px;"><span style="font-size:11px;text-transform:uppercase;color:var(--ya-text-secondary,#64748b);">Manager</span><span style="font-size:13.5px;font-weight:600;">${emp.manager}</span></div>
-        <div style="display:flex;flex-direction:column;gap:2px;"><span style="font-size:11px;text-transform:uppercase;color:var(--ya-text-secondary,#64748b);">Office</span><span style="font-size:13.5px;font-weight:600;">${emp.location} (${emp.region} · ${emp.workMode})</span></div>
-        <div style="display:flex;flex-direction:column;gap:2px;"><span style="font-size:11px;text-transform:uppercase;color:var(--ya-text-secondary,#64748b);">Hired</span><span style="font-size:13.5px;font-weight:600;">${emp.hiredAt}</span></div>
-        <div style="display:flex;flex-direction:column;gap:2px;"><span style="font-size:11px;text-transform:uppercase;color:var(--ya-text-secondary,#64748b);">Email</span><span style="font-size:13.5px;font-weight:600;">${emp.email}</span></div>
+      <p style="margin:0;font-size:13px;color:var(--st-text-secondary,#475569);">${emp.notes}</p>
+      <div style="display:flex;flex-wrap:wrap;gap:20px;padding-top:6px;border-top:1px solid var(--st-border-color,#e2e8f0);">
+        <div style="display:flex;flex-direction:column;gap:2px;"><span style="font-size:11px;text-transform:uppercase;color:var(--st-text-secondary,#64748b);">Base Salary</span><span style="font-size:13.5px;font-weight:600;">${formatSalary(emp.salary)}</span></div>
+        <div style="display:flex;flex-direction:column;gap:2px;"><span style="font-size:11px;text-transform:uppercase;color:var(--st-text-secondary,#64748b);">Bonus (${emp.bonusPct}%)</span><span style="font-size:13.5px;font-weight:600;">${formatSalary(Math.round((emp.salary * emp.bonusPct) / 100))}</span></div>
+        <div style="display:flex;flex-direction:column;gap:2px;"><span style="font-size:11px;text-transform:uppercase;color:var(--st-text-secondary,#64748b);">Total Comp</span><span style="font-size:13.5px;font-weight:600;">${formatSalary(totalComp)}</span></div>
+        <div style="display:flex;flex-direction:column;gap:2px;"><span style="font-size:11px;text-transform:uppercase;color:var(--st-text-secondary,#64748b);">Rating / Capacity</span><span style="font-size:13.5px;font-weight:600;">${formatRating(emp.performance)} · ${formatPercent(emp.utilization)}</span></div>
+        <div style="display:flex;flex-direction:column;gap:2px;"><span style="font-size:11px;text-transform:uppercase;color:var(--st-text-secondary,#64748b);">Manager</span><span style="font-size:13.5px;font-weight:600;">${emp.manager}</span></div>
+        <div style="display:flex;flex-direction:column;gap:2px;"><span style="font-size:11px;text-transform:uppercase;color:var(--st-text-secondary,#64748b);">Office</span><span style="font-size:13.5px;font-weight:600;">${emp.location} (${emp.region} · ${emp.workMode})</span></div>
+        <div style="display:flex;flex-direction:column;gap:2px;"><span style="font-size:11px;text-transform:uppercase;color:var(--st-text-secondary,#64748b);">Hired</span><span style="font-size:13.5px;font-weight:600;">${emp.hiredAt}</span></div>
+        <div style="display:flex;flex-direction:column;gap:2px;"><span style="font-size:11px;text-transform:uppercase;color:var(--st-text-secondary,#64748b);">Email</span><span style="font-size:13.5px;font-weight:600;">${emp.email}</span></div>
       </div>
     `;
     return card;
@@ -523,7 +523,7 @@ const api = createGrid<Employee>(document.getElementById('grid')!, {
   pinnedBottomSummary: { label: 'Summary', labelColId: 'name' },
   globalSearch: { placeholder: 'Search name, team, role, manager, office, department, notes…' },
   columnChooser: true,
-  csvExport: { fileName: 'ya-grid-employees.csv' },
+  csvExport: { fileName: 'st-grid-employees.csv' },
   rowSelection: 'multiple',
   pagination: true,
   paginationPageSize: 25,

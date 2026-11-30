@@ -1,18 +1,18 @@
-# @ya-grid/core
+# @stramien/core
 
 Zero-dependency TypeScript data grid engine with built-in virtualized DOM renderer and layered CSS-variable themes (`light`, `dark`, `auto`, `compact`).
 
 ## Install
 
 ```bash
-pnpm add @ya-grid/core
+pnpm add @stramien/core
 ```
 
 ## Usage
 
 ```ts
-import '@ya-grid/core/styles.css';
-import { createGrid } from '@ya-grid/core';
+import '@stramien/core/styles.css';
+import { createGrid } from '@stramien/core';
 
 const grid = createGrid(document.getElementById('grid')!, {
   rowData: rows,
@@ -26,7 +26,7 @@ const grid = createGrid(document.getElementById('grid')!, {
 });
 ```
 
-See the [YA-Grid documentation](https://github.com/eriky/ya-grid#readme) for full API details.
+See the [Stramien documentation](https://github.com/stramien/stramien#readme) for full API details.
 
 ## License
 

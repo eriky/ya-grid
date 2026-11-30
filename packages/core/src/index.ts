@@ -126,7 +126,7 @@ export {
   sparklineColumn,
   VANILLA_RENDERER_SYMBOL,
 } from './columns/column-types.js';
-export { createGrid, YaGridCore } from './core/ya-grid.js';
+export { createGrid, StramienGridCore } from './core/st-grid.js';
 export { UndoRedoStack } from './editing/undo-redo-stack.js';
 export { buildCsvString, buildTsvString, downloadCsvFile } from './export/csv-exporter.js';
 export {

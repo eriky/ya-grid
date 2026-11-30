@@ -12,9 +12,9 @@ import {
   type DetailCellRendererParams,
   type GridApi,
   type GridDensity,
+  StramienGrid,
   sparklineColumn,
-  YaGrid,
-} from '@ya-grid/react';
+} from '@stramien/react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   applyRandomLiveTick,
@@ -42,7 +42,7 @@ import {
   WORK_MODES,
 } from './demo-data';
 
-const STATE_KEY = 'ya-grid-demo-state-v6';
+const STATE_KEY = 'st-grid-demo-state-v6';
 const DEFAULT_COL_DEF: Partial<ColDef<Employee>> = {
   sortable: true,
   resizable: true,
@@ -79,7 +79,7 @@ const COLUMN_TYPES: Record<string, ColumnTypeDef<Employee>> = {
 const GLOBAL_SEARCH_CONFIG = {
   placeholder: 'Search name, team, role, manager, office, department, notes…',
 };
-const CSV_EXPORT_CONFIG = { fileName: 'ya-grid-employees.csv' };
+const CSV_EXPORT_CONFIG = { fileName: 'st-grid-employees.csv' };
 const PINNED_SUMMARY_CONFIG = { label: 'Summary', labelColId: 'name' };
 const PAGE_SIZE_SELECTOR = [10, 25, 50, 100];
 
@@ -128,7 +128,7 @@ function SalaryBar({ value, formattedValue }: CellRendererParams<Employee, numbe
           style={{
             height: '100%',
             width: `${percent}%`,
-            background: 'var(--ya-accent, #2563eb)',
+            background: 'var(--st-accent, #2563eb)',
             borderRadius: 999,
           }}
         />
@@ -144,7 +144,7 @@ function EmployeeDetailPanel({ data: emp }: DetailCellRendererParams<Employee>) 
     fontSize: 11,
     textTransform: 'uppercase' as const,
     letterSpacing: '0.03em',
-    color: 'var(--ya-text-secondary, #64748b)',
+    color: 'var(--st-text-secondary, #64748b)',
   };
   const metricVal = {
     fontSize: 13.5,
@@ -159,7 +159,7 @@ function EmployeeDetailPanel({ data: emp }: DetailCellRendererParams<Employee>) 
       >
         <div>
           <strong>{emp.name}</strong>
-          <span style={{ color: 'var(--ya-text-secondary, #64748b)', fontSize: 13 }}>
+          <span style={{ color: 'var(--st-text-secondary, #64748b)', fontSize: 13 }}>
             {' '}
             · {emp.role} ({emp.department} / {emp.team} · {emp.level})
           </span>
@@ -178,7 +178,7 @@ function EmployeeDetailPanel({ data: emp }: DetailCellRendererParams<Employee>) 
           {emp.status}
         </span>
       </div>
-      <p style={{ margin: 0, fontSize: 13, color: 'var(--ya-text-secondary, #475569)' }}>
+      <p style={{ margin: 0, fontSize: 13, color: 'var(--st-text-secondary, #475569)' }}>
         {emp.notes}
       </p>
       <div
@@ -187,7 +187,7 @@ function EmployeeDetailPanel({ data: emp }: DetailCellRendererParams<Employee>) 
           flexWrap: 'wrap',
           gap: 20,
           paddingTop: 6,
-          borderTop: '1px solid var(--ya-border-color, #e2e8f0)',
+          borderTop: '1px solid var(--st-border-color, #e2e8f0)',
         }}
       >
         <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
@@ -636,7 +636,7 @@ export function App() {
         }}
       >
         <div>
-          <h1 style={{ margin: 0, fontSize: 22 }}>YA-Grid — React Playground</h1>
+          <h1 style={{ margin: 0, fontSize: 22 }}>Stramien — React Playground</h1>
           <p style={{ margin: '4px 0 0', color: '#64748b', fontSize: 13.5 }}>
             24 columns · Org Tree · Sparklines · Bars · Accounting currency · Row actions · 500–50k
             rows · Server-side 100k
@@ -735,7 +735,7 @@ export function App() {
         className={getDemoThemeClass(theme)}
         style={{ height: 'clamp(520px, calc(100dvh - 165px), 960px)' }}
       >
-        <YaGrid
+        <StramienGrid
           rowData={employees}
           columnDefs={columnDefs}
           defaultColDef={DEFAULT_COL_DEF}

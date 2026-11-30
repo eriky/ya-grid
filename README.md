@@ -1,7 +1,7 @@
-# YA-Grid (Yet Another Grid)
+# Stramien (Yet Another Grid)
 
-[![CI](https://github.com/eriky/ya-grid/actions/workflows/ci.yml/badge.svg)](https://github.com/eriky/ya-grid/actions/workflows/ci.yml)
-[![Live Demo](https://img.shields.io/badge/Live%20Demo-GitHub%20Pages-2563eb.svg)](https://eriky.github.io/ya-grid/)
+[![CI](https://github.com/stramien/stramien/actions/workflows/ci.yml/badge.svg)](https://github.com/stramien/stramien/actions/workflows/ci.yml)
+[![Live Demo](https://img.shields.io/badge/Live%20Demo-GitHub%20Pages-2563eb.svg)](https://stramien.github.io/stramien/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
 
 A modern, framework-agnostic TypeScript data grid built with a **zero-dependency core engine** and built-in virtualized DOM renderer, with first-class **Angular (v18+, Signals, zoneless)**, **React (18/19)**, and **Vue 3** adapters.
@@ -10,21 +10,21 @@ A modern, framework-agnostic TypeScript data grid built with a **zero-dependency
 
 Try all four identical interactive playgrounds directly on GitHub Pages:
 
-- **[Angular 19 Playground (Signals + Zoneless)](https://eriky.github.io/ya-grid/angular/)**
-- **[React 19 Playground (Portals)](https://eriky.github.io/ya-grid/react/)**
-- **[Vue 3 Playground (Teleport + Scoped Slots)](https://eriky.github.io/ya-grid/vue/)**
-- **[Vanilla TypeScript Playground](https://eriky.github.io/ya-grid/vanilla/)**
+- **[Angular 19 Playground (Signals + Zoneless)](https://stramien.github.io/stramien/angular/)**
+- **[React 19 Playground (Portals)](https://stramien.github.io/stramien/react/)**
+- **[Vue 3 Playground (Teleport + Scoped Slots)](https://stramien.github.io/stramien/vue/)**
+- **[Vanilla TypeScript Playground](https://stramien.github.io/stramien/vanilla/)**
 
-[![YA-Grid interactive playground screenshot showing multi-level column headers, Master-Detail row expansion, wrapped text, custom cell renderers, and live pinned bottom summary](./docs/demo-screenshot.png)](https://eriky.github.io/ya-grid/)
+[![Stramien interactive playground screenshot showing multi-level column headers, Master-Detail row expansion, wrapped text, custom cell renderers, and live pinned bottom summary](./docs/demo-screenshot.png)](https://stramien.github.io/stramien/)
 
 ## Packages
 
 | Package | Description |
 | --- | --- |
-| [`@ya-grid/core`](./packages/core) | Zero-dependency data grid engine, virtualized DOM renderer, and CSS-variable light/dark theme system |
-| [`@ya-grid/angular`](./packages/angular) | Modern Angular standalone `<ya-grid>` component, Signal inputs/outputs, zoneless-ready, `<ng-template yaCell>`, `<ng-template yaDetail>`, and custom Angular component renderers |
-| [`@ya-grid/react`](./packages/react) | React 18/19 `<YaGrid>` component with Portal-based custom React cell and Master–Detail renderers |
-| [`@ya-grid/vue`](./packages/vue) | Vue 3 `<YaGrid>` component with `<Teleport>`-based scoped slots (`#cell-<colId>`, `#detail`) and Vue component renderers |
+| [`@stramien/core`](./packages/core) | Zero-dependency data grid engine, virtualized DOM renderer, and CSS-variable light/dark theme system |
+| [`@stramien/angular`](./packages/angular) | Modern Angular standalone `<stramien-grid>` component, Signal inputs/outputs, zoneless-ready, `<ng-template stCell>`, `<ng-template stDetail>`, and custom Angular component renderers |
+| [`@stramien/react`](./packages/react) | React 18/19 `<StramienGrid>` component with Portal-based custom React cell and Master–Detail renderers |
+| [`@stramien/vue`](./packages/vue) | Vue 3 `<StramienGrid>` component with `<Teleport>`-based scoped slots (`#cell-<colId>`, `#detail`) and Vue component renderers |
 
 ## Features
 
@@ -32,11 +32,11 @@ Try all four identical interactive playgrounds directly on GitHub Pages:
 - **Built-in Global Search:** One toolbar search box to filter across all searchable fields (multi-term, case- & diacritic-insensitive, debounced, with result count, clear button, `Escape` to clear, and per-column `searchable` / `getQuickFilterText` controls).
 - **Text Wrap & Auto Row Height:** Per-column `wrapText: true` and `autoHeight: true` (plus grid-level defaults) with synchronized row height measurement across pinned-left, center, and pinned-right zones.
 - **Multi-Level Column Headers:** Arbitrary nested `ColGroupDef` (`{ headerName, children: [...] }`) in `columnDefs` with sticky group headers aligned across pinned-left, center, and pinned-right zones, preserving leaf sort, filter, resize, and drag-reorder.
-- **Master–Detail Rows:** `masterDetail: true` with an inline expand chevron column, full-width collapsible detail panel spanning pinned and center zones, programmatic API (`setRowExpanded`, `toggleRowExpanded`, `expandAllRows`, `collapseAllRows`), and native framework templates (`<ng-template yaDetail>` in Angular, React Portals in React, DOM elements in Vanilla).
+- **Master–Detail Rows:** `masterDetail: true` with an inline expand chevron column, full-width collapsible detail panel spanning pinned and center zones, programmatic API (`setRowExpanded`, `toggleRowExpanded`, `expandAllRows`, `collapseAllRows`), and native framework templates (`<ng-template stDetail>` in Angular, React Portals in React, DOM elements in Vanilla).
 - **Tree Data (Hierarchical Rows):** `treeData: true` + `getDataPath: (row) => string[]` for org charts (`CEO → VP → Lead → Team`) and folder/category hierarchies, with `treeColumnId`, `groupDefaultExpanded`, auto-synthesized group rows with `aggFunc` rollups, sibling-only sorting, ancestor-preserving search/filtering, WAI-ARIA `treegrid` semantics (`ArrowRight` / `ArrowLeft`), `expandAllTreeNodes` / `collapseAllTreeNodes` APIs, and an optional expand/collapse-all control in the tree column header or toolbar (`treeExpandAllControl`).
 - **Row Grouping:** group rows by column values (`rowGroup: true` on e.g. Department and Team, or `api.setRowGroupColumns([...])`, or **Group by** in the column menu) into collapsible group rows with `aggFunc` aggregates and child counts, built on the tree data model (same expand/collapse APIs, filtering and sorting). Grouping is saved in the grid state, and CSV export writes the grouped data rows.
 - **Pinned Summary Rows (Top & Bottom):** Sticky `pinnedTopRowData` / `pinnedBottomRowData` plus live declarative `pinnedBottomSummary` aggregation (`sum`, `avg`, `min`, `max`, `count`, or custom `AggFunc`) that updates automatically on filter, edit, or live transaction ticks.
-- **Translatable Text:** `localeText` replaces every built-in label, placeholder, filter operator and screen reader announcement (English defaults exported as `DEFAULT_LOCALE_TEXT`), with Dutch, German, French and Spanish included in `@ya-grid/core/locales`.
+- **Translatable Text:** `localeText` replaces every built-in label, placeholder, filter operator and screen reader announcement (English defaults exported as `DEFAULT_LOCALE_TEXT`), with Dutch, German, French and Spanish included in `@stramien/core/locales`.
 - **Row & Column Virtualization:** Windowed vertical rendering (`virtualization: true`) for 10k–100k+ rows at 60fps across pinned-left, center, and pinned-right zones, and windowed center columns for wide grids.
 - **Inline Cell Editing & Undo/Redo:** Double-click / `Enter` / `F2` inline editing (`text`, `number`, `select`, `date`, `checkbox`), custom `valueParser`/`valueSetter`/`validator`, `Tab`/`Shift+Tab` traversal, and `Cmd/Ctrl+Z` undo / `Cmd/Ctrl+Shift+Z` redo.
 - **Live Data Updates:** replace all the data (`setRowData` or the `rowData` prop) and the grid updates only the cells that changed, or send the changes with `api.applyTransaction({ add, update, remove })`, or batch a busy feed with `api.applyTransactionAsync(...)`. Cells are patched in place without stealing focus, with directional cell change flashing (`enableCellChangeFlash: true`).
@@ -74,17 +74,17 @@ pnpm dev:vanilla   # Vanilla TypeScript demo
 Add the stylesheet once in your global `styles.css`:
 
 ```css
-@import "@ya-grid/core/styles.css";
+@import "@stramien/core/styles.css";
 ```
 
 ```ts
 import { Component, signal } from '@angular/core';
 import {
-  YaGridComponent,
-  YaCellDirective,
-  YaDetailDirective,
+  StramienGridComponent,
+  StCellDirective,
+  StDetailDirective,
   type ColumnDefItem,
-} from '@ya-grid/angular';
+} from '@stramien/angular';
 
 interface Employee {
   id: number;
@@ -97,9 +97,9 @@ interface Employee {
 @Component({
   selector: 'app-employees',
   standalone: true,
-  imports: [YaGridComponent, YaCellDirective, YaDetailDirective],
+  imports: [StramienGridComponent, StCellDirective, StDetailDirective],
   template: `
-    <ya-grid
+    <stramien-grid
       [rowData]="employees()"
       [columnDefs]="colDefs"
       [masterDetail]="true"
@@ -108,14 +108,14 @@ interface Employee {
       [pinnedBottomSummary]="{ labelColId: 'name', label: 'Summary' }"
       rowSelection="multiple"
     >
-      <ng-template yaCell="status" let-status>
+      <ng-template stCell="status" let-status>
         <span class="badge">{{ status }}</span>
       </ng-template>
 
-      <ng-template [yaDetail]="employees()" let-emp>
+      <ng-template [stDetail]="employees()" let-emp>
         <div><strong>{{ emp.name }}</strong> — {{ emp.notes }}</div>
       </ng-template>
-    </ya-grid>
+    </stramien-grid>
   `,
 })
 export class EmployeesComponent {
@@ -140,13 +140,13 @@ export class EmployeesComponent {
 }
 ```
 
-`<ya-grid>` fills its parent's height by default. Give it a height of your own (for example `.grid { height: 60vh }` on `<ya-grid class="grid">`) and that height wins, or use `heightMode="content"` to make it as tall as its rows.
+`<stramien-grid>` fills its parent's height by default. Give it a height of your own (for example `.grid { height: 60vh }` on `<stramien-grid class="grid">`) and that height wins, or use `heightMode="content"` to make it as tall as its rows.
 
 ### React (18 / 19)
 
 ```tsx
-import '@ya-grid/core/styles.css';
-import { YaGrid, type ColumnDefItem } from '@ya-grid/react';
+import '@stramien/core/styles.css';
+import { StramienGrid, type ColumnDefItem } from '@stramien/react';
 
 export function EmployeesTable({ rows }: { rows: Employee[] }) {
   const columnDefs: ColumnDefItem<Employee>[] = [
@@ -157,7 +157,7 @@ export function EmployeesTable({ rows }: { rows: Employee[] }) {
 
   return (
     <div style={{ height: 640 }}>
-      <YaGrid
+      <StramienGrid
         rowData={rows}
         columnDefs={columnDefs}
         masterDetail
@@ -176,8 +176,8 @@ export function EmployeesTable({ rows }: { rows: Employee[] }) {
 
 ```vue
 <script setup lang="ts">
-import '@ya-grid/core/styles.css';
-import { YaGrid, type ColumnDefItem } from '@ya-grid/vue';
+import '@stramien/core/styles.css';
+import { StramienGrid, type ColumnDefItem } from '@stramien/vue';
 
 const props = defineProps<{ rows: Employee[] }>();
 const columnDefs: ColumnDefItem<Employee>[] = [
@@ -189,7 +189,7 @@ const columnDefs: ColumnDefItem<Employee>[] = [
 
 <template>
   <div style="height: 640px">
-    <YaGrid
+    <StramienGrid
       :row-data="props.rows"
       :column-defs="columnDefs"
       :master-detail="true"
@@ -204,7 +204,7 @@ const columnDefs: ColumnDefItem<Employee>[] = [
       <template #detail="{ data }">
         <div>{{ data.notes }}</div>
       </template>
-    </YaGrid>
+    </StramienGrid>
   </div>
 </template>
 ```
@@ -212,8 +212,8 @@ const columnDefs: ColumnDefItem<Employee>[] = [
 ### Vanilla TypeScript
 
 ```ts
-import '@ya-grid/core/styles.css';
-import { createGrid } from '@ya-grid/core';
+import '@stramien/core/styles.css';
+import { createGrid } from '@stramien/core';
 
 const grid = createGrid(document.getElementById('grid')!, {
   rowData: employees,
@@ -234,11 +234,11 @@ const grid = createGrid(document.getElementById('grid')!, {
 | [API Reference](./docs/api.md) | `GridOptions`, `ColDef` / `ColGroupDef`, `GridApi` methods, and events |
 | [Feature Guides](./docs/guides.md) | Inline editing, live `applyTransaction`, server-side datasource, Master–Detail, pinned summary, text wrap, and state persistence |
 | [Migrating from AG Grid](./docs/migrating-from-ag-grid.md) | Option, filter model and API names that differ |
-| [Theming & Accessibility](./docs/theming.md) | `--ya-*` CSS custom properties, `@layer` overrides, dark/compact modes, and keyboard shortcuts |
+| [Theming & Accessibility](./docs/theming.md) | `--st-*` CSS custom properties, `@layer` overrides, dark/compact modes, and keyboard shortcuts |
 
 ## Theming
 
-Import `@ya-grid/core/styles.css` (wrapped in `@layer ya-grid.base, ya-grid.theme`) and customize any `--ya-*` CSS custom property or toggle `theme="auto" | "light" | "dark"` and `density="default" | "compact"`. The default, `auto`, follows the operating system's light or dark mode; pass `theme="light"` in an app that is always light. See [docs/theming.md](./docs/theming.md) for the full token reference.
+Import `@stramien/core/styles.css` (wrapped in `@layer stramien.base, stramien.theme`) and customize any `--st-*` CSS custom property or toggle `theme="auto" | "light" | "dark"` and `density="default" | "compact"`. The default, `auto`, follows the operating system's light or dark mode; pass `theme="light"` in an app that is always light. See [docs/theming.md](./docs/theming.md) for the full token reference.
 
 ## Contributing
 

@@ -63,7 +63,7 @@ function setup(options: Partial<GridOptions<Row>> = {}) {
   });
   const cell = (row: number, col: number) =>
     el.querySelector<HTMLElement>(
-      `.ya-body-viewport .ya-cell[data-ya-row-index="${row}"][data-ya-col-index="${col}"]`,
+      `.st-body-viewport .st-cell[data-st-row-index="${row}"][data-st-col-index="${col}"]`,
     )!;
   const mouse = (type: string, target: HTMLElement, init: MouseEventInit = {}) =>
     target.dispatchEvent(
@@ -82,7 +82,7 @@ function setup(options: Partial<GridOptions<Row>> = {}) {
     target.dispatchEvent(ev);
     return ev;
   };
-  const live = () => el.querySelector('.ya-sr-only[role="status"]')!.textContent;
+  const live = () => el.querySelector('.st-sr-only[role="status"]')!.textContent;
   return { el, api, rows, ranges, changes, rowClicks, cell, mouse, drag, key, paste, live };
 }
 
@@ -124,14 +124,14 @@ describe('cell selection', () => {
       colIds: ['qty', 'price', 'code'],
     });
     expect(ranges.at(-1)!.range).toEqual(api.getCellRange());
-    expect(cell(1, 2).classList.contains('ya-cell-range')).toBe(true);
+    expect(cell(1, 2).classList.contains('st-cell-range')).toBe(true);
     expect(cell(1, 2).getAttribute('aria-selected')).toBe('true');
-    expect(cell(0, 1).classList.contains('ya-range-top')).toBe(true);
-    expect(cell(0, 1).classList.contains('ya-range-left')).toBe(true);
-    expect(cell(2, 3).classList.contains('ya-range-bottom')).toBe(true);
-    expect(cell(2, 3).classList.contains('ya-range-right')).toBe(true);
-    expect(cell(3, 1).classList.contains('ya-cell-range')).toBe(false);
-    expect(cell(0, 0).classList.contains('ya-cell-range')).toBe(false);
+    expect(cell(0, 1).classList.contains('st-range-top')).toBe(true);
+    expect(cell(0, 1).classList.contains('st-range-left')).toBe(true);
+    expect(cell(2, 3).classList.contains('st-range-bottom')).toBe(true);
+    expect(cell(2, 3).classList.contains('st-range-right')).toBe(true);
+    expect(cell(3, 1).classList.contains('st-cell-range')).toBe(false);
+    expect(cell(0, 0).classList.contains('st-cell-range')).toBe(false);
   });
 
   it('the click that ends a drag does not count as a row click', () => {
@@ -237,7 +237,7 @@ describe('cell selection', () => {
     const { api, rows, cell, drag, paste } = setup({ cellSelection: undefined });
     drag([0, 0], [1, 1]);
     expect(api.getCellRange()).toBeNull();
-    expect(cell(0, 0).classList.contains('ya-cell-range')).toBe(false);
+    expect(cell(0, 0).classList.contains('st-cell-range')).toBe(false);
     const ev = paste(cell(0, 0), 'X');
     expect(ev.defaultPrevented).toBe(false);
     expect(rows[0]!.name).toBe('Apple');
@@ -259,10 +259,10 @@ describe('cell selection', () => {
       endRowIndex: 3,
       colIds: ['name', 'qty', 'price'],
     });
-    expect(cell(2, 1).classList.contains('ya-cell-range')).toBe(true);
+    expect(cell(2, 1).classList.contains('st-cell-range')).toBe(true);
     api.setSortModel([{ colId: 'name', sort: 'desc' }]);
     expect(api.getCellRange()).toBeNull();
     expect(ranges.at(-1)!.range).toBeNull();
-    expect(cell(2, 1).classList.contains('ya-cell-range')).toBe(false);
+    expect(cell(2, 1).classList.contains('st-cell-range')).toBe(false);
   });
 });

@@ -9,11 +9,11 @@ import {
   TemplateRef,
 } from '@angular/core';
 import { createApplication } from '@angular/platform-browser';
-import type { CellEditorComponentParams, CellRendererParams } from '@ya-grid/core';
+import type { CellEditorComponentParams, CellRendererParams } from '@stramien/core';
 import { describe, expect, it, vi } from 'vitest';
 import { AngularMountAdapter } from '../src/angular-mount-adapter.js';
-import type { YaCellTemplateContext } from '../src/ya-cell.directive.js';
-import type { YaEditorTemplateContext } from '../src/ya-editor.directive.js';
+import type { StCellTemplateContext } from '../src/st-cell.directive.js';
+import type { StEditorTemplateContext } from '../src/st-editor.directive.js';
 
 // Decorators applied by hand: vitest's esbuild does not emit Angular-style decorators
 class PlainFieldCell {
@@ -108,8 +108,8 @@ Component({
     '<button class="add" (click)="add()">add</button><span class="tags">{{ params?.value?.join(",") }}</span>',
 })(TagsEditorComponent);
 
-// Captures the TemplateRef of the template it sits on (stands in for a yaEditor query)
-let capturedTemplate: TemplateRef<YaEditorTemplateContext<unknown, string>> | null = null;
+// Captures the TemplateRef of the template it sits on (stands in for a stEditor query)
+let capturedTemplate: TemplateRef<StEditorTemplateContext<unknown, string>> | null = null;
 class CaptureTemplate {
   constructor() {
     capturedTemplate = inject(TemplateRef);
@@ -162,7 +162,7 @@ describe('AngularMountAdapter editors', () => {
     app.destroy();
   });
 
-  it('mounts a yaEditor template registered by name', async () => {
+  it('mounts a stEditor template registered by name', async () => {
     const { adapter, app } = await createAdapter();
     const hostRef = createComponent(EditorTemplateHost, { environmentInjector: app.injector });
     hostRef.changeDetectorRef.detectChanges();
@@ -184,7 +184,7 @@ describe('AngularMountAdapter editors', () => {
   });
 });
 
-let capturedCellTemplate: TemplateRef<YaCellTemplateContext<unknown, string>> | null = null;
+let capturedCellTemplate: TemplateRef<StCellTemplateContext<unknown, string>> | null = null;
 class CaptureCellTemplate {
   constructor() {
     capturedCellTemplate = inject(TemplateRef);
@@ -201,7 +201,7 @@ Component({
     '<ng-template captureCell let-v let-sub="subtitle"><span class="v">{{ v }}</span><small class="sub">{{ sub }}</small></ng-template>',
 })(CellTemplateHost);
 
-describe('AngularMountAdapter yaCell context', () => {
+describe('AngularMountAdapter stCell context', () => {
   it('exposes the cell subtitle and updates it in place', async () => {
     const { adapter, app } = await createAdapter();
     const hostRef = createComponent(CellTemplateHost, { environmentInjector: app.injector });

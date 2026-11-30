@@ -9,8 +9,8 @@
     "typecheck": "vue-tsc --noEmit"
   },
   "dependencies": {
-    "@ya-grid/core": "workspace:*",
-    "@ya-grid/vue": "workspace:*",
+    "@stramien/core": "workspace:*",
+    "@stramien/vue": "workspace:*",
     "vue": "^3.5.13"
   },
   "devDependencies": {

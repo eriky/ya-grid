@@ -61,7 +61,7 @@ jobs:
       - name: Typecheck
         run: pnpm typecheck
 
-      - name: Publish @ya-grid packages in topological order (OIDC)
+      - name: Publish @stramien packages in topological order (OIDC)
         env:
           NPM_CONFIG_PROVENANCE: true
           PRERELEASE: ${{ github.event.release.prerelease || 'false' }}
@@ -72,7 +72,7 @@ jobs:
           if [ "$PRERELEASE" = "true" ] || [[ "$VERSION" == *-* ]]; then
             DIST_TAG=next
           fi
-          for PKG in @ya-grid/core @ya-grid/angular @ya-grid/react @ya-grid/vue; do
+          for PKG in @stramien/core @stramien/angular @stramien/react @stramien/vue; do
             if npm view "${PKG}@${VERSION}" version >/dev/null 2>&1; then
               echo "Skipping ${PKG}@${VERSION} (already published on npm)"
             else

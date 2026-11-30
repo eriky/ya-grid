@@ -103,23 +103,23 @@ describe('Tree Data (hierarchical rows)', () => {
       onTreeNodeToggled: (e) => toggled.push(e),
     });
 
-    const surface = el.querySelector('.ya-grid-surface')!;
+    const surface = el.querySelector('.st-grid-surface')!;
     expect(surface.getAttribute('role')).toBe('treegrid');
 
     // groupDefaultExpanded: 1 expands CEO (level 0), showing CEO + 2 VPs
     expect(api.getDisplayedRows().map((n) => n.id)).toEqual(['ceo', 'vp-eng', 'vp-design']);
     expect(api.getExpandedTreeNodeIds()).toEqual(['ceo']);
 
-    const ceoRow = el.querySelector('.ya-row[data-ya-row-id="ceo"]')!;
+    const ceoRow = el.querySelector('.st-row[data-st-row-id="ceo"]')!;
     expect(ceoRow.getAttribute('aria-level')).toBe('1');
     expect(ceoRow.getAttribute('aria-expanded')).toBe('true');
 
-    const vpEngRow = el.querySelector('.ya-row[data-ya-row-id="vp-eng"]')!;
+    const vpEngRow = el.querySelector('.st-row[data-st-row-id="vp-eng"]')!;
     expect(vpEngRow.getAttribute('aria-level')).toBe('2');
     expect(vpEngRow.getAttribute('aria-expanded')).toBe('false');
 
     // Click VP Engineering chevron to expand
-    const vpToggle = vpEngRow.querySelector<HTMLButtonElement>('.ya-tree-toggle-btn')!;
+    const vpToggle = vpEngRow.querySelector<HTMLButtonElement>('.st-tree-toggle-btn')!;
     expect(vpToggle).toBeTruthy();
     vpToggle.click();
 
@@ -144,7 +144,7 @@ describe('Tree Data (hierarchical rows)', () => {
       'vp-design',
       'ic-zoe',
     ]);
-    const leafRow = el.querySelector('.ya-row[data-ya-row-id="ic-alice"]')!;
+    const leafRow = el.querySelector('.st-row[data-st-row-id="ic-alice"]')!;
     expect(leafRow.getAttribute('aria-level')).toBe('4');
     expect(leafRow.hasAttribute('aria-expanded')).toBe(false);
 
@@ -289,15 +289,15 @@ describe('Tree Data (hierarchical rows)', () => {
 
     // Summary row aggregates only real rows (100 + 200 + 150 = 450, NOT double-counted)
     const summaryBudget = el.querySelector(
-      '.ya-pinned-bottom-root .ya-row-pinned-summary [data-ya-col-id="budget"]',
+      '.st-pinned-bottom-root .st-row-pinned-summary [data-st-col-id="budget"]',
     );
     expect(summaryBudget?.textContent?.trim()).toBe('450');
 
     // Synthesized group rows are not editable
-    const allRows = [...el.querySelectorAll<HTMLElement>('.ya-row[data-ya-row-id]')];
-    const engRow = allRows.find((r) => r.dataset.yaRowId === rows[0]!.id)!;
-    const engCell = engRow.querySelector<HTMLElement>('.ya-cell[data-ya-col-id="name"]')!;
-    expect(engCell.classList.contains('ya-cell-editable')).toBe(false);
+    const allRows = [...el.querySelectorAll<HTMLElement>('.st-row[data-st-row-id]')];
+    const engRow = allRows.find((r) => r.dataset.stRowId === rows[0]!.id)!;
+    const engCell = engRow.querySelector<HTMLElement>('.st-cell[data-st-col-id="name"]')!;
+    expect(engCell.classList.contains('st-cell-editable')).toBe(false);
 
     api.destroy();
   });
@@ -317,9 +317,9 @@ describe('Tree Data (hierarchical rows)', () => {
       groupDefaultExpanded: 0,
     });
 
-    const surface = el.querySelector<HTMLElement>('.ya-grid-surface')!;
+    const surface = el.querySelector<HTMLElement>('.st-grid-surface')!;
     const ceoNameCell = el.querySelector<HTMLElement>(
-      '.ya-row[data-ya-row-id="ceo"] .ya-cell[data-ya-col-id="name"]',
+      '.st-row[data-st-row-id="ceo"] .st-cell[data-st-col-id="name"]',
     )!;
     ceoNameCell.focus();
 
@@ -330,16 +330,16 @@ describe('Tree Data (hierarchical rows)', () => {
     // ArrowRight again on already-expanded CEO moves focus to next column ("role")
     const activeCell = document.activeElement as HTMLElement;
     activeCell.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
-    expect((document.activeElement as HTMLElement).dataset.yaColId).toBe('role');
+    expect((document.activeElement as HTMLElement).dataset.stColId).toBe('role');
 
     // Move to vp-eng name cell and press ArrowLeft (collapsed child -> jumps to parent CEO)
     const vpNameCell = el.querySelector<HTMLElement>(
-      '.ya-row[data-ya-row-id="vp-eng"] .ya-cell[data-ya-col-id="name"]',
+      '.st-row[data-st-row-id="vp-eng"] .st-cell[data-st-col-id="name"]',
     )!;
     vpNameCell.focus();
     vpNameCell.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }));
     expect(
-      (document.activeElement as HTMLElement).closest('.ya-row')?.getAttribute('data-ya-row-id'),
+      (document.activeElement as HTMLElement).closest('.st-row')?.getAttribute('data-st-row-id'),
     ).toBe('ceo');
 
     // ArrowLeft on expanded CEO collapses CEO
@@ -383,7 +383,7 @@ describe('Tree Data (hierarchical rows)', () => {
 
     // Disable treeData -> reverts to flat grid and role="grid"
     api.updateOptions({ treeData: false });
-    expect(el.querySelector('.ya-grid-surface')?.getAttribute('role')).toBe('grid');
+    expect(el.querySelector('.st-grid-surface')?.getAttribute('role')).toBe('grid');
     expect(api.getRowNode('ceo')?.treeLevel).toBeUndefined();
 
     api.destroy();
@@ -402,12 +402,12 @@ describe('Tree Data (hierarchical rows)', () => {
       pagination: true,
     });
 
-    const surface = el.querySelector('.ya-grid-surface')!;
+    const surface = el.querySelector('.st-grid-surface')!;
     const children = [...surface.children];
-    const bodyIdx = children.findIndex((c) => c.classList.contains('ya-body-viewport'));
-    const hScrollIdx = children.findIndex((c) => c.classList.contains('ya-hscroll'));
+    const bodyIdx = children.findIndex((c) => c.classList.contains('st-body-viewport'));
+    const hScrollIdx = children.findIndex((c) => c.classList.contains('st-hscroll'));
     const pinnedBottomIdx = children.findIndex((c) =>
-      c.classList.contains('ya-pinned-bottom-root'),
+      c.classList.contains('st-pinned-bottom-root'),
     );
 
     expect(bodyIdx).toBeGreaterThanOrEqual(0);

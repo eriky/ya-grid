@@ -7,13 +7,13 @@ import type {
 } from '../api/types.js';
 
 /**
- * Shared brand symbol recognized by framework adapters (`@ya-grid/react`, `@ya-grid/vue`, etc.)
+ * Shared brand symbol recognized by framework adapters (`@stramien/react`, `@stramien/vue`, etc.)
  * so built-in and user-marked vanilla DOM cell renderers bypass framework portal/teleport overhead.
  */
-export const VANILLA_RENDERER_SYMBOL = Symbol.for('ya-grid.vanilla-renderer');
+export const VANILLA_RENDERER_SYMBOL = Symbol.for('stramien.vanilla-renderer');
 
 /**
- * Marks a function as a plain DOM cell renderer so framework adapters let `@ya-grid/core`
+ * Marks a function as a plain DOM cell renderer so framework adapters let `@stramien/core`
  * mount its returned `HTMLElement` or string directly without framework wrapper overhead.
  */
 export function markVanillaRenderer<TData = Record<string, unknown>, TValue = unknown>(
@@ -50,13 +50,13 @@ function resolveFractionDigits(
 }
 
 function signClassFor(value: unknown, colorizeSign: boolean): string[] {
-  const classes = ['ya-col-numeric'];
+  const classes = ['st-col-numeric'];
   if (!colorizeSign) return classes;
   const n = toFiniteNumber(value);
   if (n === null) return classes;
-  if (n > 0) classes.push('ya-num-pos');
-  else if (n < 0) classes.push('ya-num-neg');
-  else classes.push('ya-num-zero');
+  if (n > 0) classes.push('st-num-pos');
+  else if (n < 0) classes.push('st-num-neg');
+  else classes.push('st-num-zero');
   return classes;
 }
 
@@ -205,7 +205,7 @@ export interface BarColumnOptions {
 
 /**
  * Built-in progress / value bar column preset. Renders an accessible `role="progressbar"`
- * inline bar using `--ya-*` theme tokens at 60fps across all framework adapters.
+ * inline bar using `--st-*` theme tokens at 60fps across all framework adapters.
  */
 export function barColumn<TData = Record<string, unknown>>(
   options: BarColumnOptions = {},
@@ -248,10 +248,10 @@ export function barColumn<TData = Record<string, unknown>>(
       const pct = span > 0 ? Math.min(100, Math.max(0, ((n - min) / span) * 100)) : 0;
 
       const wrap = document.createElement('div');
-      wrap.className = 'ya-bar-cell';
+      wrap.className = 'st-bar-cell';
 
       const track = document.createElement('div');
-      track.className = 'ya-bar-track';
+      track.className = 'st-bar-track';
       track.setAttribute('role', 'progressbar');
       track.setAttribute('aria-valuemin', String(min));
       track.setAttribute('aria-valuemax', String(max));
@@ -259,7 +259,7 @@ export function barColumn<TData = Record<string, unknown>>(
       if (height !== 6) track.style.height = `${height}px`;
 
       const fill = document.createElement('div');
-      fill.className = 'ya-bar-fill';
+      fill.className = 'st-bar-fill';
       fill.dataset.tone = resolveTone(n);
       fill.style.width = `${pct.toFixed(1)}%`;
       if (color) fill.style.backgroundColor = color;
@@ -268,7 +268,7 @@ export function barColumn<TData = Record<string, unknown>>(
 
       if (showValue) {
         const label = document.createElement('span');
-        label.className = 'ya-bar-value';
+        label.className = 'st-bar-value';
         label.textContent = formattedValue || formatNum(n);
         wrap.appendChild(label);
       }
@@ -323,14 +323,14 @@ export function badgeColumn<TData = Record<string, unknown>>(
       const text = cfg.label ?? (formattedValue || key);
 
       const pill = document.createElement('span');
-      pill.className = 'ya-badge';
+      pill.className = 'st-badge';
       pill.dataset.tone = tone;
       if (cfg.bg) pill.style.backgroundColor = cfg.bg;
       if (cfg.color) pill.style.color = cfg.color;
 
       if (dot) {
         const dotEl = document.createElement('span');
-        dotEl.className = 'ya-badge-dot';
+        dotEl.className = 'st-badge-dot';
         dotEl.setAttribute('aria-hidden', 'true');
         pill.appendChild(dotEl);
       }
@@ -386,21 +386,21 @@ export function booleanColumn<TData = Record<string, unknown>>(
 
       if (style === 'text') {
         const span = document.createElement('span');
-        span.className = truthy ? 'ya-bool-text ya-bool-true' : 'ya-bool-text ya-bool-false';
+        span.className = truthy ? 'st-bool-text st-bool-true' : 'st-bool-text st-bool-false';
         span.textContent = label;
         return span;
       }
 
       if (style === 'pill') {
         const pill = document.createElement('span');
-        pill.className = 'ya-badge';
+        pill.className = 'st-badge';
         pill.dataset.tone = truthy ? 'success' : 'neutral';
         pill.textContent = label;
         return pill;
       }
 
       const wrap = document.createElement('span');
-      wrap.className = truthy ? 'ya-bool-icon ya-bool-true' : 'ya-bool-icon ya-bool-false';
+      wrap.className = truthy ? 'st-bool-icon st-bool-true' : 'st-bool-icon st-bool-false';
       wrap.setAttribute('role', 'img');
       wrap.setAttribute('aria-label', label);
       wrap.title = label;
@@ -505,7 +505,7 @@ export function sparklineColumn<TData = Record<string, unknown>>(
       const trend: 'up' | 'down' | 'flat' = last > first ? 'up' : last < first ? 'down' : 'flat';
 
       const wrap = document.createElement('div');
-      wrap.className = 'ya-sparkline-cell';
+      wrap.className = 'st-sparkline-cell';
       if (trendColor && !color) {
         wrap.dataset.trend = trend;
       }
@@ -514,7 +514,7 @@ export function sparklineColumn<TData = Record<string, unknown>>(
       }
 
       const svg = document.createElementNS(SVG_NS, 'svg');
-      svg.setAttribute('class', 'ya-sparkline-svg');
+      svg.setAttribute('class', 'st-sparkline-svg');
       svg.setAttribute('width', String(width));
       svg.setAttribute('height', String(height));
       svg.setAttribute('viewBox', `0 0 ${width} ${height}`);
@@ -601,7 +601,7 @@ export function sparklineColumn<TData = Record<string, unknown>>(
 
       if (showLastValue) {
         const lbl = document.createElement('span');
-        lbl.className = 'ya-sparkline-value';
+        lbl.className = 'st-sparkline-value';
         lbl.textContent = valueFormatter(last);
         wrap.appendChild(lbl);
       }
@@ -654,7 +654,7 @@ export interface ActionButtonParams<TData = Record<string, unknown>>
 }
 
 export interface ActionButtonDef<TData = Record<string, unknown>> {
-  /** Stable identifier exposed as `data-ya-action="<id>"`. */
+  /** Stable identifier exposed as `data-st-action="<id>"`. */
   id: string;
   /** Accessible button label (rendered visually unless `iconOnly: true`, always sets `aria-label`/`title`). */
   label: string;
@@ -743,7 +743,7 @@ function createActionIconNode<TData>(
     if (custom === null || custom === undefined) return null;
     if (typeof custom === 'string') {
       const span = document.createElement('span');
-      span.className = 'ya-action-icon';
+      span.className = 'st-action-icon';
       span.setAttribute('aria-hidden', 'true');
       span.textContent = custom;
       return span;
@@ -758,7 +758,7 @@ function createActionIconNode<TData>(
     : undefined;
   if (paths) {
     const svg = document.createElementNS(SVG_NS, 'svg');
-    svg.setAttribute('class', 'ya-action-icon');
+    svg.setAttribute('class', 'st-action-icon');
     svg.setAttribute('width', '14');
     svg.setAttribute('height', '14');
     svg.setAttribute('viewBox', '0 0 16 16');
@@ -777,7 +777,7 @@ function createActionIconNode<TData>(
   }
 
   const span = document.createElement('span');
-  span.className = 'ya-action-icon';
+  span.className = 'st-action-icon';
   span.setAttribute('aria-hidden', 'true');
   span.textContent = icon;
   return span;
@@ -789,7 +789,7 @@ function createActionIconNode<TData>(
  * native DOM rendering across all framework adapters.
  *
  * The column is left out of CSV export (`suppressCsvExport: true`). Buttons render as
- * `button.ya-action-btn[data-ya-action="<id>"]` inside `div.ya-actions-cell`, with
+ * `button.st-action-btn[data-st-action="<id>"]` inside `div.st-actions-cell`, with
  * `tabindex="-1"` so they are not separate tab stops.
  */
 export function actionsColumn<TData = Record<string, unknown>>(
@@ -806,7 +806,7 @@ export function actionsColumn<TData = Record<string, unknown>>(
   const renderer = markVanillaRenderer<TData, unknown>(
     (params: CellRendererParams<TData, unknown>) => {
       const wrap = document.createElement('div');
-      wrap.className = 'ya-actions-cell';
+      wrap.className = 'st-actions-cell';
       if (params.node.isGroupRow && !showOnGroupRows) return wrap;
       const defs = typeof actions === 'function' ? actions(params) : actions;
       if (gap !== 4) wrap.style.gap = `${gap}px`;
@@ -824,10 +824,10 @@ export function actionsColumn<TData = Record<string, unknown>>(
         const btn = document.createElement('button');
         btn.type = 'button';
         // Not a native tab stop: the grid's roving tabindex owns focus. Keyboard users reach
-        // the buttons from the focused `.ya-actions-cell` cell.
+        // the buttons from the focused `.st-actions-cell` cell.
         btn.tabIndex = -1;
-        btn.className = action.iconOnly ? 'ya-action-btn ya-action-btn-icon-only' : 'ya-action-btn';
-        btn.dataset.yaAction = action.id;
+        btn.className = action.iconOnly ? 'st-action-btn st-action-btn-icon-only' : 'st-action-btn';
+        btn.dataset.stAction = action.id;
         btn.dataset.tone = action.tone ?? 'default';
         btn.dataset.variant = action.variant ?? defaultVariant;
         btn.disabled = isDisabled;
@@ -843,7 +843,7 @@ export function actionsColumn<TData = Record<string, unknown>>(
 
         if (!action.iconOnly || !iconNode) {
           const lbl = document.createElement('span');
-          lbl.className = 'ya-action-label';
+          lbl.className = 'st-action-label';
           lbl.textContent = action.label;
           btn.appendChild(lbl);
         }
@@ -970,7 +970,7 @@ export function relativeTimeColumn<TData = Record<string, unknown>>(
       const ms = toTimeMs(value);
       if (ms === null) return '';
       const el = document.createElement('span');
-      el.className = 'ya-relative-time';
+      el.className = 'st-relative-time';
       el.textContent = formatRelativeTime(relative, ms, Date.now());
       el.title = formattedValue;
       return el;

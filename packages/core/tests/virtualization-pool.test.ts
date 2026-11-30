@@ -18,7 +18,7 @@ afterEach(() => {
 });
 
 function setViewportHeight(el: HTMLElement, height: number): HTMLDivElement {
-  const viewport = el.querySelector('.ya-body-viewport') as HTMLDivElement;
+  const viewport = el.querySelector('.st-body-viewport') as HTMLDivElement;
   Object.defineProperty(viewport, 'clientHeight', { value: height, configurable: true });
   return viewport;
 }
@@ -101,13 +101,13 @@ describe('keyed row pool during virtual scrolling (#2)', () => {
     // Trigger initial render at 400px viewport
     api.refreshCells();
 
-    const leftZone = el.querySelector('.ya-body-left') as HTMLElement;
-    const centerZone = el.querySelector('.ya-body-center-inner') as HTMLElement;
-    const rightZone = el.querySelector('.ya-body-right') as HTMLElement;
+    const leftZone = el.querySelector('.st-body-left') as HTMLElement;
+    const centerZone = el.querySelector('.st-body-center-inner') as HTMLElement;
+    const rightZone = el.querySelector('.st-body-right') as HTMLElement;
 
-    const stayingRowLeftBefore = leftZone.querySelector('[data-ya-row-id="8"]');
-    const stayingRowCenterBefore = centerZone.querySelector('[data-ya-row-id="8"]');
-    const stayingRowRightBefore = rightZone.querySelector('[data-ya-row-id="8"]');
+    const stayingRowLeftBefore = leftZone.querySelector('[data-st-row-id="8"]');
+    const stayingRowCenterBefore = centerZone.querySelector('[data-st-row-id="8"]');
+    const stayingRowRightBefore = rightZone.querySelector('[data-st-row-id="8"]');
     expect(stayingRowLeftBefore).not.toBeNull();
     expect(stayingRowCenterBefore).not.toBeNull();
     expect(stayingRowRightBefore).not.toBeNull();
@@ -117,13 +117,13 @@ describe('keyed row pool during virtual scrolling (#2)', () => {
     const observer = new MutationObserver((records) => {
       for (const rec of records) {
         for (const node of rec.addedNodes) {
-          if (node instanceof HTMLElement && node.dataset.yaRowId) {
-            addedIds.push(node.dataset.yaRowId);
+          if (node instanceof HTMLElement && node.dataset.stRowId) {
+            addedIds.push(node.dataset.stRowId);
           }
         }
         for (const node of rec.removedNodes) {
-          if (node instanceof HTMLElement && node.dataset.yaRowId) {
-            removedIds.push(node.dataset.yaRowId);
+          if (node instanceof HTMLElement && node.dataset.stRowId) {
+            removedIds.push(node.dataset.stRowId);
           }
         }
       }
@@ -143,9 +143,9 @@ describe('keyed row pool during virtual scrolling (#2)', () => {
     observer.disconnect();
 
     // Staying row 8 kept exact DOM identity across all 3 zones!
-    expect(leftZone.querySelector('[data-ya-row-id="8"]')).toBe(stayingRowLeftBefore);
-    expect(centerZone.querySelector('[data-ya-row-id="8"]')).toBe(stayingRowCenterBefore);
-    expect(rightZone.querySelector('[data-ya-row-id="8"]')).toBe(stayingRowRightBefore);
+    expect(leftZone.querySelector('[data-st-row-id="8"]')).toBe(stayingRowLeftBefore);
+    expect(centerZone.querySelector('[data-st-row-id="8"]')).toBe(stayingRowCenterBefore);
+    expect(rightZone.querySelector('[data-st-row-id="8"]')).toBe(stayingRowRightBefore);
 
     // Staying row 8 was never removed or re-added
     expect(removedIds).not.toContain('8');
@@ -156,7 +156,7 @@ describe('keyed row pool during virtual scrolling (#2)', () => {
     expect(addedIds.every((id) => Number(id) >= 15)).toBe(true);
 
     // ARIA linking remains intact on both reused and newly entered rows
-    const reusedPrimary = leftZone.querySelector('[data-ya-row-id="8"]') as HTMLElement;
+    const reusedPrimary = leftZone.querySelector('[data-st-row-id="8"]') as HTMLElement;
     expect(reusedPrimary.getAttribute('role')).toBe('row');
     expect(reusedPrimary.getAttribute('aria-rowindex')).toBe('10'); // header(1) + rowIdx(8) + 1
     const ownedIds = reusedPrimary.getAttribute('aria-owns')?.split(' ') ?? [];
@@ -241,13 +241,13 @@ describe('variable-height virtualization (#3)', () => {
     setViewportHeight(el, 480);
     api.setRowExpanded('2', true);
 
-    const renderedRows = el.querySelectorAll('.ya-body-center-inner .ya-row').length;
+    const renderedRows = el.querySelectorAll('.st-body-center-inner .st-row').length;
     expect(renderedRows).toBeLessThan(40);
     expect(renderedRows).toBeGreaterThan(8);
-    expect(el.querySelector('.ya-detail-row[data-ya-detail-for="2"]')).not.toBeNull();
+    expect(el.querySelector('.st-detail-row[data-st-detail-for="2"]')).not.toBeNull();
 
     // Total height includes the 150px detail panel in paddingBottom
-    const center = el.querySelector('.ya-body-center-inner') as HTMLElement;
+    const center = el.querySelector('.st-body-center-inner') as HTMLElement;
     const expectedPadBottom = (10_000 - renderedRows) * 40;
     expect(center.style.paddingBottom).toBe(`${expectedPadBottom}px`);
 
@@ -272,7 +272,7 @@ describe('variable-height virtualization (#3)', () => {
     });
 
     const viewport = setViewportHeight(el, 480);
-    const renderedTop = el.querySelectorAll('.ya-body-center-inner .ya-row').length;
+    const renderedTop = el.querySelectorAll('.st-body-center-inner .st-row').length;
     expect(renderedTop).toBeLessThan(40);
 
     // Scroll all the way to the bottom
@@ -283,8 +283,8 @@ describe('variable-height virtualization (#3)', () => {
     triggerScroll(viewport, 10_000 * 40);
     rafSpy.mockRestore();
 
-    const center = el.querySelector('.ya-body-center-inner') as HTMLElement;
-    expect(center.querySelector('[data-ya-row-id="9999"]')).not.toBeNull();
+    const center = el.querySelector('.st-body-center-inner') as HTMLElement;
+    expect(center.querySelector('[data-st-row-id="9999"]')).not.toBeNull();
     expect(center.style.paddingBottom).toBe('');
 
     api.destroy();
@@ -317,12 +317,12 @@ describe('variable-height virtualization (#3)', () => {
     // Expanding row 0 (strictly above viewport) shifts scrollTop by +160px so row 100 stays put
     api.setRowExpanded('0', true);
     expect(viewport.scrollTop).toBe(4160);
-    expect(el.querySelector('.ya-body-center-inner [data-ya-row-id="100"]')).not.toBeNull();
+    expect(el.querySelector('.st-body-center-inner [data-st-row-id="100"]')).not.toBeNull();
 
     // Collapsing row 0 shifts scrollTop back to 4000px
     api.setRowExpanded('0', false);
     expect(viewport.scrollTop).toBe(4000);
-    expect(el.querySelector('.ya-body-center-inner [data-ya-row-id="100"]')).not.toBeNull();
+    expect(el.querySelector('.st-body-center-inner [data-st-row-id="100"]')).not.toBeNull();
 
     api.destroy();
   });
@@ -346,14 +346,14 @@ describe('variable-height virtualization (#3)', () => {
     api.setRowExpanded('1', true);
 
     const firstCell = el.querySelector(
-      '[data-ya-row-index="0"][data-ya-col-index="0"]',
+      '[data-st-row-index="0"][data-st-col-index="0"]',
     ) as HTMLElement;
     firstCell.focus();
     firstCell.dispatchEvent(
       new KeyboardEvent('keydown', { key: 'End', ctrlKey: true, bubbles: true }),
     );
 
-    const lastCell = el.querySelector('[data-ya-row-index="999"][data-ya-col-index="1"]');
+    const lastCell = el.querySelector('[data-st-row-index="999"][data-st-col-index="1"]');
     expect(lastCell).not.toBeNull();
     expect(document.activeElement).toBe(lastCell);
 
@@ -375,7 +375,7 @@ describe('responsive pinning collapse on narrow viewports', () => {
       getRowId: ({ data }) => String(data.id),
     });
 
-    const surface = el.querySelector('.ya-grid-surface') as HTMLElement;
+    const surface = el.querySelector('.st-grid-surface') as HTMLElement;
     // Simulate narrow mobile width (360px): pinnedWidth = 280px, remaining = 80px < 220px
     Object.defineProperty(surface, 'clientWidth', { value: 360, configurable: true });
     api.updateOptions({ responsivePinning: { enabled: true, minCenterWidth: 220 } });
@@ -386,7 +386,7 @@ describe('responsive pinning collapse on narrow viewports', () => {
     Object.defineProperty(HTMLElement.prototype, 'clientWidth', {
       configurable: true,
       get() {
-        return this.classList?.contains('ya-grid-surface') ? 360 : 0;
+        return this.classList?.contains('st-grid-surface') ? 360 : 0;
       },
     });
     try {
@@ -403,10 +403,10 @@ describe('responsive pinning collapse on narrow viewports', () => {
 
       // All 4 columns collapsed into the scrollable center zone
       expect(
-        narrowHost.querySelectorAll('.ya-header-root .ya-zone-left .ya-header-cell').length,
+        narrowHost.querySelectorAll('.st-header-root .st-zone-left .st-header-cell').length,
       ).toBe(0);
       expect(
-        narrowHost.querySelectorAll('.ya-header-root .ya-zone-center-inner .ya-header-cell').length,
+        narrowHost.querySelectorAll('.st-header-root .st-zone-center-inner .st-header-cell').length,
       ).toBe(4);
       // Configured pinned state is preserved in getState()
       expect(narrowApi.getState().columns.find((c) => c.colId === 'id')?.pinned).toBe('left');
@@ -415,10 +415,10 @@ describe('responsive pinning collapse on narrow viewports', () => {
       // Opting out with responsivePinning: false restores pinned left zone even at 360px
       narrowApi.updateOptions({ responsivePinning: false });
       expect(
-        narrowHost.querySelectorAll('.ya-header-root .ya-zone-left .ya-header-cell').length,
+        narrowHost.querySelectorAll('.st-header-root .st-zone-left .st-header-cell').length,
       ).toBe(2);
       expect(
-        narrowHost.querySelectorAll('.ya-header-root .ya-zone-center-inner .ya-header-cell').length,
+        narrowHost.querySelectorAll('.st-header-root .st-zone-center-inner .st-header-cell').length,
       ).toBe(2);
 
       narrowApi.destroy();

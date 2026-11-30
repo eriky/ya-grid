@@ -1,6 +1,6 @@
-# Contributing to YA-Grid
+# Contributing to Stramien
 
-Thanks for your interest in contributing to **YA-Grid**!
+Thanks for your interest in contributing to **Stramien**!
 
 ## Development Setup
 
@@ -9,8 +9,8 @@ Requirements:
 - **pnpm** `10+` (`corepack enable`)
 
 ```bash
-git clone https://github.com/eriky/ya-grid.git
-cd ya-grid
+git clone https://github.com/stramien/stramien.git
+cd stramien
 pnpm install
 pnpm build
 pnpm test
@@ -20,7 +20,7 @@ pnpm test
 
 | Command | Description |
 | --- | --- |
-| `pnpm build` | Build `@ya-grid/core`, `@ya-grid/angular`, `@ya-grid/react`, and `@ya-grid/vue` |
+| `pnpm build` | Build `@stramien/core`, `@stramien/angular`, `@stramien/react`, and `@stramien/vue` |
 | `pnpm build:demos` | Production-build all four playground apps |
 | `pnpm test` | Run Vitest unit & integration test suites |
 | `pnpm typecheck` | Run TypeScript checks across all packages and demos |
@@ -33,8 +33,8 @@ pnpm test
 
 ## Architecture Guidelines
 
-- **`@ya-grid/core` stays zero-dependency.** Keep all grid logic, data pipelines, DOM rendering, and theme tokens inside `packages/core`.
-- **Framework adapters stay thin.** `@ya-grid/angular` and `@ya-grid/react` should delegate grid behavior to `@ya-grid/core` and focus on idiomatic reactivity and custom component/template mounting.
+- **`@stramien/core` stays zero-dependency.** Keep all grid logic, data pipelines, DOM rendering, and theme tokens inside `packages/core`.
+- **Framework adapters stay thin.** `@stramien/angular` and `@stramien/react` should delegate grid behavior to `@stramien/core` and focus on idiomatic reactivity and custom component/template mounting.
 - **Playground parity.** All three demo apps (`demo-angular`, `demo-react`, `demo-vanilla`) showcase the exact same dataset and feature set. When adding a demo feature, update all three.
 
 ## Pull Requests

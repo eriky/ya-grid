@@ -9,6 +9,6 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@ya-grid/core": "workspace:*"
+    "@stramien/core": "workspace:*"
   }
 }

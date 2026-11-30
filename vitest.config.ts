@@ -5,7 +5,7 @@ export default defineConfig({
   resolve: {
     // Adapter tests run against the core source, not a possibly stale dist build
     alias: {
-      '@ya-grid/core': fileURLToPath(new URL('./packages/core/src/index.ts', import.meta.url)),
+      '@stramien/core': fileURLToPath(new URL('./packages/core/src/index.ts', import.meta.url)),
     },
   },
   esbuild: {

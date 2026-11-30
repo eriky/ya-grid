@@ -1,16 +1,16 @@
 {
-  "name": "ya-grid-monorepo",
+  "name": "stramien-monorepo",
   "private": true,
   "version": "0.12.0",
   "license": "MIT",
   "author": "Erik-Jan van Baaren <erikjan@gmail.com>",
-  "homepage": "https://github.com/eriky/ya-grid#readme",
+  "homepage": "https://github.com/stramien/stramien#readme",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/eriky/ya-grid.git"
+    "url": "git+https://github.com/stramien/stramien.git"
   },
   "bugs": {
-    "url": "https://github.com/eriky/ya-grid/issues"
+    "url": "https://github.com/stramien/stramien/issues"
   },
   "type": "module",
   "engines": {
@@ -18,11 +18,11 @@
   },
   "packageManager": "pnpm@10.33.0",
   "scripts": {
-    "build": "pnpm --filter @ya-grid/core build && pnpm --filter @ya-grid/angular build && pnpm --filter @ya-grid/react build && pnpm --filter @ya-grid/vue build",
-    "build:core": "pnpm --filter @ya-grid/core build",
-    "build:angular": "pnpm --filter @ya-grid/angular build",
-    "build:react": "pnpm --filter @ya-grid/react build",
-    "build:vue": "pnpm --filter @ya-grid/vue build",
+    "build": "pnpm --filter @stramien/core build && pnpm --filter @stramien/angular build && pnpm --filter @stramien/react build && pnpm --filter @stramien/vue build",
+    "build:core": "pnpm --filter @stramien/core build",
+    "build:angular": "pnpm --filter @stramien/angular build",
+    "build:react": "pnpm --filter @stramien/react build",
+    "build:vue": "pnpm --filter @stramien/vue build",
     "build:demos": "pnpm --filter demo-vanilla build && pnpm --filter demo-react build && pnpm --filter demo-vue build && pnpm --filter demo-angular build",
     "test": "vitest run",
     "test:watch": "vitest",

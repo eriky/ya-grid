@@ -47,7 +47,7 @@ import {
   VANILLA_RENDERER_SYMBOL,
   type VanillaCellRendererFn,
   type VirtualizationConfig,
-} from '@ya-grid/core';
+} from '@stramien/core';
 import {
   type Component,
   camelize,
@@ -228,7 +228,7 @@ function renderFunctionResult(result: unknown): VNodeChild {
 
 /** Appends a DOM node produced by an unbranded vanilla renderer function. */
 const DomNodeHost = defineComponent({
-  name: 'YaDomNodeHost',
+  name: 'StDomNodeHost',
   props: {
     node: { type: Object as PropType<Node>, required: true },
   },
@@ -271,7 +271,7 @@ const rendererPropsDef = {
  * run in this component's render) is caught by the boundary's onErrorCaptured.
  */
 const RendererHost = defineComponent({
-  name: 'YaRendererHost',
+  name: 'StRendererHost',
   props: rendererPropsDef,
   setup(props) {
     return (): VNodeChild => {
@@ -299,13 +299,13 @@ const RendererHost = defineComponent({
  * when other portals change.
  */
 const CellErrorBoundary = defineComponent({
-  name: 'YaCellErrorBoundary',
+  name: 'StCellErrorBoundary',
   props: rendererPropsDef,
   setup(props) {
     const failed = ref(false);
     onErrorCaptured((err, _instance, info) => {
       failed.value = true;
-      console.error('[ya-grid] A cell renderer threw an error', err, info);
+      console.error('[stramien] A cell renderer threw an error', err, info);
       return false;
     });
     return () =>
@@ -369,7 +369,7 @@ function unwrapApiInputs(api: GridApi<any>): void {
   api.setPinnedBottomRowData = (rows) => setPinnedBottomRowData(toRawRows(rows));
 }
 
-export interface YaGridExpose<TData = Record<string, unknown>> {
+export interface StramienGridExpose<TData = Record<string, unknown>> {
   getApi: () => GridApi<TData> | null;
 }
 
@@ -431,8 +431,8 @@ const OPTION_KEYS = [
   'loading',
 ] as const;
 
-export const YaGrid = defineComponent({
-  name: 'YaGrid',
+export const StramienGrid = defineComponent({
+  name: 'StramienGrid',
   // class/style/id/data-* go to the host element (see the render function)
   inheritAttrs: false,
   props: {
@@ -613,7 +613,7 @@ export const YaGrid = defineComponent({
       // Adapter-owned host element so the core can clear cell children without breaking
       // Vue's deferred Teleport cleanup.
       const portalHost = document.createElement('div');
-      portalHost.className = 'ya-vue-cell';
+      portalHost.className = 'st-vue-cell';
       portalHost.style.display = 'contents';
       container.appendChild(portalHost);
       portalMap.set(id, { id, container: portalHost, kind, slotName, renderer, params });
@@ -644,9 +644,9 @@ export const YaGrid = defineComponent({
       mount: (container, renderer, params) => {
         const slotName = `cell-${params.colDef.colId}`;
         if (typeof slots[slotName] === 'function') {
-          return mountPortal('ya-vue-slot', container, 'slot', params, slotName);
+          return mountPortal('st-vue-slot', container, 'slot', params, slotName);
         }
-        return mountPortal('ya-vue-comp', container, 'component', params, undefined, renderer);
+        return mountPortal('st-vue-comp', container, 'component', params, undefined, renderer);
       },
       // Custom editors: an #editor-<name> slot, or a Vue component from cellEditors /
       // { component }
@@ -657,9 +657,9 @@ export const YaGrid = defineComponent({
       mountEditor: (container, editor, params) => {
         const slotName = params.editorName ? `editor-${params.editorName}` : '';
         if (slotName && typeof slots[slotName] === 'function') {
-          return mountPortal('ya-vue-editor-slot', container, 'slot', params, slotName);
+          return mountPortal('st-vue-editor-slot', container, 'slot', params, slotName);
         }
-        return mountPortal('ya-vue-editor', container, 'component', params, undefined, editor);
+        return mountPortal('st-vue-editor', container, 'component', params, undefined, editor);
       },
       canMountDetail: (renderer) => {
         if (typeof slots.detail === 'function') return true;
@@ -667,10 +667,10 @@ export const YaGrid = defineComponent({
       },
       mountDetail: (container, renderer, params) => {
         if (typeof slots.detail === 'function') {
-          return mountPortal('ya-vue-detail-slot', container, 'slot', params, 'detail');
+          return mountPortal('st-vue-detail-slot', container, 'slot', params, 'detail');
         }
         return mountPortal(
-          'ya-vue-detail-comp',
+          'st-vue-detail-comp',
           container,
           'component',
           params,
@@ -792,7 +792,7 @@ export const YaGrid = defineComponent({
       portals.value = [];
     });
 
-    expose<YaGridExpose>({
+    expose<StramienGridExpose>({
       getApi: () => api,
     });
 
@@ -803,7 +803,7 @@ export const YaGrid = defineComponent({
           mergeProps(
             {
               ref: hostRef,
-              class: 'ya-grid-vue-host',
+              class: 'st-grid-vue-host',
               // Content height: the host follows the grid instead of filling its container
               style: { width: '100%', height: props.heightMode === 'content' ? 'auto' : '100%' },
             },

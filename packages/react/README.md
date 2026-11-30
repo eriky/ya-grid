@@ -1,18 +1,18 @@
-# @ya-grid/react
+# @stramien/react
 
-React 18/19 adapter for [YA-Grid](https://github.com/eriky/ya-grid) with Portal-based custom cell and Master–Detail renderers.
+React 18/19 adapter for [Stramien](https://github.com/stramien/stramien) with Portal-based custom cell and Master–Detail renderers.
 
 ## Install
 
 ```bash
-pnpm add @ya-grid/react @ya-grid/core
+pnpm add @stramien/react @stramien/core
 ```
 
 ## Usage
 
 ```tsx
-import '@ya-grid/core/styles.css';
-import { type ColDef, YaGrid } from '@ya-grid/react';
+import '@stramien/core/styles.css';
+import { type ColDef, StramienGrid } from '@stramien/react';
 
 interface Row {
   id: number;
@@ -27,7 +27,7 @@ const columnDefs: ColDef<Row>[] = [{ field: 'name', filter: 'text', floatingFilt
 export function Example({ rows }: { rows: Row[] }) {
   return (
     <div style={{ height: 640 }}>
-      <YaGrid<Row>
+      <StramienGrid<Row>
         rowData={rows}
         columnDefs={columnDefs}
         getRowId={({ data }) => String(data.id)}
@@ -60,7 +60,7 @@ mounted as DOM too, but wrapping it in `vanillaRenderer` lets the grid render it
 without going through React, which is faster for large grids:
 
 ```tsx
-import { vanillaRenderer } from '@ya-grid/react';
+import { vanillaRenderer } from '@stramien/react';
 
 const flagCell = vanillaRenderer(({ value }) => {
   const img = document.createElement('img');
@@ -72,7 +72,7 @@ const flagCell = vanillaRenderer(({ value }) => {
 An error thrown by one cell renderer is logged and leaves that cell empty instead of
 unmounting your app.
 
-See the [YA-Grid documentation](https://github.com/eriky/ya-grid#readme) for full API details.
+See the [Stramien documentation](https://github.com/stramien/stramien#readme) for full API details.
 
 ## License
 

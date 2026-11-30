@@ -65,26 +65,26 @@ function setup(options: Partial<GridOptions<Emp>> = {}) {
   const keys = () => rows().map((n) => (n.isGroupRow ? `[${n.treeGroupKey}]` : n.data.name));
   const domRowIds = () => [
     ...new Set(
-      [...el.querySelectorAll<HTMLElement>('.ya-row[data-ya-row-id]')]
+      [...el.querySelectorAll<HTMLElement>('.st-row[data-st-row-id]')]
         .sort(
           (a, b) =>
             Number(a.getAttribute('aria-rowindex')) - Number(b.getAttribute('aria-rowindex')),
         )
-        .map((r) => r.dataset.yaRowId!),
+        .map((r) => r.dataset.stRowId!),
     ),
   ];
   // Group row ids contain quotes-free but selector-unfriendly characters; match on the dataset
   const rowEls = (rowId: string) =>
-    [...el.querySelectorAll<HTMLElement>('.ya-row[data-ya-row-id]')].filter(
-      (r) => r.dataset.yaRowId === rowId,
+    [...el.querySelectorAll<HTMLElement>('.st-row[data-st-row-id]')].filter(
+      (r) => r.dataset.stRowId === rowId,
     );
   const cell = (rowId: string, colId: string) =>
     rowEls(rowId)
-      .map((r) => r.querySelector<HTMLElement>(`.ya-cell[data-ya-col-id="${colId}"]`))
+      .map((r) => r.querySelector<HTMLElement>(`.st-cell[data-st-col-id="${colId}"]`))
       .find(Boolean) ?? null;
   const headerIds = () =>
-    [...el.querySelectorAll<HTMLElement>('.ya-header-cell[data-ya-col-id]')].map(
-      (h) => h.dataset.yaColId,
+    [...el.querySelectorAll<HTMLElement>('.st-header-cell[data-st-col-id]')].map(
+      (h) => h.dataset.stColId,
     );
   const groupId = (key: string) => rows().find((n) => n.isGroupRow && n.treeGroupKey === key)!.id;
   return { el, api, events, rows, keys, domRowIds, rowEls, cell, headerIds, groupId };
@@ -105,11 +105,11 @@ describe('row grouping', () => {
     // The grouped column is hidden; the first other column shows the hierarchy
     expect(headerIds()).toEqual(['name', 'team', 'salary']);
     const nameCell = cell(eng.id, 'name')!;
-    expect(nameCell.classList.contains('ya-tree-cell')).toBe(true);
-    expect(nameCell.querySelector('.ya-tree-content')?.textContent).toBe('Eng');
-    expect(nameCell.querySelector('.ya-tree-count')?.textContent).toBe('3');
+    expect(nameCell.classList.contains('st-tree-cell')).toBe(true);
+    expect(nameCell.querySelector('.st-tree-content')?.textContent).toBe('Eng');
+    expect(nameCell.querySelector('.st-tree-count')?.textContent).toBe('3');
     expect(cell(eng.id, 'salary')?.textContent).toContain('300');
-    expect(el.querySelector('.ya-grid-surface')?.getAttribute('role')).toBe('treegrid');
+    expect(el.querySelector('.st-grid-surface')?.getAttribute('role')).toBe('treegrid');
     expect(rowEls(eng.id)[0]?.getAttribute('aria-level')).toBe('1');
 
     // Totals count data rows only
@@ -126,8 +126,8 @@ describe('row grouping', () => {
     api.collapseAllTreeNodes();
     expect(keys()).toEqual(['[Eng]', '[Sales]', '[(Blank)]']);
 
-    const btn = el.querySelector<HTMLButtonElement>('.ya-tree-expand-all-btn')!;
-    expect(btn.closest<HTMLElement>('.ya-header-cell')?.dataset.yaColId).toBe('name');
+    const btn = el.querySelector<HTMLButtonElement>('.st-tree-expand-all-btn')!;
+    expect(btn.closest<HTMLElement>('.st-header-cell')?.dataset.stColId).toBe('name');
     btn.click();
     expect(keys()).toEqual(['[Eng]', 'Ann', 'Bob', 'Dee', '[Sales]', 'Cid', '[(Blank)]', 'Eve']);
     expect(events.at(-1)).toMatchObject({ source: 'expandAll', expanded: true });
@@ -248,7 +248,7 @@ describe('row grouping', () => {
     expect(cell(sales, 'salary')?.textContent).toContain('60');
 
     api.startEditingCell({ rowId: '2', colId: 'dept' });
-    const input = el.querySelector<HTMLInputElement>('.ya-cell-editor-input')!;
+    const input = el.querySelector<HTMLInputElement>('.st-cell-editor-input')!;
     input.value = 'Sales';
     input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
 
@@ -260,7 +260,7 @@ describe('row grouping', () => {
 
     // A new value creates a new group; undo moves the row back
     api.startEditingCell({ rowId: '5', colId: 'dept' });
-    const input2 = el.querySelector<HTMLInputElement>('.ya-cell-editor-input')!;
+    const input2 = el.querySelector<HTMLInputElement>('.st-cell-editor-input')!;
     input2.value = 'Ops';
     input2.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
     expect(keys()).toEqual(['[Eng]', 'Ann', 'Dee', '[Sales]', 'Bob', 'Cid', '[Ops]', 'Eve']);
@@ -271,7 +271,7 @@ describe('row grouping', () => {
 
     // Editing an aggregated column patches the group row's aggregate in the DOM
     api.startEditingCell({ rowId: '1', colId: 'salary' });
-    const input3 = el.querySelector<HTMLInputElement>('.ya-cell-editor-input')!;
+    const input3 = el.querySelector<HTMLInputElement>('.st-cell-editor-input')!;
     input3.value = '1000';
     input3.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
     expect(cell(groupId('Eng'), 'salary')?.textContent).toBe('1200');
@@ -332,7 +332,7 @@ describe('row grouping', () => {
     expect(headerIds()).toEqual(['dept', 'name', 'salary']);
     const eng = groupId('Eng');
     // The hierarchy stays in the first column that is not grouped
-    expect(cell(eng, 'name')?.classList.contains('ya-tree-cell')).toBe(true);
+    expect(cell(eng, 'name')?.classList.contains('st-tree-cell')).toBe(true);
     expect(cell(eng, 'dept')?.textContent).toBe('Eng');
 
     api.updateOptions({ groupHideGroupedColumns: true });
@@ -357,16 +357,16 @@ describe('row grouping', () => {
       }),
     });
     const eng = groupId('Eng');
-    expect(cell(eng, 'salary')?.classList.contains('ya-tree-cell')).toBe(true);
-    expect(cell(eng, 'salary')?.querySelector('.ya-tree-content')?.textContent).toBe('Eng');
-    expect(cell(eng, 'name')?.classList.contains('ya-tree-cell')).toBe(false);
+    expect(cell(eng, 'salary')?.classList.contains('st-tree-cell')).toBe(true);
+    expect(cell(eng, 'salary')?.querySelector('.st-tree-content')?.textContent).toBe('Eng');
+    expect(cell(eng, 'name')?.classList.contains('st-tree-cell')).toBe(false);
     expect(cell('1', 'salary')?.textContent).toBe('$100.00');
 
     // Changing treeColumnId at runtime moves the hierarchy
     api.updateOptions({ treeColumnId: 'team' });
-    expect(cell(eng, 'team')?.classList.contains('ya-tree-cell')).toBe(true);
-    expect(cell(eng, 'team')?.querySelector('.ya-tree-content')?.textContent).toBe('Eng');
-    expect(cell(eng, 'salary')?.classList.contains('ya-tree-cell')).toBe(false);
+    expect(cell(eng, 'team')?.classList.contains('st-tree-cell')).toBe(true);
+    expect(cell(eng, 'team')?.querySelector('.st-tree-content')?.textContent).toBe('Eng');
+    expect(cell(eng, 'salary')?.classList.contains('st-tree-cell')).toBe(false);
   });
 
   it('keeps grouped columns visible when every displayed column is grouped', () => {
@@ -380,7 +380,7 @@ describe('row grouping', () => {
     expect(headerIds()).toEqual(['team']);
     api.setRowGroupColumns(['dept', 'team']);
     expect(headerIds()).toEqual(['dept', 'team']);
-    expect(cell(groupId('Eng'), 'dept')?.querySelector('.ya-tree-content')?.textContent).toBe(
+    expect(cell(groupId('Eng'), 'dept')?.querySelector('.st-tree-content')?.textContent).toBe(
       'Eng',
     );
     api.setRowGroupColumns(['dept']);
@@ -498,9 +498,9 @@ describe('row grouping', () => {
     });
     const menuItems = (colId: string) => {
       el.querySelector<HTMLElement>(
-        `.ya-header-cell[data-ya-col-id="${colId}"] .ya-menu-btn`,
+        `.st-header-cell[data-st-col-id="${colId}"] .st-menu-btn`,
       )!.click();
-      return [...el.querySelectorAll<HTMLButtonElement>('.ya-popover .ya-menu-item')];
+      return [...el.querySelectorAll<HTMLButtonElement>('.st-popover .st-menu-item')];
     };
     const click = (colId: string, label: string) => {
       const item = menuItems(colId).find((b) => b.textContent === label);
@@ -530,8 +530,8 @@ describe('row grouping', () => {
 
   it('disables the column chooser entry of a column hidden by grouping', () => {
     const { el } = setup({ columnChooser: true });
-    el.querySelector<HTMLButtonElement>('.ya-column-chooser-btn')!.click();
-    const labels = [...el.querySelectorAll<HTMLLabelElement>('.ya-popover .ya-set-option')];
+    el.querySelector<HTMLButtonElement>('.st-column-chooser-btn')!.click();
+    const labels = [...el.querySelectorAll<HTMLLabelElement>('.st-popover .st-set-option')];
     const dept = labels.find((l) => l.textContent === 'Department')!;
     const cb = dept.querySelector<HTMLInputElement>('input')!;
     expect(cb.checked).toBe(false);
@@ -576,10 +576,10 @@ describe('row grouping', () => {
     const groupRow = api.getDisplayedRows().find((n) => n.isGroupRow)!;
     api.setRowExpanded(groupRow.id, true);
     expect(api.getExpandedRowIds()).toEqual([]);
-    const groupCells = [...el.querySelectorAll(`.ya-row[data-ya-row-id="${groupRow.id}"]`)];
-    expect(groupCells.some((r) => r.querySelector('.ya-detail-toggle-btn'))).toBe(false);
-    expect(groupCells.some((r) => r.querySelector('.ya-actions-cell button'))).toBe(false);
-    const leaf = el.querySelector('.ya-row[data-ya-row-id="1"] .ya-actions-cell button');
+    const groupCells = [...el.querySelectorAll(`.st-row[data-st-row-id="${groupRow.id}"]`)];
+    expect(groupCells.some((r) => r.querySelector('.st-detail-toggle-btn'))).toBe(false);
+    expect(groupCells.some((r) => r.querySelector('.st-actions-cell button'))).toBe(false);
+    const leaf = el.querySelector('.st-row[data-st-row-id="1"] .st-actions-cell button');
     expect(leaf).toBeTruthy();
     api.destroy();
     el.remove();

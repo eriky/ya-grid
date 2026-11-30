@@ -209,7 +209,7 @@ export interface RendererCallbacks<TData> {
   onViewportResize: (width: number) => void;
 }
 
-const SEARCH_ICON_SVG = `<svg class="ya-search-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M9 3.5a5.5 5.5 0 1 0 3.47 9.77l3.63 3.63a.75.75 0 1 0 1.06-1.06l-3.63-3.63A5.5 5.5 0 0 0 9 3.5ZM5 9a4 4 0 1 1 8 0 4 4 0 0 1-8 0Z" fill="currentColor"/></svg>`;
+const SEARCH_ICON_SVG = `<svg class="st-search-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M9 3.5a5.5 5.5 0 1 0 3.47 9.77l3.63 3.63a.75.75 0 1 0 1.06-1.06l-3.63-3.63A5.5 5.5 0 0 0 9 3.5ZM5 9a4 4 0 1 1 8 0 4 4 0 0 1-8 0Z" fill="currentColor"/></svg>`;
 const FILTER_ICON_SVG = `<svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M2 3.25A.75.75 0 0 1 2.75 2.5h10.5a.75.75 0 0 1 .58 1.22L9.75 8.75v3.75a.75.75 0 0 1-1.15.63l-2-1.25a.75.75 0 0 1-.35-.63V8.75L2.17 3.72A.75.75 0 0 1 2 3.25Z" fill="currentColor"/></svg>`;
 const MENU_ICON_SVG = `<svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true"><circle cx="8" cy="3.5" r="1.25" fill="currentColor"/><circle cx="8" cy="8" r="1.25" fill="currentColor"/><circle cx="8" cy="12.5" r="1.25" fill="currentColor"/></svg>`;
 const CHEVRON_ICON_SVG = `<svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M6 3.75 10.25 8 6 12.25" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
@@ -339,11 +339,11 @@ export function dependsOnRowData<TData>(col: ResolvedColDef<TData, unknown>): bo
   );
 }
 
-/** Grids at most this wide (px) get the compact `.ya-narrow` toolbar and pagination layout. */
+/** Grids at most this wide (px) get the compact `.st-narrow` toolbar and pagination layout. */
 const NARROW_GRID_WIDTH = 600;
 
 /** Value of the floating set filter's "N selected" placeholder option. */
-const FLOATING_MULTI_VALUE = '\u0001ya-multi';
+const FLOATING_MULTI_VALUE = '\u0001st-multi';
 
 export class DomRenderer<TData = Record<string, unknown>> {
   private readonly host: HTMLElement;
@@ -487,7 +487,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
     this.host = host;
     this.callbacks = callbacks;
     // Unique per grid instance, so popovers of two grids never anchor to each other
-    this.anchorName = `--ya-anchor-${++popoverIdCounter}`;
+    this.anchorName = `--st-anchor-${++popoverIdCounter}`;
     this.buildShell();
     this.attachCellRangeListeners();
   }
@@ -496,11 +496,11 @@ export class DomRenderer<TData = Record<string, unknown>> {
     this.host.innerHTML = '';
 
     this.rootEl = document.createElement('div');
-    this.rootEl.className = 'ya-grid';
+    this.rootEl.className = 'st-grid';
 
     // Accessible live status region (never aria-live on the grid itself)
     this.liveRegionEl = document.createElement('div');
-    this.liveRegionEl.className = 'ya-sr-only';
+    this.liveRegionEl.className = 'st-sr-only';
     this.liveRegionEl.setAttribute('role', 'status');
     this.liveRegionEl.setAttribute('aria-live', 'polite');
     this.liveRegionEl.setAttribute('aria-atomic', 'true');
@@ -508,19 +508,19 @@ export class DomRenderer<TData = Record<string, unknown>> {
 
     // Global Search Toolbar
     this.toolbarEl = document.createElement('div');
-    this.toolbarEl.className = 'ya-toolbar';
+    this.toolbarEl.className = 'st-toolbar';
     this.toolbarEl.hidden = true;
     this.rootEl.appendChild(this.toolbarEl);
 
     // Main Grid Surface (ARIA role="grid")
     this.surfaceEl = document.createElement('div');
-    this.surfaceEl.className = 'ya-grid-surface';
+    this.surfaceEl.className = 'st-grid-surface';
     this.surfaceEl.setAttribute('role', 'grid');
     this.surfaceEl.addEventListener('keydown', (e) => this.handleGridKeyDown(e));
 
     // Subtle top progress bar for non-disruptive server-side / async reloads
     this.loadingBarEl = document.createElement('div');
-    this.loadingBarEl.className = 'ya-loading-bar';
+    this.loadingBarEl.className = 'st-loading-bar';
     this.loadingBarEl.hidden = true;
     this.surfaceEl.appendChild(this.loadingBarEl);
 
@@ -529,68 +529,68 @@ export class DomRenderer<TData = Record<string, unknown>> {
     // Everything above the body (group headers, headers, floating filters, pinned top
     // rows). `display: contents` unless the header is sticky, which moves it as one block.
     this.headerStackEl = document.createElement('div');
-    this.headerStackEl.className = 'ya-header-stack';
+    this.headerStackEl.className = 'st-header-stack';
     this.surfaceEl.appendChild(this.headerStackEl);
 
     // Multi-level Header Group Rows (hidden when flat columns)
     this.headerGroupsRootEl = document.createElement('div');
-    this.headerGroupsRootEl.className = 'ya-header-groups-root';
+    this.headerGroupsRootEl.className = 'st-header-groups-root';
     this.headerGroupsRootEl.hidden = true;
     this.headerStackEl.appendChild(this.headerGroupsRootEl);
 
     // Header Row (3 zones)
     this.headerRootEl = document.createElement('div');
-    this.headerRootEl.className = 'ya-header-root';
+    this.headerRootEl.className = 'st-header-root';
     this.headerRootEl.setAttribute('role', 'row');
     this.headerRootEl.setAttribute('aria-rowindex', '1');
     this.headerLeftEl = document.createElement('div');
-    this.headerLeftEl.className = 'ya-zone-left';
+    this.headerLeftEl.className = 'st-zone-left';
     this.headerCenterEl = document.createElement('div');
-    this.headerCenterEl.className = 'ya-zone-center';
+    this.headerCenterEl.className = 'st-zone-center';
     this.headerCenterInnerEl = document.createElement('div');
-    this.headerCenterInnerEl.className = 'ya-zone-center-inner';
+    this.headerCenterInnerEl.className = 'st-zone-center-inner';
     this.headerCenterEl.appendChild(this.headerCenterInnerEl);
     this.headerRightEl = document.createElement('div');
-    this.headerRightEl.className = 'ya-zone-right';
+    this.headerRightEl.className = 'st-zone-right';
     this.headerRootEl.append(this.headerLeftEl, this.headerCenterEl, this.headerRightEl);
     this.headerStackEl.appendChild(this.headerRootEl);
 
     // Floating Filter Row (3 zones)
     this.floatingRootEl = document.createElement('div');
-    this.floatingRootEl.className = 'ya-floating-root';
+    this.floatingRootEl.className = 'st-floating-root';
     this.floatingRootEl.hidden = true;
     this.floatingLeftEl = document.createElement('div');
-    this.floatingLeftEl.className = 'ya-zone-left';
+    this.floatingLeftEl.className = 'st-zone-left';
     this.floatingCenterEl = document.createElement('div');
-    this.floatingCenterEl.className = 'ya-zone-center';
+    this.floatingCenterEl.className = 'st-zone-center';
     this.floatingCenterInnerEl = document.createElement('div');
-    this.floatingCenterInnerEl.className = 'ya-zone-center-inner';
+    this.floatingCenterInnerEl.className = 'st-zone-center-inner';
     this.floatingCenterEl.appendChild(this.floatingCenterInnerEl);
     this.floatingRightEl = document.createElement('div');
-    this.floatingRightEl.className = 'ya-zone-right';
+    this.floatingRightEl.className = 'st-zone-right';
     this.floatingRootEl.append(this.floatingLeftEl, this.floatingCenterEl, this.floatingRightEl);
     this.headerStackEl.appendChild(this.floatingRootEl);
 
     // Pinned Top Summary Rows
     this.pinnedTopRootEl = document.createElement('div');
-    this.pinnedTopRootEl.className = 'ya-pinned-top-root';
+    this.pinnedTopRootEl.className = 'st-pinned-top-root';
     this.pinnedTopRootEl.hidden = true;
     this.headerStackEl.appendChild(this.pinnedTopRootEl);
 
     // Body Viewport (3 zones)
     this.bodyViewportEl = document.createElement('div');
-    this.bodyViewportEl.className = 'ya-body-viewport';
+    this.bodyViewportEl.className = 'st-body-viewport';
     this.bodyViewportEl.setAttribute('role', 'rowgroup');
 
     this.bodyLeftEl = document.createElement('div');
-    this.bodyLeftEl.className = 'ya-body-left';
+    this.bodyLeftEl.className = 'st-body-left';
     this.bodyCenterEl = document.createElement('div');
-    this.bodyCenterEl.className = 'ya-body-center';
+    this.bodyCenterEl.className = 'st-body-center';
     this.bodyCenterInnerEl = document.createElement('div');
-    this.bodyCenterInnerEl.className = 'ya-body-center-inner';
+    this.bodyCenterInnerEl.className = 'st-body-center-inner';
     this.bodyCenterEl.appendChild(this.bodyCenterInnerEl);
     this.bodyRightEl = document.createElement('div');
-    this.bodyRightEl.className = 'ya-body-right';
+    this.bodyRightEl.className = 'st-body-right';
 
     const claimBodyLeader = () => this.claimHScrollLeader('body');
     this.bodyCenterEl.addEventListener('touchstart', claimBodyLeader, { passive: true });
@@ -618,7 +618,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
 
     // Empty / Loading Overlay (scoped strictly to the body viewport so headers & filters stay usable)
     this.overlayEl = document.createElement('div');
-    this.overlayEl.className = 'ya-overlay';
+    this.overlayEl.className = 'st-overlay';
     this.overlayEl.hidden = true;
 
     this.bodyViewportEl.append(
@@ -634,19 +634,19 @@ export class DomRenderer<TData = Record<string, unknown>> {
     // scrollbar would sit below the last row inside the vertically scrolling viewport, so it is
     // hidden and this one is kept in sync with it.
     this.hScrollEl = document.createElement('div');
-    this.hScrollEl.className = 'ya-hscroll';
+    this.hScrollEl.className = 'st-hscroll';
     this.hScrollEl.setAttribute('aria-hidden', 'true');
     this.hScrollEl.hidden = true;
     this.hScrollLeftSpacerEl = document.createElement('div');
-    this.hScrollLeftSpacerEl.className = 'ya-hscroll-spacer ya-hscroll-spacer-left';
+    this.hScrollLeftSpacerEl.className = 'st-hscroll-spacer st-hscroll-spacer-left';
     this.hScrollViewportEl = document.createElement('div');
-    this.hScrollViewportEl.className = 'ya-hscroll-viewport';
+    this.hScrollViewportEl.className = 'st-hscroll-viewport';
     this.hScrollViewportEl.tabIndex = -1;
     this.hScrollInnerEl = document.createElement('div');
-    this.hScrollInnerEl.className = 'ya-hscroll-inner';
+    this.hScrollInnerEl.className = 'st-hscroll-inner';
     this.hScrollViewportEl.appendChild(this.hScrollInnerEl);
     this.hScrollRightSpacerEl = document.createElement('div');
-    this.hScrollRightSpacerEl.className = 'ya-hscroll-spacer ya-hscroll-spacer-right';
+    this.hScrollRightSpacerEl.className = 'st-hscroll-spacer st-hscroll-spacer-right';
     this.hScrollEl.append(
       this.hScrollLeftSpacerEl,
       this.hScrollViewportEl,
@@ -677,31 +677,31 @@ export class DomRenderer<TData = Record<string, unknown>> {
 
     // Pinned Bottom Summary Rows
     this.pinnedBottomRootEl = document.createElement('div');
-    this.pinnedBottomRootEl.className = 'ya-pinned-bottom-root';
+    this.pinnedBottomRootEl.className = 'st-pinned-bottom-root';
     this.pinnedBottomRootEl.hidden = true;
     this.surfaceEl.appendChild(this.pinnedBottomRootEl);
 
     // Pagination Footer
     this.paginationEl = document.createElement('div');
-    this.paginationEl.className = 'ya-pagination';
+    this.paginationEl.className = 'st-pagination';
     this.paginationEl.hidden = true;
     this.rootEl.appendChild(this.paginationEl);
 
     // Shared Popover for Column Menu / Filters
     this.popoverEl = document.createElement('div');
-    this.popoverEl.className = 'ya-popover';
-    this.popoverEl.id = `ya-popover-${popoverIdCounter}`;
+    this.popoverEl.className = 'st-popover';
+    this.popoverEl.id = `st-popover-${popoverIdCounter}`;
     if (supportsNativePopover()) {
       this.popoverEl.setAttribute('popover', 'auto');
     } else {
-      this.popoverEl.dataset.yaPopoverOpen = 'false';
+      this.popoverEl.dataset.stPopoverOpen = 'false';
       this.popoverEl.style.position = 'fixed';
     }
     this.rootEl.appendChild(this.popoverEl);
 
     this.outsideClickHandler = (e: MouseEvent) => {
       if (supportsNativePopover()) return;
-      if (this.popoverEl.dataset.yaPopoverOpen !== 'true') return;
+      if (this.popoverEl.dataset.stPopoverOpen !== 'true') return;
       const target = e.target as Node;
       if (!this.popoverEl.contains(target) && !this.activePopoverTrigger?.contains(target)) {
         this.closePopover();
@@ -710,7 +710,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
     document.addEventListener('mousedown', this.outsideClickHandler);
 
     this.keydownEscapeHandler = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && this.popoverEl.dataset.yaPopoverOpen === 'true') {
+      if (e.key === 'Escape' && this.popoverEl.dataset.stPopoverOpen === 'true') {
         this.closePopover();
       }
     };
@@ -725,7 +725,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
             this.syncStickyInset();
             // Lets focused cells scroll clear of a sticky header (scroll-margin-top)
             this.rootEl.style.setProperty(
-              '--ya-header-stack-height',
+              '--st-header-stack-height',
               `${Math.ceil(this.headerStackEl.getBoundingClientRect().height)}px`,
             );
             continue;
@@ -741,7 +741,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
           }
           const width = Math.floor(entry.contentRect.width);
           if (width > 0) {
-            this.rootEl.classList.toggle('ya-narrow', width <= NARROW_GRID_WIDTH);
+            this.rootEl.classList.toggle('st-narrow', width <= NARROW_GRID_WIDTH);
             this.callbacks.onViewportResize(width);
             this.updateHorizontalScrollbar();
           }
@@ -765,27 +765,27 @@ export class DomRenderer<TData = Record<string, unknown>> {
   }): void {
     this.applyLayout(options);
     if (options.theme === 'auto') {
-      this.rootEl.removeAttribute('data-ya-theme');
+      this.rootEl.removeAttribute('data-st-theme');
     } else {
-      this.rootEl.dataset.yaTheme = options.theme;
+      this.rootEl.dataset.stTheme = options.theme;
     }
 
     if (options.density === 'default') {
-      this.rootEl.removeAttribute('data-ya-density');
+      this.rootEl.removeAttribute('data-st-density');
     } else {
-      this.rootEl.dataset.yaDensity = options.density;
+      this.rootEl.dataset.stDensity = options.density;
     }
 
     if (options.rowHeight) {
-      this.rootEl.style.setProperty('--ya-row-height', `${options.rowHeight}px`);
+      this.rootEl.style.setProperty('--st-row-height', `${options.rowHeight}px`);
     } else {
-      this.rootEl.style.removeProperty('--ya-row-height');
+      this.rootEl.style.removeProperty('--st-row-height');
     }
 
     if (options.headerHeight) {
-      this.rootEl.style.setProperty('--ya-header-height', `${options.headerHeight}px`);
+      this.rootEl.style.setProperty('--st-header-height', `${options.headerHeight}px`);
     } else {
-      this.rootEl.style.removeProperty('--ya-header-height');
+      this.rootEl.style.removeProperty('--st-header-height');
     }
 
     this.surfaceEl.setAttribute('aria-label', options.ariaLabel ?? this.t('gridLabel'));
@@ -801,15 +801,15 @@ export class DomRenderer<TData = Record<string, unknown>> {
     const pageScroll = content && !options.maxHeight;
     const sticky = pageScroll && options.stickyHeader !== false;
 
-    if (content) this.rootEl.dataset.yaHeight = 'content';
-    else this.rootEl.removeAttribute('data-ya-height');
+    if (content) this.rootEl.dataset.stHeight = 'content';
+    else this.rootEl.removeAttribute('data-st-height');
     if (content && options.maxHeight) this.rootEl.style.maxHeight = options.maxHeight;
     else this.rootEl.style.removeProperty('max-height');
-    this.rootEl.toggleAttribute('data-ya-page-scroll', pageScroll);
-    this.rootEl.toggleAttribute('data-ya-sticky', sticky);
+    this.rootEl.toggleAttribute('data-st-page-scroll', pageScroll);
+    this.rootEl.toggleAttribute('data-st-sticky', sticky);
     const top = typeof options.stickyHeader === 'object' ? options.stickyHeader.top : undefined;
-    if (sticky && top) this.rootEl.style.setProperty('--ya-sticky-top', top);
-    else this.rootEl.style.removeProperty('--ya-sticky-top');
+    if (sticky && top) this.rootEl.style.setProperty('--st-sticky-top', top);
+    else this.rootEl.style.removeProperty('--st-sticky-top');
     this.syncStickyInset();
 
     if (pageScroll === this.pageScroll) return;
@@ -839,16 +839,16 @@ export class DomRenderer<TData = Record<string, unknown>> {
   }
 
   /**
-   * Sets `--ya-sticky-inset` to the top padding of the scroll container the sticky header
+   * Sets `--st-sticky-inset` to the top padding of the scroll container the sticky header
    * sticks in, which CSS would otherwise add to the header's `top`. The window has none.
    */
   private syncStickyInset(): void {
-    const parent = this.rootEl.hasAttribute('data-ya-sticky') ? this.getScrollParent() : null;
+    const parent = this.rootEl.hasAttribute('data-st-sticky') ? this.getScrollParent() : null;
     const padding = parent ? Number.parseFloat(getComputedStyle(parent).paddingTop) || 0 : 0;
     const value = padding > 0 ? `${padding}px` : '';
-    if (this.rootEl.style.getPropertyValue('--ya-sticky-inset') === value) return;
-    if (value) this.rootEl.style.setProperty('--ya-sticky-inset', value);
-    else this.rootEl.style.removeProperty('--ya-sticky-inset');
+    if (this.rootEl.style.getPropertyValue('--st-sticky-inset') === value) return;
+    if (value) this.rootEl.style.setProperty('--st-sticky-inset', value);
+    else this.rootEl.style.removeProperty('--st-sticky-inset');
   }
 
   /** Built-in text (see `localeText`). */
@@ -904,7 +904,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
     if (this.surfaceEl.getAttribute('role') !== nextRole) {
       this.surfaceEl.setAttribute('role', nextRole);
     }
-    this.rootEl.classList.toggle('ya-expand-on-row-click', this.callbacks.isExpandOnRowClick());
+    this.rootEl.classList.toggle('st-expand-on-row-click', this.callbacks.isExpandOnRowClick());
   }
 
   /**
@@ -992,27 +992,27 @@ export class DomRenderer<TData = Record<string, unknown>> {
 
     groupRows.forEach((rowZones, level) => {
       const rowEl = document.createElement('div');
-      rowEl.className = 'ya-header-group-row';
+      rowEl.className = 'st-header-group-row';
       rowEl.setAttribute('role', 'row');
       rowEl.setAttribute('aria-rowindex', String(level + 1));
 
       const leftEl = document.createElement('div');
-      leftEl.className = 'ya-zone-left';
+      leftEl.className = 'st-zone-left';
       const centerEl = document.createElement('div');
-      centerEl.className = 'ya-zone-center';
+      centerEl.className = 'st-zone-center';
       const centerInnerEl = document.createElement('div');
-      centerInnerEl.className = 'ya-zone-center-inner';
+      centerInnerEl.className = 'st-zone-center-inner';
       centerInnerEl.style.width = `${centerWidth}px`;
       centerEl.appendChild(centerInnerEl);
       const rightEl = document.createElement('div');
-      rightEl.className = 'ya-zone-right';
+      rightEl.className = 'st-zone-right';
 
       const fillSpans = (spans: HeaderGroupRowZones['left'], container: HTMLElement) => {
         for (const span of spans) {
           const cell = document.createElement('div');
-          cell.className = 'ya-header-group-cell';
+          cell.className = 'st-header-group-cell';
           if (!span.groupId) {
-            cell.classList.add('ya-header-group-empty');
+            cell.classList.add('st-header-group-empty');
           } else {
             cell.setAttribute('role', 'columnheader');
             cell.setAttribute('aria-colspan', String(span.colIds.length));
@@ -1059,9 +1059,9 @@ export class DomRenderer<TData = Record<string, unknown>> {
 
   private refreshCachedSyncCenterEls(): void {
     this.cachedSyncCenterEls = [
-      ...this.headerGroupsRootEl.querySelectorAll<HTMLElement>('.ya-zone-center'),
-      ...this.pinnedTopRootEl.querySelectorAll<HTMLElement>('.ya-zone-center'),
-      ...this.pinnedBottomRootEl.querySelectorAll<HTMLElement>('.ya-zone-center'),
+      ...this.headerGroupsRootEl.querySelectorAll<HTMLElement>('.st-zone-center'),
+      ...this.pinnedTopRootEl.querySelectorAll<HTMLElement>('.st-zone-center'),
+      ...this.pinnedBottomRootEl.querySelectorAll<HTMLElement>('.st-zone-center'),
     ];
   }
 
@@ -1107,20 +1107,20 @@ export class DomRenderer<TData = Record<string, unknown>> {
 
     rows.forEach((pinnedRow, pinnedIdx) => {
       const wrap = document.createElement('div');
-      wrap.className = 'ya-pinned-row-wrap';
+      wrap.className = 'st-pinned-row-wrap';
       wrap.setAttribute('role', 'row');
       wrap.setAttribute('aria-rowindex', String(firstAriaRowIndex + pinnedIdx));
 
       const leftZone = document.createElement('div');
-      leftZone.className = 'ya-zone-left';
+      leftZone.className = 'st-zone-left';
       const centerZone = document.createElement('div');
-      centerZone.className = 'ya-zone-center';
+      centerZone.className = 'st-zone-center';
       const centerInner = document.createElement('div');
-      centerInner.className = 'ya-zone-center-inner';
+      centerInner.className = 'st-zone-center-inner';
       centerInner.style.width = `${centerWidth}px`;
       centerZone.appendChild(centerInner);
       const rightZone = document.createElement('div');
-      rightZone.className = 'ya-zone-right';
+      rightZone.className = 'st-zone-right';
 
       const dummyNode: RowNode<TData> = {
         id: pinnedRow.id,
@@ -1137,17 +1137,17 @@ export class DomRenderer<TData = Record<string, unknown>> {
       ) => {
         if (cols.length === 0) return;
         const rowEl = document.createElement('div');
-        rowEl.className = 'ya-row ya-row-pinned-summary';
+        rowEl.className = 'st-row st-row-pinned-summary';
 
         cols.forEach((col, localIdx) => {
           const cell = document.createElement('div');
-          cell.className = 'ya-cell';
+          cell.className = 'st-cell';
           cell.setAttribute('role', 'gridcell');
           cell.setAttribute('aria-colindex', String(colStart + localIdx + 1));
-          cell.dataset.yaColId = col.colId;
+          cell.dataset.stColId = col.colId;
           cell.style.width = `${col.width}px`;
-          if (col.align === 'right') cell.classList.add('ya-cell-align-right');
-          if (col.align === 'center') cell.classList.add('ya-cell-align-center');
+          if (col.align === 'right') cell.classList.add('st-cell-align-right');
+          if (col.align === 'center') cell.classList.add('st-cell-align-center');
 
           if (!col.isSelectionColumn && !col.isDetailColumn) {
             let text = '';
@@ -1158,7 +1158,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
               text = getFormattedCellValue(dummyNode, col, raw, api);
             }
             const span = document.createElement('span');
-            span.className = 'ya-cell-value';
+            span.className = 'st-cell-value';
             span.textContent = text;
             cell.appendChild(span);
           }
@@ -1185,7 +1185,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
   }
 
   /**
-   * Row height used for virtualization. Reads the effective `--ya-row-height` so a theme
+   * Row height used for virtualization. Reads the effective `--st-row-height` so a theme
    * that overrides the token in CSS keeps the scroll math in step with the rendered rows;
    * falls back to the option/density value when the token cannot be read.
    */
@@ -1193,7 +1193,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
     // Let layout resolve the token (rem, em, calc(), ...) to pixels
     if (!this.rowHeightProbeEl) {
       this.rowHeightProbeEl = document.createElement('div');
-      this.rowHeightProbeEl.className = 'ya-row-height-probe';
+      this.rowHeightProbeEl.className = 'st-row-height-probe';
       this.rowHeightProbeEl.setAttribute('aria-hidden', 'true');
       this.rootEl.appendChild(this.rowHeightProbeEl);
     }
@@ -1201,7 +1201,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
     if (measured > 0) return measured;
     // No layout (e.g. not attached yet): accept a plain px token, else the configured value
     if (typeof getComputedStyle === 'function') {
-      const token = getComputedStyle(this.rootEl).getPropertyValue('--ya-row-height').trim();
+      const token = getComputedStyle(this.rootEl).getPropertyValue('--st-row-height').trim();
       const px = /^(\d+(?:\.\d+)?)px$/.exec(token);
       if (px && Number(px[1]) > 0) return Number(px[1]);
     }
@@ -1221,8 +1221,8 @@ export class DomRenderer<TData = Record<string, unknown>> {
   /** Gives the row's elements its `getRowHeight` (the CSS row height follows the variable). */
   private applyRowHeight(rowEl: HTMLElement, node: RowNode<TData>): void {
     const h = this.callbacks.getRowHeight(node);
-    if (h !== undefined) rowEl.style.setProperty('--ya-row-height', `${h}px`);
-    else rowEl.style.removeProperty('--ya-row-height');
+    if (h !== undefined) rowEl.style.setProperty('--st-row-height', `${h}px`);
+    else rowEl.style.removeProperty('--st-row-height');
   }
 
   private getEstimatedRowSlotHeight(node: RowNode<TData>, hasAutoHeight: boolean): number {
@@ -1276,7 +1276,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
 
   /** Height the sticky header covers at the top of the page viewport. */
   private stickyHeaderHeight(): number {
-    if (!this.rootEl.hasAttribute('data-ya-sticky')) return 0;
+    if (!this.rootEl.hasAttribute('data-st-sticky')) return 0;
     const top = Number.parseFloat(getComputedStyle(this.headerStackEl).top) || 0;
     // A sticky `top` counts from the scroll container's content box, below its top padding
     const parent = this.getScrollParent();
@@ -1493,15 +1493,15 @@ export class DomRenderer<TData = Record<string, unknown>> {
         entry.rowIdx = win.start + idx;
       }
       const rowEls = this.bodyViewportEl.querySelectorAll<HTMLElement>(
-        `.ya-row[data-ya-row-id="${escapeAttr(node.id)}"]`,
+        `.st-row[data-st-row-id="${escapeAttr(node.id)}"]`,
       );
       for (const rowEl of rowEls) {
         this.applyRowHeight(rowEl, node);
-        rowEl.classList.toggle('ya-row-selected', node.selected);
+        rowEl.classList.toggle('st-row-selected', node.selected);
         if (rowEl.getAttribute('role') === 'row') {
           rowEl.setAttribute('aria-selected', node.selected ? 'true' : 'false');
         }
-        const cb = rowEl.querySelector<HTMLInputElement>('.ya-checkbox');
+        const cb = rowEl.querySelector<HTMLInputElement>('.st-checkbox');
         if (cb && cb.checked !== node.selected) {
           cb.checked = node.selected;
         }
@@ -1544,7 +1544,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
       const cellEl =
         entry?.cellElsByColId.get(colId) ??
         this.bodyViewportEl.querySelector<HTMLDivElement>(
-          `.ya-row[data-ya-row-id="${escapeAttr(rowId)}"] .ya-cell[data-ya-col-id="${escapeAttr(colId)}"]`,
+          `.st-row[data-st-row-id="${escapeAttr(rowId)}"] .st-cell[data-st-col-id="${escapeAttr(colId)}"]`,
         );
       if (!cellEl) continue;
 
@@ -1613,10 +1613,10 @@ export class DomRenderer<TData = Record<string, unknown>> {
     const active = document.activeElement;
     const focusInside =
       active instanceof HTMLElement && active !== cellEl && cellEl.contains(active);
-    const focusedAction = focusInside ? active.dataset.yaAction : undefined;
+    const focusedAction = focusInside ? active.dataset.stAction : undefined;
 
     if (!updateInPlace) cellEl.innerHTML = '';
-    cellEl.classList.toggle('ya-cell-editable', this.callbacks.isCellEditable(node, col));
+    cellEl.classList.toggle('st-cell-editable', this.callbacks.isCellEditable(node, col));
     this.populateBodyCellContent(
       cellEl,
       node,
@@ -1629,24 +1629,24 @@ export class DomRenderer<TData = Record<string, unknown>> {
       const same =
         focusedAction !== undefined
           ? cellEl.querySelector<HTMLElement>(
-              `[data-ya-action="${escapeAttr(focusedAction)}"]:not(:disabled)`,
+              `[data-st-action="${escapeAttr(focusedAction)}"]:not(:disabled)`,
             )
           : null;
       (same ?? cellEl).focus();
     }
 
     // Re-trigger flash animation cleanly if enabled
-    cellEl.classList.remove('ya-cell-flash-up', 'ya-cell-flash-down', 'ya-cell-flash-change');
+    cellEl.classList.remove('st-cell-flash-up', 'st-cell-flash-down', 'st-cell-flash-change');
     if (flash) {
       void cellEl.offsetWidth;
-      if (flash === 'up') cellEl.classList.add('ya-cell-flash-up');
-      else if (flash === 'down') cellEl.classList.add('ya-cell-flash-down');
-      else cellEl.classList.add('ya-cell-flash-change');
+      if (flash === 'up') cellEl.classList.add('st-cell-flash-up');
+      else if (flash === 'down') cellEl.classList.add('st-cell-flash-down');
+      else cellEl.classList.add('st-cell-flash-change');
     }
   }
 
   updateHeaderCheckboxState(): void {
-    const cb = this.headerRootEl.querySelector<HTMLInputElement>('.ya-checkbox');
+    const cb = this.headerRootEl.querySelector<HTMLInputElement>('.st-checkbox');
     if (!cb) return;
     const state = this.callbacks.getHeaderCheckboxState();
     cb.checked = state === 'checked';
@@ -1665,15 +1665,15 @@ export class DomRenderer<TData = Record<string, unknown>> {
       byId.set(node.id, node.selected);
     }
     for (const rowEl of this.bodyViewportEl.querySelectorAll<HTMLElement>(
-      '.ya-row[data-ya-row-id]',
+      '.st-row[data-st-row-id]',
     )) {
-      const id = rowEl.dataset.yaRowId!;
+      const id = rowEl.dataset.stRowId!;
       const selected = byId.get(id) ?? false;
-      rowEl.classList.toggle('ya-row-selected', selected);
+      rowEl.classList.toggle('st-row-selected', selected);
       if (rowEl.getAttribute('role') === 'row') {
         rowEl.setAttribute('aria-selected', selected ? 'true' : 'false');
       }
-      const cb = rowEl.querySelector<HTMLInputElement>('.ya-checkbox');
+      const cb = rowEl.querySelector<HTMLInputElement>('.st-checkbox');
       if (cb && cb.checked !== selected) {
         cb.checked = selected;
       }
@@ -1697,12 +1697,12 @@ export class DomRenderer<TData = Record<string, unknown>> {
       this.toolbarEl.innerHTML = '';
 
       const box = document.createElement('div');
-      box.className = 'ya-search-box';
+      box.className = 'st-search-box';
       box.innerHTML = SEARCH_ICON_SVG;
 
       const input = document.createElement('input');
       input.type = 'search';
-      input.className = 'ya-search-input';
+      input.className = 'st-search-input';
       input.autocomplete = 'off';
       input.spellcheck = false;
       input.addEventListener('input', () => {
@@ -1730,7 +1730,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
 
       const clearBtn = document.createElement('button');
       clearBtn.type = 'button';
-      clearBtn.className = 'ya-search-clear';
+      clearBtn.className = 'st-search-clear';
       clearBtn.setAttribute('aria-label', this.t('clearSearch'));
       clearBtn.textContent = '×';
       clearBtn.hidden = true;
@@ -1745,14 +1745,14 @@ export class DomRenderer<TData = Record<string, unknown>> {
       box.append(input, clearBtn);
 
       const meta = document.createElement('div');
-      meta.className = 'ya-toolbar-meta';
+      meta.className = 'st-toolbar-meta';
 
       const countSpan = document.createElement('span');
-      countSpan.className = 'ya-result-count';
+      countSpan.className = 'st-result-count';
 
       const clearFiltersBtn = document.createElement('button');
       clearFiltersBtn.type = 'button';
-      clearFiltersBtn.className = 'ya-clear-filters-btn';
+      clearFiltersBtn.className = 'st-clear-filters-btn';
       clearFiltersBtn.textContent = this.t('clearFilters');
       clearFiltersBtn.hidden = true;
       clearFiltersBtn.addEventListener('click', () => {
@@ -1761,7 +1761,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
 
       const chooserBtn = document.createElement('button');
       chooserBtn.type = 'button';
-      chooserBtn.className = 'ya-toolbar-btn ya-column-chooser-btn';
+      chooserBtn.className = 'st-toolbar-btn st-column-chooser-btn';
       chooserBtn.textContent = this.t('columns');
       chooserBtn.addEventListener('click', (e) => {
         e.stopPropagation();
@@ -1770,7 +1770,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
 
       const exportBtn = document.createElement('button');
       exportBtn.type = 'button';
-      exportBtn.className = 'ya-toolbar-btn ya-export-csv-btn';
+      exportBtn.className = 'st-toolbar-btn st-export-csv-btn';
       exportBtn.textContent = this.t('exportCsv');
       exportBtn.addEventListener('click', () => {
         this.callbacks.onExportCsv();
@@ -1778,13 +1778,13 @@ export class DomRenderer<TData = Record<string, unknown>> {
 
       const expandAllBtn = document.createElement('button');
       expandAllBtn.type = 'button';
-      expandAllBtn.className = 'ya-toolbar-btn ya-expand-all-btn';
+      expandAllBtn.className = 'st-toolbar-btn st-expand-all-btn';
       expandAllBtn.textContent = this.t('expandAll');
       expandAllBtn.addEventListener('click', () => this.callbacks.onExpandAllTreeNodes());
 
       const collapseAllBtn = document.createElement('button');
       collapseAllBtn.type = 'button';
-      collapseAllBtn.className = 'ya-toolbar-btn ya-collapse-all-btn';
+      collapseAllBtn.className = 'st-toolbar-btn st-collapse-all-btn';
       collapseAllBtn.textContent = this.t('collapseAll');
       collapseAllBtn.addEventListener('click', () => this.callbacks.onCollapseAllTreeNodes());
 
@@ -1894,17 +1894,17 @@ export class DomRenderer<TData = Record<string, unknown>> {
     filterModel: FilterModel,
   ): HTMLDivElement {
     const cell = document.createElement('div');
-    cell.className = 'ya-header-cell';
+    cell.className = 'st-header-cell';
     cell.setAttribute('role', 'columnheader');
     cell.setAttribute('aria-colindex', String(flatIndex + 1));
-    cell.dataset.yaColId = col.colId;
-    cell.dataset.yaRowIndex = '-1';
-    cell.dataset.yaColIndex = String(flatIndex);
+    cell.dataset.stColId = col.colId;
+    cell.dataset.stRowIndex = '-1';
+    cell.dataset.stColIndex = String(flatIndex);
     cell.tabIndex = -1;
     cell.style.width = `${col.width}px`;
 
-    if (col.align === 'right') cell.classList.add('ya-header-align-right');
-    if (col.align === 'center') cell.classList.add('ya-header-align-center');
+    if (col.align === 'right') cell.classList.add('st-header-align-right');
+    if (col.align === 'center') cell.classList.add('st-header-align-center');
     if (col.headerClass) {
       const classes = Array.isArray(col.headerClass) ? col.headerClass : col.headerClass.split(' ');
       for (const cls of classes) {
@@ -1918,7 +1918,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
       if (selCfg?.mode === 'multiple' && selCfg.headerCheckbox) {
         const cb = document.createElement('input');
         cb.type = 'checkbox';
-        cb.className = 'ya-checkbox';
+        cb.className = 'st-checkbox';
         cb.setAttribute('aria-label', this.t('selectAllRows'));
         const state = this.callbacks.getHeaderCheckboxState();
         cb.checked = state === 'checked';
@@ -1942,13 +1942,13 @@ export class DomRenderer<TData = Record<string, unknown>> {
     }
 
     const content = document.createElement('div');
-    content.className = 'ya-header-content';
+    content.className = 'st-header-content';
 
     if (
       this.callbacks.getTreeExpandAllControl()?.header &&
       col.colId === this.callbacks.getTreeColumnId()
     ) {
-      cell.classList.add('ya-header-has-expand-all');
+      cell.classList.add('st-header-has-expand-all');
       const expandAllBtn = this.createTreeExpandAllButton();
       content.appendChild(expandAllBtn);
     }
@@ -1956,21 +1956,21 @@ export class DomRenderer<TData = Record<string, unknown>> {
     if (col.sortable) {
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = 'ya-header-sort-btn';
+      btn.className = 'st-header-sort-btn';
 
       const label = document.createElement('span');
-      label.className = 'ya-header-label';
+      label.className = 'st-header-label';
       label.textContent = col.headerName;
 
       const sortIcon = document.createElement('span');
-      sortIcon.className = 'ya-sort-indicator';
+      sortIcon.className = 'st-sort-indicator';
       sortIcon.setAttribute('aria-hidden', 'true');
 
       btn.append(label, sortIcon);
 
       if (sortEntry && sortModel.length > 1) {
         const badge = document.createElement('span');
-        badge.className = 'ya-sort-order';
+        badge.className = 'st-sort-order';
         badge.setAttribute('aria-hidden', 'true');
         badge.textContent = String(sortIndex + 1);
         btn.appendChild(badge);
@@ -1983,7 +1983,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
       content.appendChild(btn);
     } else {
       const label = document.createElement('span');
-      label.className = 'ya-header-label ya-header-static';
+      label.className = 'st-header-label st-header-static';
       label.textContent = col.headerName;
       content.appendChild(label);
     }
@@ -1992,17 +1992,17 @@ export class DomRenderer<TData = Record<string, unknown>> {
 
     // Filter + Column Menu buttons
     const actions = document.createElement('div');
-    actions.className = 'ya-header-actions';
+    actions.className = 'st-header-actions';
 
     const filterType = resolveColumnFilterType(col);
     if (filterType) {
       const filterBtn = document.createElement('button');
       filterBtn.type = 'button';
-      filterBtn.className = 'ya-header-icon-btn ya-filter-btn';
+      filterBtn.className = 'st-header-icon-btn st-filter-btn';
       filterBtn.setAttribute('aria-label', this.t('filterColumn', { column: col.headerName }));
       filterBtn.innerHTML = FILTER_ICON_SVG;
       if (filterModel[col.colId]) {
-        filterBtn.classList.add('ya-active');
+        filterBtn.classList.add('st-active');
       }
       filterBtn.addEventListener('click', (e) => {
         e.stopPropagation();
@@ -2013,7 +2013,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
 
     const menuBtn = document.createElement('button');
     menuBtn.type = 'button';
-    menuBtn.className = 'ya-header-icon-btn ya-menu-btn';
+    menuBtn.className = 'st-header-icon-btn st-menu-btn';
     menuBtn.setAttribute('aria-label', this.t('columnActions', { column: col.headerName }));
     menuBtn.innerHTML = MENU_ICON_SVG;
     menuBtn.addEventListener('click', (e) => {
@@ -2028,12 +2028,12 @@ export class DomRenderer<TData = Record<string, unknown>> {
     if (col.movable) {
       cell.draggable = true;
       cell.addEventListener('dragstart', (e) => {
-        if ((e.target as HTMLElement)?.closest('.ya-resize-handle')) {
+        if ((e.target as HTMLElement)?.closest('.st-resize-handle')) {
           e.preventDefault();
           return;
         }
         this.draggedColId = col.colId;
-        cell.classList.add('ya-dragging');
+        cell.classList.add('st-dragging');
         e.dataTransfer?.setData('text/plain', col.colId);
         if (e.dataTransfer) {
           e.dataTransfer.effectAllowed = 'move';
@@ -2041,7 +2041,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
       });
       cell.addEventListener('dragend', () => {
         this.draggedColId = null;
-        cell.classList.remove('ya-dragging');
+        cell.classList.remove('st-dragging');
         this.clearDropIndicators();
       });
       cell.addEventListener('dragover', (e) => {
@@ -2051,10 +2051,10 @@ export class DomRenderer<TData = Record<string, unknown>> {
         const rect = cell.getBoundingClientRect();
         const isRightHalf = e.clientX > rect.left + rect.width / 2;
         this.clearDropIndicators();
-        cell.classList.add(isRightHalf ? 'ya-drop-right' : 'ya-drop-left');
+        cell.classList.add(isRightHalf ? 'st-drop-right' : 'st-drop-left');
       });
       cell.addEventListener('dragleave', () => {
-        cell.classList.remove('ya-drop-left', 'ya-drop-right');
+        cell.classList.remove('st-drop-left', 'st-drop-right');
       });
       cell.addEventListener('drop', (e) => {
         e.preventDefault();
@@ -2079,7 +2079,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
     // Column Resize Handle
     if (col.resizable) {
       const handle = document.createElement('div');
-      handle.className = 'ya-resize-handle';
+      handle.className = 'st-resize-handle';
       handle.setAttribute('aria-hidden', 'true');
       handle.addEventListener('dblclick', (e) => {
         e.stopPropagation();
@@ -2092,7 +2092,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
         const startWidth = col.width;
         let lastX = startX;
         let frame: number | null = null;
-        handle.classList.add('ya-resizing');
+        handle.classList.add('st-resizing');
         // Capture keeps move/up events coming even if the pointer leaves the window
         try {
           handle.setPointerCapture?.(e.pointerId);
@@ -2110,7 +2110,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
           });
         };
         const finish = (endEvent: PointerEvent) => {
-          handle.classList.remove('ya-resizing');
+          handle.classList.remove('st-resizing');
           window.removeEventListener('pointermove', onMove);
           window.removeEventListener('pointerup', finish);
           window.removeEventListener('pointercancel', finish);
@@ -2135,8 +2135,8 @@ export class DomRenderer<TData = Record<string, unknown>> {
   }
 
   private clearDropIndicators(): void {
-    for (const el of this.headerRootEl.querySelectorAll('.ya-drop-left, .ya-drop-right')) {
-      el.classList.remove('ya-drop-left', 'ya-drop-right');
+    for (const el of this.headerRootEl.querySelectorAll('.st-drop-left, .st-drop-right')) {
+      el.classList.remove('st-drop-left', 'st-drop-right');
     }
   }
 
@@ -2191,13 +2191,13 @@ export class DomRenderer<TData = Record<string, unknown>> {
     const buildZone = (cols: ResolvedColDef<TData, unknown>[], container: HTMLElement) => {
       for (const col of cols) {
         const cell = document.createElement('div');
-        cell.className = 'ya-floating-cell';
+        cell.className = 'st-floating-cell';
         cell.style.width = `${col.width}px`;
 
         const filterType = col.floatingFilter ? resolveColumnFilterType(col) : null;
         if (filterType === 'set') {
           const select = document.createElement('select');
-          select.className = 'ya-floating-select';
+          select.className = 'st-floating-select';
           select.setAttribute('aria-label', this.t('filterColumn', { column: col.headerName }));
           select.addEventListener('change', () => {
             if (select.value === FLOATING_MULTI_VALUE) return;
@@ -2210,7 +2210,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
           cell.appendChild(select);
         } else if (filterType) {
           const input = document.createElement('input');
-          input.className = 'ya-floating-input';
+          input.className = 'st-floating-input';
           // Number filters take text so comparisons like "<20" or "10-20" can be typed
           input.type = filterType === 'date' ? 'date' : 'text';
           if (filterType === 'number') {
@@ -2312,25 +2312,25 @@ export class DomRenderer<TData = Record<string, unknown>> {
     for (const [colId, cell] of this.floatingSummaryCells.entries()) {
       const model = filterModel[colId];
       const text = model ? describeFilterModel(model, this.callbacks.translate) : '';
-      const existing = cell.querySelector<HTMLElement>(':scope > .ya-floating-summary');
+      const existing = cell.querySelector<HTMLElement>(':scope > .st-floating-summary');
       if (!model) {
         existing?.remove();
         continue;
       }
-      if (existing?.dataset.yaSummary === text) continue;
+      if (existing?.dataset.stSummary === text) continue;
       existing?.remove();
       const col = this.callbacks.getAllColumns().find((c) => c.colId === colId);
       const header = col?.headerName ?? colId;
       const chip = document.createElement('span');
-      chip.className = 'ya-floating-summary';
-      chip.dataset.yaSummary = text;
+      chip.className = 'st-floating-summary';
+      chip.dataset.stSummary = text;
       const label = document.createElement('span');
-      label.className = 'ya-floating-summary-text';
+      label.className = 'st-floating-summary-text';
       label.textContent = text;
       label.title = `${header}: ${text}`;
       const clear = document.createElement('button');
       clear.type = 'button';
-      clear.className = 'ya-floating-summary-clear';
+      clear.className = 'st-floating-summary-clear';
       clear.setAttribute('aria-label', this.t('clearColumnFilter', { column: header }));
       clear.textContent = '×';
       clear.addEventListener('click', () => this.callbacks.onColumnFilterChange(colId, null));
@@ -2355,8 +2355,8 @@ export class DomRenderer<TData = Record<string, unknown>> {
     const values = single !== null && !distinct.includes(single) ? [single, ...distinct] : distinct;
     const optionKeys = ['', ...(multi ? [FLOATING_MULTI_VALUE] : []), ...values];
     const signature = `${multi ?? ''}\u0001${optionKeys.join('\u0001')}`;
-    if (select.dataset.yaOptions !== signature) {
-      select.dataset.yaOptions = signature;
+    if (select.dataset.stOptions !== signature) {
+      select.dataset.stOptions = signature;
       select.innerHTML = '';
       const add = (value: string, text: string, hidden = false) => {
         const opt = document.createElement('option');
@@ -2371,7 +2371,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
       for (const v of values) add(v, this.setValueLabel(v));
     }
     select.value = multi ? FLOATING_MULTI_VALUE : (single ?? '');
-    select.classList.toggle('ya-floating-active', Boolean(setValues));
+    select.classList.toggle('st-floating-active', Boolean(setValues));
   }
 
   renderBody(cellChanges?: Map<string, CellChangePatch>, mode: RenderBodyMode = 'full'): void {
@@ -2408,7 +2408,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
       if (cell) return cell;
     }
     return this.bodyViewportEl.querySelector<HTMLDivElement>(
-      `.ya-row[data-ya-row-id="${escapeAttr(rowId)}"] .ya-cell[data-ya-col-id="${escapeAttr(colId)}"]`,
+      `.st-row[data-st-row-id="${escapeAttr(rowId)}"] .st-cell[data-st-col-id="${escapeAttr(colId)}"]`,
     );
   }
 
@@ -2459,8 +2459,8 @@ export class DomRenderer<TData = Record<string, unknown>> {
     const makeSpacer = (cols: ResolvedColDef<TData, unknown>[]) => {
       if (cols.length === 0) return null;
       const sp = document.createElement('div');
-      sp.className = 'ya-detail-spacer';
-      sp.dataset.yaDetailFor = entry.rowId;
+      sp.className = 'st-detail-spacer';
+      sp.dataset.stDetailFor = entry.rowId;
       return sp;
     };
     entry.leftSpacerEl = makeSpacer(zones.left);
@@ -2518,12 +2518,12 @@ export class DomRenderer<TData = Record<string, unknown>> {
     let focusedCellKey: { rowId: string; colId: string; isCheckbox: boolean } | null = null;
     const activeEl = document.activeElement;
     if (activeEl instanceof HTMLElement && this.bodyViewportEl.contains(activeEl)) {
-      const cellEl = activeEl.closest<HTMLElement>('[data-ya-col-id]');
-      const rowEl = activeEl.closest<HTMLElement>('[data-ya-row-id]');
-      if (cellEl?.dataset.yaColId && rowEl?.dataset.yaRowId) {
+      const cellEl = activeEl.closest<HTMLElement>('[data-st-col-id]');
+      const rowEl = activeEl.closest<HTMLElement>('[data-st-row-id]');
+      if (cellEl?.dataset.stColId && rowEl?.dataset.stRowId) {
         focusedCellKey = {
-          rowId: rowEl.dataset.yaRowId,
-          colId: cellEl.dataset.yaColId,
+          rowId: rowEl.dataset.stRowId,
+          colId: cellEl.dataset.stColId,
           isCheckbox: activeEl instanceof HTMLInputElement && activeEl.type === 'checkbox',
         };
       }
@@ -2572,7 +2572,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
       msg.textContent = errorMessage;
       const retryBtn = document.createElement('button');
       retryBtn.type = 'button';
-      retryBtn.className = 'ya-btn ya-btn-primary';
+      retryBtn.className = 'st-btn st-btn-primary';
       retryBtn.textContent = this.t('retry');
       retryBtn.addEventListener('click', () => this.callbacks.onRetryServerSide());
       this.overlayEl.append(msg, retryBtn);
@@ -2603,7 +2603,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
       if (totalRows > 0) {
         const clearBtn = document.createElement('button');
         clearBtn.type = 'button';
-        clearBtn.className = 'ya-btn';
+        clearBtn.className = 'st-btn';
         clearBtn.textContent = this.t('clearFilters');
         clearBtn.addEventListener('click', () => this.callbacks.onClearAllFilters());
         this.overlayEl.appendChild(clearBtn);
@@ -2719,21 +2719,21 @@ export class DomRenderer<TData = Record<string, unknown>> {
         entry.node = node;
         entry.rowIdx = rowIdx;
         for (const rowEl of entry.linkedRows) {
-          rowEl.classList.toggle('ya-row-auto-height', hasAutoHeight);
-          rowEl.classList.toggle('ya-row-even', rowIdx % 2 === 1);
-          rowEl.classList.toggle('ya-row-selected', node.selected);
-          rowEl.dataset.yaRowIndex = String(rowIdx);
+          rowEl.classList.toggle('st-row-auto-height', hasAutoHeight);
+          rowEl.classList.toggle('st-row-even', rowIdx % 2 === 1);
+          rowEl.classList.toggle('st-row-selected', node.selected);
+          rowEl.dataset.stRowIndex = String(rowIdx);
           this.applyRowHeight(rowEl, node);
           if (rowEl.getAttribute('role') === 'row') {
             rowEl.setAttribute('aria-rowindex', String(firstBodyAriaRow + rowIdx));
             rowEl.setAttribute('aria-selected', node.selected ? 'true' : 'false');
           }
-          const cb = rowEl.querySelector<HTMLInputElement>('.ya-checkbox');
+          const cb = rowEl.querySelector<HTMLInputElement>('.st-checkbox');
           if (cb) {
             if (cb.checked !== node.selected) cb.checked = node.selected;
             cb.setAttribute('aria-label', this.t('selectRow', { index: rowIdx + 1 }));
           }
-          const toggleBtn = rowEl.querySelector<HTMLButtonElement>('.ya-detail-toggle-btn');
+          const toggleBtn = rowEl.querySelector<HTMLButtonElement>('.st-detail-toggle-btn');
           if (toggleBtn) {
             toggleBtn.setAttribute('aria-expanded', shouldBeExpanded ? 'true' : 'false');
             toggleBtn.setAttribute(
@@ -2744,7 +2744,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
         }
         this.syncCenterCells(entry, zones.center, centerOffset);
         for (const cellEl of entry.cellElsByColId.values()) {
-          cellEl.dataset.yaRowIndex = String(rowIdx);
+          cellEl.dataset.stRowIndex = String(rowIdx);
         }
         this.syncTreeRowState(entry);
 
@@ -2861,7 +2861,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
       const targetCell = this.findBodyCell(focusedCellKey.rowId, focusedCellKey.colId);
       if (targetCell) {
         if (focusedCellKey.isCheckbox) {
-          const cb = targetCell.querySelector<HTMLInputElement>('.ya-checkbox');
+          const cb = targetCell.querySelector<HTMLInputElement>('.st-checkbox');
           cb?.focus({ preventScroll: true });
         } else {
           targetCell.tabIndex = 0;
@@ -2872,7 +2872,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
     }
     if (!restored && !this.surfaceEl.querySelector('[tabindex="0"]')) {
       const firstCell = this.surfaceEl.querySelector<HTMLElement>(
-        `[data-ya-row-index="${win.start}"][data-ya-col-index="0"]`,
+        `[data-st-row-index="${win.start}"][data-st-col-index="0"]`,
       );
       if (firstCell) {
         firstCell.tabIndex = 0;
@@ -2928,23 +2928,23 @@ export class DomRenderer<TData = Record<string, unknown>> {
       const cols = win ? zoneCols.slice(win.start, win.end) : zoneCols;
       const colStartIndex = win ? zoneStartIndex + win.start : zoneStartIndex;
       const rowEl = document.createElement('div');
-      rowEl.className = 'ya-row';
-      if (hasAutoHeight) rowEl.classList.add('ya-row-auto-height');
-      if (rowIdx % 2 === 1) rowEl.classList.add('ya-row-even');
-      if (node.selected) rowEl.classList.add('ya-row-selected');
+      rowEl.className = 'st-row';
+      if (hasAutoHeight) rowEl.classList.add('st-row-auto-height');
+      if (rowIdx % 2 === 1) rowEl.classList.add('st-row-even');
+      if (node.selected) rowEl.classList.add('st-row-selected');
       rowEl.setAttribute('role', 'row');
       rowEl.setAttribute('aria-rowindex', String(firstBodyAriaRow + rowIdx));
       rowEl.setAttribute('aria-selected', node.selected ? 'true' : 'false');
-      rowEl.dataset.yaRowId = node.id;
+      rowEl.dataset.stRowId = node.id;
       // The same displayed-row index as the row's cells carry
-      rowEl.dataset.yaRowIndex = String(rowIdx);
+      rowEl.dataset.stRowIndex = String(rowIdx);
       this.applyRowHeight(rowEl, node);
 
       rowEl.addEventListener('mouseenter', () => {
-        for (const el of entry.linkedRows) el.classList.add('ya-row-hovered');
+        for (const el of entry.linkedRows) el.classList.add('st-row-hovered');
       });
       rowEl.addEventListener('mouseleave', () => {
-        for (const el of entry.linkedRows) el.classList.remove('ya-row-hovered');
+        for (const el of entry.linkedRows) el.classList.remove('st-row-hovered');
       });
       rowEl.addEventListener('click', (e) => {
         this.callbacks.onRowClick(entry.node, e);
@@ -2995,8 +2995,8 @@ export class DomRenderer<TData = Record<string, unknown>> {
     const isTree = this.callbacks.isTreeDataEnabled();
     const node = entry.node;
     for (const rowEl of entry.linkedRows) {
-      rowEl.classList.toggle('ya-row-tree-parent', isTree && Boolean(node.hasChildren));
-      rowEl.classList.toggle('ya-row-tree-group', isTree && Boolean(node.isGroupRow));
+      rowEl.classList.toggle('st-row-tree-parent', isTree && Boolean(node.hasChildren));
+      rowEl.classList.toggle('st-row-tree-group', isTree && Boolean(node.isGroupRow));
       if (rowEl.getAttribute('role') === 'row') {
         if (isTree) {
           rowEl.setAttribute('aria-level', String((node.treeLevel ?? 0) + 1));
@@ -3020,17 +3020,17 @@ export class DomRenderer<TData = Record<string, unknown>> {
     if (!isTree || !treeColId) return;
     const cellEl = entry.cellElsByColId.get(treeColId);
     if (!cellEl) return;
-    const wrap = cellEl.querySelector<HTMLDivElement>(':scope > .ya-tree-cell-wrap');
+    const wrap = cellEl.querySelector<HTMLDivElement>(':scope > .st-tree-cell-wrap');
     if (!wrap) return;
     const node = entry.node;
     const level = node.treeLevel ?? 0;
     const indentPx = this.callbacks.getTreeIndentPx();
-    wrap.style.setProperty('--ya-tree-level', String(level));
-    wrap.style.setProperty('--ya-tree-indent', `${indentPx}px`);
-    wrap.classList.toggle('ya-tree-has-guides', level > 0);
+    wrap.style.setProperty('--st-tree-level', String(level));
+    wrap.style.setProperty('--st-tree-indent', `${indentPx}px`);
+    wrap.classList.toggle('st-tree-has-guides', level > 0);
 
-    const existingBtn = wrap.querySelector<HTMLButtonElement>(':scope > .ya-tree-toggle-btn');
-    const existingSpacer = wrap.querySelector<HTMLSpanElement>(':scope > .ya-tree-leaf-spacer');
+    const existingBtn = wrap.querySelector<HTMLButtonElement>(':scope > .st-tree-toggle-btn');
+    const existingSpacer = wrap.querySelector<HTMLSpanElement>(':scope > .st-tree-leaf-spacer');
     const label = this.treeToggleName(node);
 
     if (node.hasChildren) {
@@ -3045,21 +3045,21 @@ export class DomRenderer<TData = Record<string, unknown>> {
       if (existingBtn) existingBtn.remove();
       if (!existingSpacer) {
         const spacer = document.createElement('span');
-        spacer.className = 'ya-tree-leaf-spacer';
+        spacer.className = 'st-tree-leaf-spacer';
         spacer.setAttribute('aria-hidden', 'true');
         wrap.prepend(spacer);
       }
     }
 
     const showCount = this.callbacks.getTreeShowChildCount();
-    const existingCount = wrap.querySelector<HTMLSpanElement>(':scope > .ya-tree-count');
+    const existingCount = wrap.querySelector<HTMLSpanElement>(':scope > .st-tree-count');
     if (node.hasChildren && showCount) {
       const countText = String(node.descendantCount ?? node.childCount ?? 0);
       if (existingCount) {
         existingCount.textContent = countText;
       } else {
         const countEl = document.createElement('span');
-        countEl.className = 'ya-tree-count';
+        countEl.className = 'st-tree-count';
         countEl.setAttribute('aria-hidden', 'true');
         countEl.textContent = countText;
         wrap.appendChild(countEl);
@@ -3098,7 +3098,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
   private createTreeExpandAllButton(): HTMLButtonElement {
     const btn = document.createElement('button');
     btn.type = 'button';
-    btn.className = 'ya-tree-expand-all-btn';
+    btn.className = 'st-tree-expand-all-btn';
     btn.innerHTML = CHEVRON_ICON_SVG;
     btn.addEventListener('click', (e) => {
       e.stopPropagation();
@@ -3120,12 +3120,12 @@ export class DomRenderer<TData = Record<string, unknown>> {
     btn.setAttribute('aria-label', label);
     btn.title = label;
     // Keeps its space so the header text stays in line with the rows' text
-    btn.classList.toggle('ya-tree-expand-all-empty', !expandable);
+    btn.classList.toggle('st-tree-expand-all-empty', !expandable);
   }
 
   /** Updates the header expand/collapse-all chevron in place (it keeps focus). */
   private syncTreeExpandAllHeader(): void {
-    for (const btn of this.rootEl.querySelectorAll<HTMLButtonElement>('.ya-tree-expand-all-btn')) {
+    for (const btn of this.rootEl.querySelectorAll<HTMLButtonElement>('.st-tree-expand-all-btn')) {
       this.syncTreeExpandAllButton(btn);
     }
   }
@@ -3137,7 +3137,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
   ): HTMLButtonElement {
     const btn = document.createElement('button');
     btn.type = 'button';
-    btn.className = 'ya-tree-toggle-btn';
+    btn.className = 'st-tree-toggle-btn';
     btn.tabIndex = -1;
     btn.setAttribute('aria-expanded', expanded ? 'true' : 'false');
     btn.setAttribute('aria-label', label);
@@ -3189,8 +3189,8 @@ export class DomRenderer<TData = Record<string, unknown>> {
     handle: MountedComponentHandle | null;
   } {
     const detailEl = document.createElement('div');
-    detailEl.className = 'ya-detail-row';
-    detailEl.dataset.yaDetailFor = node.id;
+    detailEl.className = 'st-detail-row';
+    detailEl.dataset.stDetailFor = node.id;
     detailEl.setAttribute('role', 'region');
     detailEl.setAttribute('aria-label', this.t('rowDetails', { id: node.id }));
 
@@ -3233,16 +3233,16 @@ export class DomRenderer<TData = Record<string, unknown>> {
 
     // Clean default detail summary grid when no custom detailCellRenderer is provided
     const grid = document.createElement('div');
-    grid.className = 'ya-detail-default-grid';
+    grid.className = 'st-detail-default-grid';
     for (const col of this.callbacks.getAllColumns()) {
       if (col.isSelectionColumn || col.isDetailColumn) continue;
       const item = document.createElement('div');
-      item.className = 'ya-detail-default-item';
+      item.className = 'st-detail-default-item';
       const lbl = document.createElement('span');
-      lbl.className = 'ya-detail-default-label';
+      lbl.className = 'st-detail-default-label';
       lbl.textContent = col.headerName;
       const val = document.createElement('span');
-      val.className = 'ya-detail-default-value';
+      val.className = 'st-detail-default-value';
       const raw = getRawCellValue(node, col, api);
       val.textContent = getFormattedCellValue(node, col, raw, api) || '—';
       item.append(lbl, val);
@@ -3313,7 +3313,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
     if (this.renderedDetailEls.length === 0) return;
     const configuredHeight = this.callbacks.getDetailRowHeight();
     for (const detailEl of this.renderedDetailEls) {
-      const rowId = detailEl.dataset.yaDetailFor;
+      const rowId = detailEl.dataset.stDetailFor;
       if (!rowId) continue;
       const measured =
         configuredHeight && configuredHeight > 0
@@ -3327,7 +3327,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
           )
         : Array.from(
             this.bodyViewportEl.querySelectorAll<HTMLElement>(
-              `.ya-detail-spacer[data-ya-detail-for="${escapeAttr(rowId)}"]`,
+              `.st-detail-spacer[data-st-detail-for="${escapeAttr(rowId)}"]`,
             ),
           );
       for (const sp of spacers) {
@@ -3342,7 +3342,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
   private syncDetailPanelOffsets(): void {
     if (this.renderedDetailEls.length === 0) return;
     for (const detailEl of this.renderedDetailEls) {
-      const rowId = detailEl.dataset.yaDetailFor;
+      const rowId = detailEl.dataset.stDetailFor;
       if (!rowId) continue;
       const entry = this.rowPool.get(rowId);
       const refSpacer =
@@ -3350,7 +3350,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
         entry?.centerSpacerEl ??
         entry?.rightSpacerEl ??
         this.bodyViewportEl.querySelector<HTMLElement>(
-          `.ya-detail-spacer[data-ya-detail-for="${escapeAttr(rowId)}"]`,
+          `.st-detail-spacer[data-st-detail-for="${escapeAttr(rowId)}"]`,
         );
       if (refSpacer) {
         const nextTop = `${refSpacer.offsetTop}px`;
@@ -3444,27 +3444,27 @@ export class DomRenderer<TData = Record<string, unknown>> {
     const rowIndex = entry.rowIdx;
     const api = this.callbacks.getApi();
     const cell = document.createElement('div');
-    cell.className = 'ya-cell';
-    if (flash === 'up') cell.classList.add('ya-cell-flash-up');
-    else if (flash === 'down') cell.classList.add('ya-cell-flash-down');
-    else if (flash === 'change') cell.classList.add('ya-cell-flash-change');
+    cell.className = 'st-cell';
+    if (flash === 'up') cell.classList.add('st-cell-flash-up');
+    else if (flash === 'down') cell.classList.add('st-cell-flash-down');
+    else if (flash === 'change') cell.classList.add('st-cell-flash-change');
     cell.setAttribute('role', 'gridcell');
     cell.setAttribute('aria-colindex', String(flatColIndex + 1));
-    cell.dataset.yaRowIndex = String(rowIndex);
-    cell.dataset.yaColIndex = String(flatColIndex);
-    cell.dataset.yaColId = col.colId;
+    cell.dataset.stRowIndex = String(rowIndex);
+    cell.dataset.stColIndex = String(flatColIndex);
+    cell.dataset.stColId = col.colId;
     cell.tabIndex = -1;
     cell.style.width = `${col.width}px`;
 
-    if (col.align === 'right') cell.classList.add('ya-cell-align-right');
-    if (col.align === 'center') cell.classList.add('ya-cell-align-center');
-    if (col.wrapText) cell.classList.add('ya-cell-wrap');
+    if (col.align === 'right') cell.classList.add('st-cell-align-right');
+    if (col.align === 'center') cell.classList.add('st-cell-align-center');
+    if (col.wrapText) cell.classList.add('st-cell-wrap');
 
     if (col.isSelectionColumn) {
       if (!node.isGroupRow) {
         const cb = document.createElement('input');
         cb.type = 'checkbox';
-        cb.className = 'ya-checkbox';
+        cb.className = 'st-checkbox';
         cb.checked = node.selected;
         cb.setAttribute('aria-label', this.t('selectRow', { index: rowIndex + 1 }));
         cb.addEventListener('click', (e) => {
@@ -3480,7 +3480,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
       if (this.callbacks.isRowMaster(node)) {
         const btn = document.createElement('button');
         btn.type = 'button';
-        btn.className = 'ya-detail-toggle-btn';
+        btn.className = 'st-detail-toggle-btn';
         const expanded = this.callbacks.isRowExpanded(node.id);
         btn.setAttribute('aria-expanded', expanded ? 'true' : 'false');
         btn.setAttribute(
@@ -3503,8 +3503,8 @@ export class DomRenderer<TData = Record<string, unknown>> {
       const val = getRawCellValue(currentNode, col, api);
       this.callbacks.onCellClick(currentNode, col, val, e);
       if (
-        cell.classList.contains('ya-cell-editable') &&
-        !cell.classList.contains('ya-cell-editing') &&
+        cell.classList.contains('st-cell-editable') &&
+        !cell.classList.contains('st-cell-editing') &&
         this.callbacks.isSingleClickEdit(col) &&
         !(e.target as HTMLElement | null)?.closest('button, a, input, select, textarea')
       ) {
@@ -3514,9 +3514,9 @@ export class DomRenderer<TData = Record<string, unknown>> {
 
     // Editability can change with the row's data (editable callbacks), so the listener is
     // always attached and startEditingCell re-checks it; the class is refreshed on patches
-    cell.classList.toggle('ya-cell-editable', this.callbacks.isCellEditable(node, col));
+    cell.classList.toggle('st-cell-editable', this.callbacks.isCellEditable(node, col));
     cell.addEventListener('dblclick', (e) => {
-      if (!cell.classList.contains('ya-cell-editable')) return;
+      if (!cell.classList.contains('st-cell-editable')) return;
       e.stopPropagation();
       this.activateEditableCell(entry.rowId, col.colId, e.target);
     });
@@ -3542,7 +3542,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
     const col = this.callbacks.getDisplayedColumnsFlat().find((c) => c.colId === colId);
     if (!node || !col) return;
     if (this.isCheckboxCell(node, col)) {
-      if (target instanceof HTMLElement && target.closest('.ya-cell-checkbox')) return;
+      if (target instanceof HTMLElement && target.closest('.st-cell-checkbox')) return;
       this.toggleCheckboxCell(rowId, colId);
       return;
     }
@@ -3565,12 +3565,12 @@ export class DomRenderer<TData = Record<string, unknown>> {
     const cell = this.findBodyCell(rowId, colId);
     if (cell) {
       this.focusGridCell({
-        rowIndex: Number(cell.dataset.yaRowIndex),
-        colIndex: Number(cell.dataset.yaColIndex),
+        rowIndex: Number(cell.dataset.stRowIndex),
+        colIndex: Number(cell.dataset.stColIndex),
       });
       this.keyboardNav.setPosition({
-        rowIndex: Number(cell.dataset.yaRowIndex),
-        colIndex: Number(cell.dataset.yaColIndex),
+        rowIndex: Number(cell.dataset.stRowIndex),
+        colIndex: Number(cell.dataset.stColIndex),
       });
     }
     return res.ok;
@@ -3581,13 +3581,13 @@ export class DomRenderer<TData = Record<string, unknown>> {
     if (event.key !== ' ' && event.key !== 'Enter' && event.key !== 'F2') return false;
     if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return false;
     const target = event.target as HTMLElement | null;
-    const cell = target?.closest<HTMLElement>('.ya-cell[data-ya-row-index]');
-    if (!cell || cell.classList.contains('ya-cell-editing')) return false;
-    if (target !== cell && !target?.classList.contains('ya-cell-checkbox')) return false;
-    const rowIndex = Number(cell.dataset.yaRowIndex);
+    const cell = target?.closest<HTMLElement>('.st-cell[data-st-row-index]');
+    if (!cell || cell.classList.contains('st-cell-editing')) return false;
+    if (target !== cell && !target?.classList.contains('st-cell-checkbox')) return false;
+    const rowIndex = Number(cell.dataset.stRowIndex);
     if (rowIndex < 0) return false;
     const node = this.callbacks.getDisplayedRows()[rowIndex];
-    const col = this.callbacks.getDisplayedColumnsFlat()[Number(cell.dataset.yaColIndex)];
+    const col = this.callbacks.getDisplayedColumnsFlat()[Number(cell.dataset.stColIndex)];
     if (!node || !col || !this.isCheckboxCell(node, col)) return false;
     event.preventDefault();
     event.stopPropagation();
@@ -3616,8 +3616,8 @@ export class DomRenderer<TData = Record<string, unknown>> {
     // (API, Tab from a neighbouring editor) only moves focus to it.
     if (editor.kind === 'builtin' && editor.type === 'checkbox') {
       this.focusGridCell({
-        rowIndex: Number(cellEl.dataset.yaRowIndex),
-        colIndex: Number(cellEl.dataset.yaColIndex),
+        rowIndex: Number(cellEl.dataset.stRowIndex),
+        colIndex: Number(cellEl.dataset.stColIndex),
       });
       return true;
     }
@@ -3637,7 +3637,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
     const ariaLabel = editorParams.ariaLabel ?? this.t('editCell', { column: col.headerName });
     const listeners = new AbortController();
 
-    cellEl.classList.add('ya-cell-editing');
+    cellEl.classList.add('st-cell-editing');
     cellEl.innerHTML = '';
 
     /** The editor's DOM root inside the cell; refreshing the cell is skipped once it is gone. */
@@ -3654,7 +3654,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
 
     if (editor.kind === 'custom') {
       const wrapper = document.createElement('div');
-      wrapper.className = 'ya-cell-editor-custom';
+      wrapper.className = 'st-cell-editor-custom';
       cellEl.appendChild(wrapper);
       root = wrapper;
 
@@ -3698,7 +3698,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
           wrapper.appendChild(instance.element);
         }
       } catch (err) {
-        console.error('[ya-grid] A cell editor threw an error while mounting', err);
+        console.error('[stramien] A cell editor threw an error while mounting', err);
       }
 
       readValue = () => (instance?.getValue ? instance.getValue() : pending);
@@ -3771,7 +3771,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
       const editorType = editor.type;
       if (editorType === 'select') {
         const select = document.createElement('select');
-        select.className = 'ya-cell-editor-select';
+        select.className = 'st-cell-editor-select';
         select.setAttribute('aria-label', ariaLabel);
         const options = editorParams.values
           ? normalizeEditorOptions(editorParams.values)
@@ -3817,7 +3817,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
       } else {
         const input = document.createElement('input');
         input.type = editorType === 'number' ? 'number' : editorType === 'date' ? 'date' : 'text';
-        input.className = 'ya-cell-editor-input';
+        input.className = 'st-cell-editor-input';
         input.value = toEditorInputValue(rawVal, editorType);
         if (editorParams.min !== undefined) input.min = String(editorParams.min);
         if (editorParams.max !== undefined) input.max = String(editorParams.max);
@@ -3849,10 +3849,10 @@ export class DomRenderer<TData = Record<string, unknown>> {
 
     let errorEl: HTMLDivElement | null = null;
     const showError = (msg: string) => {
-      root.classList.add('ya-cell-editor-invalid');
+      root.classList.add('st-cell-editor-invalid');
       if (!errorEl) {
         errorEl = document.createElement('div');
-        errorEl.className = 'ya-cell-editor-error';
+        errorEl.className = 'st-cell-editor-error';
         errorEl.setAttribute('role', 'alert');
         cellEl.appendChild(errorEl);
       }
@@ -3868,7 +3868,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
       this.editingCell = null;
       listeners.abort();
       destroyEditor();
-      cellEl.classList.remove('ya-cell-editing');
+      cellEl.classList.remove('st-cell-editing');
       if (refresh) {
         cellEl.innerHTML = '';
         const latestNode = api.getRowNode(rowId) ?? node;
@@ -4021,10 +4021,10 @@ export class DomRenderer<TData = Record<string, unknown>> {
   /** Body cell position of an event target, or `null` outside body cells. */
   private bodyCellPosition(target: EventTarget | null): GridFocusPosition | null {
     if (!(target instanceof Element)) return null;
-    const el = target.closest<HTMLElement>('.ya-cell[data-ya-row-index][data-ya-col-index]');
+    const el = target.closest<HTMLElement>('.st-cell[data-st-row-index][data-st-col-index]');
     if (!el || !this.bodyViewportEl.contains(el)) return null;
-    const rowIndex = Number(el.dataset.yaRowIndex);
-    const colIndex = Number(el.dataset.yaColIndex);
+    const rowIndex = Number(el.dataset.stRowIndex);
+    const colIndex = Number(el.dataset.stColIndex);
     return rowIndex >= 0 && Number.isFinite(colIndex) ? { rowIndex, colIndex } : null;
   }
 
@@ -4033,7 +4033,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
     this.bodyViewportEl.addEventListener('mousedown', (e) => {
       if (e.button !== 0 || !this.callbacks.isCellSelectionEnabled()) return;
       const target = e.target as HTMLElement;
-      if (target.closest('button, a, input, select, textarea, .ya-cell-editing')) return;
+      if (target.closest('button, a, input, select, textarea, .st-cell-editing')) return;
       const pos = this.bodyCellPosition(target);
       if (!pos) return;
       const bounds = this.callbacks.getCellRangeBounds();
@@ -4057,7 +4057,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
         (pos.rowIndex !== drag.anchor.rowIndex || pos.colIndex !== drag.anchor.colIndex)
       ) {
         drag.moved = true;
-        this.rootEl.classList.add('ya-range-dragging');
+        this.rootEl.classList.add('st-range-dragging');
         window.getSelection?.()?.removeAllRanges();
       }
       this.callbacks.onSetCellRange(drag.anchor, pos);
@@ -4066,7 +4066,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
       const drag = this.rangeDrag;
       if (!drag) return;
       this.rangeDrag = null;
-      this.rootEl.classList.remove('ya-range-dragging');
+      this.rootEl.classList.remove('st-range-dragging');
       // The click that follows a drag across cells must not select or expand the row
       if (drag.moved) this.suppressNextRowClick();
     };
@@ -4084,7 +4084,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
       if (!this.callbacks.isCellSelectionEnabled()) return;
       const target = e.target as HTMLElement;
       if (!this.bodyViewportEl.contains(target)) return;
-      if (target.closest('input, textarea, select, [contenteditable="true"], .ya-cell-editing')) {
+      if (target.closest('input, textarea, select, [contenteditable="true"], .st-cell-editing')) {
         return;
       }
       const text = e.clipboardData?.getData('text/plain') ?? '';
@@ -4106,23 +4106,23 @@ export class DomRenderer<TData = Record<string, unknown>> {
   syncCellRange(): void {
     const b = this.callbacks.getCellRangeBounds();
     const multi = b && (b.bottom > b.top || b.right > b.left) ? b : null;
-    if (!multi && !this.rootEl.classList.contains('ya-has-cell-range')) return;
-    this.rootEl.classList.toggle('ya-has-cell-range', multi !== null);
+    if (!multi && !this.rootEl.classList.contains('st-has-cell-range')) return;
+    this.rootEl.classList.toggle('st-has-cell-range', multi !== null);
     for (const entry of this.rowPool.values()) {
       for (const cell of entry.cellElsByColId.values()) {
-        const r = Number(cell.dataset.yaRowIndex);
-        const c = Number(cell.dataset.yaColIndex);
+        const r = Number(cell.dataset.stRowIndex);
+        const c = Number(cell.dataset.stColIndex);
         const inside =
           multi !== null &&
           r >= multi.top &&
           r <= multi.bottom &&
           c >= multi.left &&
           c <= multi.right;
-        cell.classList.toggle('ya-cell-range', inside);
-        cell.classList.toggle('ya-range-top', inside && r === multi!.top);
-        cell.classList.toggle('ya-range-bottom', inside && r === multi!.bottom);
-        cell.classList.toggle('ya-range-left', inside && c === multi!.left);
-        cell.classList.toggle('ya-range-right', inside && c === multi!.right);
+        cell.classList.toggle('st-cell-range', inside);
+        cell.classList.toggle('st-range-top', inside && r === multi!.top);
+        cell.classList.toggle('st-range-bottom', inside && r === multi!.bottom);
+        cell.classList.toggle('st-range-left', inside && c === multi!.left);
+        cell.classList.toggle('st-range-right', inside && c === multi!.right);
         if (inside) cell.setAttribute('aria-selected', 'true');
         else cell.removeAttribute('aria-selected');
       }
@@ -4177,7 +4177,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
     if (this.editingCell) ids.push(this.editingCell.colId);
     const active = document.activeElement;
     if (active instanceof HTMLElement && this.bodyViewportEl.contains(active)) {
-      const colId = active.closest<HTMLElement>('[data-ya-col-id]')?.dataset.yaColId;
+      const colId = active.closest<HTMLElement>('[data-st-col-id]')?.dataset.stColId;
       if (colId) ids.push(colId);
     }
     return ids;
@@ -4356,7 +4356,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
       this.appliedCellClasses.delete(cell);
     }
 
-    cell.classList.toggle('ya-tree-cell', isTreeCell);
+    cell.classList.toggle('st-tree-cell', isTreeCell);
 
     const displayText =
       isTreeCell && node.isGroupRow && !formattedValue ? (node.treeGroupKey ?? '') : formattedValue;
@@ -4365,35 +4365,35 @@ export class DomRenderer<TData = Record<string, unknown>> {
     if (isTreeCell) {
       if (existingHandle?.update) {
         const existingContent = cell.querySelector<HTMLElement>(
-          ':scope > .ya-tree-cell-wrap > .ya-tree-content',
+          ':scope > .st-tree-cell-wrap > .st-tree-content',
         );
         if (existingContent) contentTarget = existingContent;
       } else {
         const wrap = document.createElement('div');
-        wrap.className = 'ya-tree-cell-wrap';
+        wrap.className = 'st-tree-cell-wrap';
         const level = node.treeLevel ?? 0;
         const indentPx = this.callbacks.getTreeIndentPx();
-        wrap.style.setProperty('--ya-tree-level', String(level));
-        wrap.style.setProperty('--ya-tree-indent', `${indentPx}px`);
-        if (level > 0) wrap.classList.add('ya-tree-has-guides');
+        wrap.style.setProperty('--st-tree-level', String(level));
+        wrap.style.setProperty('--st-tree-indent', `${indentPx}px`);
+        if (level > 0) wrap.classList.add('st-tree-has-guides');
 
         if (node.hasChildren) {
           const label = this.treeToggleName(node);
           wrap.appendChild(this.createTreeToggleButton(node.id, Boolean(node.expanded), label));
         } else {
           const spacer = document.createElement('span');
-          spacer.className = 'ya-tree-leaf-spacer';
+          spacer.className = 'st-tree-leaf-spacer';
           spacer.setAttribute('aria-hidden', 'true');
           wrap.appendChild(spacer);
         }
 
         const contentEl = document.createElement('div');
-        contentEl.className = 'ya-tree-content';
+        contentEl.className = 'st-tree-content';
         wrap.appendChild(contentEl);
 
         if (node.hasChildren && this.callbacks.getTreeShowChildCount()) {
           const countEl = document.createElement('span');
-          countEl.className = 'ya-tree-count';
+          countEl.className = 'st-tree-count';
           countEl.setAttribute('aria-hidden', 'true');
           countEl.textContent = String(node.descendantCount ?? node.childCount ?? 0);
           wrap.appendChild(countEl);
@@ -4436,7 +4436,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
         contentTarget.appendChild(result);
       } else if (typeof result === 'string') {
         const span = document.createElement('span');
-        span.className = 'ya-cell-value';
+        span.className = 'st-cell-value';
         span.textContent = result;
         contentTarget.appendChild(span);
       }
@@ -4454,7 +4454,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
         ? this.callbacks.getRowHref(node)
         : undefined;
     const span = document.createElement(href ? 'a' : 'span');
-    span.className = href ? 'ya-cell-value ya-row-link' : 'ya-cell-value';
+    span.className = href ? 'st-cell-value st-row-link' : 'st-cell-value';
     if (href) {
       (span as HTMLAnchorElement).href = href;
       // Focus stays on the cell (roving tab stop); Enter on the cell follows the link
@@ -4465,11 +4465,11 @@ export class DomRenderer<TData = Record<string, unknown>> {
 
     if (subtitle) {
       const sub = document.createElement('span');
-      sub.className = 'ya-cell-subtitle';
+      sub.className = 'st-cell-subtitle';
       sub.textContent = subtitle;
       const wrap = document.createElement('span');
       wrap.className =
-        col.cellSubtitlePosition === 'below' ? 'ya-cell-text ya-cell-text-stacked' : 'ya-cell-text';
+        col.cellSubtitlePosition === 'below' ? 'st-cell-text st-cell-text-stacked' : 'st-cell-text';
       span.replaceWith(wrap);
       wrap.append(span, sub);
       // Full text on hover, as either part may be cut off
@@ -4485,7 +4485,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
   ): HTMLInputElement {
     const box = document.createElement('input');
     box.type = 'checkbox';
-    box.className = 'ya-checkbox ya-cell-checkbox';
+    box.className = 'st-checkbox st-cell-checkbox';
     // Focus stays on the cell (roving tab stop); the cell handles Space, Enter and F2
     box.tabIndex = -1;
     box.checked = isCheckedValue(rawValue);
@@ -4525,7 +4525,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
       this.paginationEl.innerHTML = '';
 
       const leftGroup = document.createElement('div');
-      leftGroup.className = 'ya-pagination-group';
+      leftGroup.className = 'st-pagination-group';
 
       const rangeSpan = document.createElement('span');
       leftGroup.appendChild(rangeSpan);
@@ -4539,7 +4539,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
         label.textContent = this.t('pageSize');
 
         selectEl = document.createElement('select');
-        selectEl.className = 'ya-page-size-select';
+        selectEl.className = 'st-page-size-select';
         selectEl.setAttribute('aria-label', this.t('rowsPerPage'));
         selectEl.addEventListener('change', () => {
           this.callbacks.onSetPageSize(Number(selectEl!.value));
@@ -4549,12 +4549,12 @@ export class DomRenderer<TData = Record<string, unknown>> {
       }
 
       const rightGroup = document.createElement('div');
-      rightGroup.className = 'ya-pagination-group';
+      rightGroup.className = 'st-pagination-group';
 
       const makeBtn = (text: string, ariaLabel: string, onClick: () => void) => {
         const btn = document.createElement('button');
         btn.type = 'button';
-        btn.className = 'ya-page-btn';
+        btn.className = 'st-page-btn';
         btn.textContent = text;
         btn.setAttribute('aria-label', ariaLabel);
         btn.addEventListener('click', onClick);
@@ -4640,8 +4640,8 @@ export class DomRenderer<TData = Record<string, unknown>> {
       widthByColId.set(col.colId, col.width);
     }
 
-    for (const cell of this.rootEl.querySelectorAll<HTMLElement>('[data-ya-col-id]')) {
-      const w = widthByColId.get(cell.dataset.yaColId!);
+    for (const cell of this.rootEl.querySelectorAll<HTMLElement>('[data-st-col-id]')) {
+      const w = widthByColId.get(cell.dataset.stColId!);
       if (w !== undefined) {
         cell.style.width = `${w}px`;
       }
@@ -4653,12 +4653,12 @@ export class DomRenderer<TData = Record<string, unknown>> {
     this.bodyCenterInnerEl.style.width = `${centerWidth}px`;
 
     for (const inner of this.pinnedTopRootEl.querySelectorAll<HTMLElement>(
-      '.ya-zone-center-inner',
+      '.st-zone-center-inner',
     )) {
       inner.style.width = `${centerWidth}px`;
     }
     for (const inner of this.pinnedBottomRootEl.querySelectorAll<HTMLElement>(
-      '.ya-zone-center-inner',
+      '.st-zone-center-inner',
     )) {
       inner.style.width = `${centerWidth}px`;
     }
@@ -4693,10 +4693,10 @@ export class DomRenderer<TData = Record<string, unknown>> {
     }
     let max = 0;
     const cells = this.rootEl.querySelectorAll<HTMLElement>(
-      `[data-ya-col-id="${escapeAttr(colId)}"]`,
+      `[data-st-col-id="${escapeAttr(colId)}"]`,
     );
     for (const cell of cells) {
-      const inner = cell.querySelector<HTMLElement>('.ya-cell-value, .ya-header-label') ?? cell;
+      const inner = cell.querySelector<HTMLElement>('.st-cell-value, .st-header-label') ?? cell;
       const measured = Math.ceil(inner.scrollWidth) + 36;
       if (measured > max) max = measured;
     }
@@ -4714,8 +4714,8 @@ export class DomRenderer<TData = Record<string, unknown>> {
     const rightW = this.bodyRightEl.offsetWidth;
     this.hScrollLeftSpacerEl.style.width = `${leftW}px`;
     this.hScrollRightSpacerEl.style.width = `${rightW}px`;
-    this.hScrollLeftSpacerEl.classList.toggle('ya-hscroll-spacer-active', leftW > 0);
-    this.hScrollRightSpacerEl.classList.toggle('ya-hscroll-spacer-active', rightW > 0);
+    this.hScrollLeftSpacerEl.classList.toggle('st-hscroll-spacer-active', leftW > 0);
+    this.hScrollRightSpacerEl.classList.toggle('st-hscroll-spacer-active', rightW > 0);
     this.hScrollInnerEl.style.width = `${this.bodyCenterInnerEl.scrollWidth}px`;
     const left = this.bodyCenterEl.scrollLeft;
     this.lastSyncedBarScrollLeft = left;
@@ -4747,11 +4747,11 @@ export class DomRenderer<TData = Record<string, unknown>> {
     const nextRight = maxScroll - scrollLeft > 1;
     if (nextLeft !== this.scrolledLeftState) {
       this.scrolledLeftState = nextLeft;
-      this.rootEl.classList.toggle('ya-scrolled-left', nextLeft);
+      this.rootEl.classList.toggle('st-scrolled-left', nextLeft);
     }
     if (nextRight !== this.scrolledRightState) {
       this.scrolledRightState = nextRight;
-      this.rootEl.classList.toggle('ya-scrolled-right', nextRight);
+      this.rootEl.classList.toggle('st-scrolled-right', nextRight);
     }
   }
 
@@ -4770,12 +4770,12 @@ export class DomRenderer<TData = Record<string, unknown>> {
     if (!target || event.ctrlKey || event.metaKey || event.altKey) return false;
     const enabledButtons = (scope: Element) => [
       ...scope.querySelectorAll<HTMLButtonElement>(
-        '.ya-actions-cell .ya-action-btn:not(:disabled)',
+        '.st-actions-cell .st-action-btn:not(:disabled)',
       ),
     ];
 
-    if (target.classList.contains('ya-action-btn')) {
-      const cell = target.closest<HTMLElement>('.ya-cell');
+    if (target.classList.contains('st-action-btn')) {
+      const cell = target.closest<HTMLElement>('.st-cell');
       if (!cell) return false;
       if (event.key === 'Escape') {
         cell.focus();
@@ -4798,7 +4798,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
       return false;
     }
 
-    if ((event.key === 'Enter' || event.key === 'F2') && target.classList.contains('ya-cell')) {
+    if ((event.key === 'Enter' || event.key === 'F2') && target.classList.contains('st-cell')) {
       const first = enabledButtons(target)[0];
       if (first) {
         first.focus();
@@ -4816,7 +4816,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
   private isInControl(event: Event): boolean {
     return (
       event.target instanceof Element &&
-      event.target.closest('button, input, select, textarea, .ya-cell-editing') !== null
+      event.target.closest('button, input, select, textarea, .st-cell-editing') !== null
     );
   }
 
@@ -4827,14 +4827,14 @@ export class DomRenderer<TData = Record<string, unknown>> {
   private handleRowLinkKeys(event: KeyboardEvent): boolean {
     if (event.key !== 'Enter' || event.altKey || event.shiftKey) return false;
     const cell = event.target instanceof HTMLElement ? event.target : null;
-    if (!cell?.classList.contains('ya-cell') || cell.classList.contains('ya-cell-editable')) {
+    if (!cell?.classList.contains('st-cell') || cell.classList.contains('st-cell-editable')) {
       return false;
     }
-    const link = cell.querySelector<HTMLAnchorElement>('a.ya-row-link');
+    const link = cell.querySelector<HTMLAnchorElement>('a.st-row-link');
     if (!link) return false;
     event.preventDefault();
     if (event.ctrlKey || event.metaKey) {
-      const rowId = cell.closest<HTMLElement>('.ya-row')?.dataset.yaRowId;
+      const rowId = cell.closest<HTMLElement>('.st-row')?.dataset.stRowId;
       const node = rowId ? this.rowPool.get(rowId)?.node : undefined;
       if (node) this.callbacks.onOpenRowInNewTab(node);
     } else {
@@ -4948,7 +4948,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
   private focusGridCell(pos: GridFocusPosition): void {
     const query = () =>
       this.surfaceEl.querySelector<HTMLElement>(
-        `[data-ya-row-index="${pos.rowIndex}"][data-ya-col-index="${pos.colIndex}"]`,
+        `[data-st-row-index="${pos.rowIndex}"][data-st-col-index="${pos.colIndex}"]`,
       );
     let target = query();
     if (!target && pos.rowIndex >= 0) {
@@ -4968,7 +4968,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
     }
     target.tabIndex = 0;
     const focusableChild =
-      target.querySelector<HTMLElement>('.ya-header-sort-btn') ??
+      target.querySelector<HTMLElement>('.st-header-sort-btn') ??
       target.querySelector<HTMLElement>('button, input');
     if (pos.rowIndex === -1 && focusableChild) {
       focusableChild.focus();
@@ -4985,7 +4985,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
     this.activePopoverTrigger = trigger;
 
     if (supportsNativePopover()) {
-      this.popoverEl.classList.remove('ya-anchored');
+      this.popoverEl.classList.remove('st-anchored');
       if (supportsAnchorPositioning()) {
         // Only the current trigger may carry the anchor name; with duplicates the browser
         // anchors to the last one in tree order, i.e. possibly a previous trigger.
@@ -4995,7 +4995,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
         trigger.style.setProperty('anchor-name', this.anchorName);
         this.anchoredTrigger = trigger;
         this.popoverEl.style.setProperty('position-anchor', this.anchorName);
-        this.popoverEl.classList.add('ya-anchored');
+        this.popoverEl.classList.add('st-anchored');
         this.popoverEl.style.removeProperty('top');
         this.popoverEl.style.removeProperty('left');
       }
@@ -5008,7 +5008,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
         this.positionPopoverFallback(trigger);
       }
     } else {
-      this.popoverEl.dataset.yaPopoverOpen = 'true';
+      this.popoverEl.dataset.stPopoverOpen = 'true';
       this.positionPopoverFallback(trigger);
     }
   }
@@ -5046,27 +5046,27 @@ export class DomRenderer<TData = Record<string, unknown>> {
         // Ignore if already closed
       }
     } else {
-      this.popoverEl.dataset.yaPopoverOpen = 'false';
+      this.popoverEl.dataset.stPopoverOpen = 'false';
     }
     this.activePopoverTrigger = null;
   }
 
   private openColumnChooserPopover(trigger: HTMLElement): void {
     const wrap = document.createElement('div');
-    wrap.className = 'ya-popover-stack';
+    wrap.className = 'st-popover-stack';
 
     const title = document.createElement('div');
-    title.className = 'ya-popover-title';
+    title.className = 'st-popover-title';
     title.textContent = this.t('columns');
     wrap.appendChild(title);
 
     const searchInput = document.createElement('input');
     searchInput.type = 'search';
-    searchInput.className = 'ya-popover-input';
+    searchInput.className = 'st-popover-input';
     searchInput.placeholder = this.t('findColumn');
 
     const listEl = document.createElement('div');
-    listEl.className = 'ya-set-list';
+    listEl.className = 'st-set-list';
 
     const renderList = (query: string) => {
       listEl.innerHTML = '';
@@ -5077,7 +5077,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
       for (const col of dataCols) {
         if (q && !col.headerName.toLowerCase().includes(q)) continue;
         const lbl = document.createElement('label');
-        lbl.className = 'ya-set-option';
+        lbl.className = 'st-set-option';
         const cb = document.createElement('input');
         cb.type = 'checkbox';
         // A column hidden by row grouping cannot be shown from here; ungroup it instead
@@ -5099,11 +5099,11 @@ export class DomRenderer<TData = Record<string, unknown>> {
     renderList('');
 
     const actions = document.createElement('div');
-    actions.className = 'ya-popover-actions';
+    actions.className = 'st-popover-actions';
 
     const showAllBtn = document.createElement('button');
     showAllBtn.type = 'button';
-    showAllBtn.className = 'ya-btn';
+    showAllBtn.className = 'st-btn';
     showAllBtn.textContent = this.t('showAllColumns');
     showAllBtn.addEventListener('click', () => {
       for (const col of this.callbacks.getAllColumns()) {
@@ -5116,7 +5116,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
 
     const resetBtn = document.createElement('button');
     resetBtn.type = 'button';
-    resetBtn.className = 'ya-btn ya-btn-primary';
+    resetBtn.className = 'st-btn st-btn-primary';
     resetBtn.textContent = this.t('resetLayout');
     resetBtn.addEventListener('click', () => {
       this.callbacks.onResetState();
@@ -5131,10 +5131,10 @@ export class DomRenderer<TData = Record<string, unknown>> {
 
   private openColumnMenuPopover(col: ResolvedColDef<TData, unknown>, trigger: HTMLElement): void {
     const wrap = document.createElement('div');
-    wrap.className = 'ya-menu-list';
+    wrap.className = 'st-menu-list';
 
     const title = document.createElement('div');
-    title.className = 'ya-popover-title';
+    title.className = 'st-popover-title';
     title.textContent = col.headerName;
     wrap.appendChild(title);
 
@@ -5146,7 +5146,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
     ) => {
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = 'ya-menu-item';
+      btn.className = 'st-menu-item';
       btn.textContent = label;
       if (pressed !== undefined) {
         btn.setAttribute('aria-pressed', pressed ? 'true' : 'false');
@@ -5164,7 +5164,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
 
     const addDivider = () => {
       const div = document.createElement('div');
-      div.className = 'ya-menu-divider';
+      div.className = 'st-menu-divider';
       wrap.appendChild(div);
     };
 
@@ -5229,7 +5229,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
     if (hiddenCols.length > 0) {
       addDivider();
       const showTitle = document.createElement('div');
-      showTitle.className = 'ya-popover-title';
+      showTitle.className = 'st-popover-title';
       showTitle.style.marginTop = '4px';
       showTitle.textContent = this.t('showHiddenColumns');
       wrap.appendChild(showTitle);
@@ -5249,10 +5249,10 @@ export class DomRenderer<TData = Record<string, unknown>> {
 
     const current = this.callbacks.getFilterModel()[col.colId];
     const form = document.createElement('form');
-    form.className = 'ya-popover-stack';
+    form.className = 'st-popover-stack';
 
     const title = document.createElement('div');
-    title.className = 'ya-popover-title';
+    title.className = 'st-popover-title';
     title.textContent = this.t('filterTitle', { column: col.headerName });
     form.appendChild(title);
 
@@ -5270,7 +5270,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
         ['notBlank', this.t('filterNotBlank')],
       ];
       const select = document.createElement('select');
-      select.className = 'ya-popover-select';
+      select.className = 'st-popover-select';
       for (const [op, lbl] of operators) {
         const opt = document.createElement('option');
         opt.value = op;
@@ -5281,7 +5281,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
 
       const input = document.createElement('input');
       input.type = 'text';
-      input.className = 'ya-popover-input';
+      input.className = 'st-popover-input';
       input.placeholder = this.t('filterValuePlaceholder');
       input.value = current?.filterType === 'text' ? (current.value ?? '') : '';
 
@@ -5313,7 +5313,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
         ['notBlank', this.t('filterNotBlank')],
       ];
       const select = document.createElement('select');
-      select.className = 'ya-popover-select';
+      select.className = 'st-popover-select';
       for (const [op, lbl] of operators) {
         const opt = document.createElement('option');
         opt.value = op;
@@ -5325,7 +5325,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
       const input1 = document.createElement('input');
       input1.type = 'number';
       input1.step = 'any';
-      input1.className = 'ya-popover-input';
+      input1.className = 'st-popover-input';
       input1.placeholder = this.t('filterFromPlaceholder');
       if (current?.filterType === 'number' && current.value != null) {
         input1.value = String(current.value);
@@ -5334,7 +5334,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
       const input2 = document.createElement('input');
       input2.type = 'number';
       input2.step = 'any';
-      input2.className = 'ya-popover-input';
+      input2.className = 'st-popover-input';
       input2.placeholder = this.t('filterToPlaceholder');
       if (current?.filterType === 'number' && current.valueTo != null) {
         input2.value = String(current.valueTo);
@@ -5370,7 +5370,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
         ['notBlank', this.t('filterNotBlank')],
       ];
       const select = document.createElement('select');
-      select.className = 'ya-popover-select';
+      select.className = 'st-popover-select';
       for (const [op, lbl] of operators) {
         const opt = document.createElement('option');
         opt.value = op;
@@ -5381,14 +5381,14 @@ export class DomRenderer<TData = Record<string, unknown>> {
 
       const input1 = document.createElement('input');
       input1.type = 'date';
-      input1.className = 'ya-popover-input';
+      input1.className = 'st-popover-input';
       if (current?.filterType === 'date' && current.value) {
         input1.value = current.value;
       }
 
       const input2 = document.createElement('input');
       input2.type = 'date';
-      input2.className = 'ya-popover-input';
+      input2.className = 'st-popover-input';
       if (current?.filterType === 'date' && current.valueTo) {
         input2.value = current.valueTo;
       }
@@ -5426,11 +5426,11 @@ export class DomRenderer<TData = Record<string, unknown>> {
 
       const searchInput = document.createElement('input');
       searchInput.type = 'search';
-      searchInput.className = 'ya-popover-input';
+      searchInput.className = 'st-popover-input';
       searchInput.placeholder = this.t('searchValues');
 
       const selectAllLabel = document.createElement('label');
-      selectAllLabel.className = 'ya-set-option';
+      selectAllLabel.className = 'st-set-option';
       const selectAllCb = document.createElement('input');
       selectAllCb.type = 'checkbox';
       selectAllCb.checked = allSelected();
@@ -5440,7 +5440,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
       selectAllLabel.append(selectAllCb, selectAllText);
 
       const listEl = document.createElement('div');
-      listEl.className = 'ya-set-list';
+      listEl.className = 'st-set-list';
 
       const renderOptions = (query: string) => {
         listEl.innerHTML = '';
@@ -5448,7 +5448,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
         for (const val of distinct) {
           if (q && !val.toLowerCase().includes(q)) continue;
           const lbl = document.createElement('label');
-          lbl.className = 'ya-set-option';
+          lbl.className = 'st-set-option';
           const cb = document.createElement('input');
           cb.type = 'checkbox';
           cb.checked = selectedSet.has(val);
@@ -5485,11 +5485,11 @@ export class DomRenderer<TData = Record<string, unknown>> {
     }
 
     const actions = document.createElement('div');
-    actions.className = 'ya-popover-actions';
+    actions.className = 'st-popover-actions';
 
     const clearBtn = document.createElement('button');
     clearBtn.type = 'button';
-    clearBtn.className = 'ya-btn';
+    clearBtn.className = 'st-btn';
     clearBtn.textContent = this.t('clearFilter');
     clearBtn.addEventListener('click', () => {
       this.callbacks.onColumnFilterChange(col.colId, null);
@@ -5498,7 +5498,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
 
     const applyBtn = document.createElement('button');
     applyBtn.type = 'submit';
-    applyBtn.className = 'ya-btn ya-btn-primary';
+    applyBtn.className = 'st-btn st-btn-primary';
     applyBtn.textContent = this.t('applyFilter');
 
     actions.append(clearBtn, applyBtn);

@@ -1,17 +1,17 @@
 {
-  "name": "@ya-grid/vue",
+  "name": "@stramien/vue",
   "version": "0.12.0",
-  "description": "Vue 3 adapter for YA-Grid with Teleport-based scoped slots and component cell/detail renderers",
+  "description": "Vue 3 adapter for Stramien with Teleport-based scoped slots and component cell/detail renderers",
   "license": "MIT",
   "author": "Erik-Jan van Baaren <erikjan@gmail.com>",
-  "homepage": "https://github.com/eriky/ya-grid#readme",
+  "homepage": "https://github.com/stramien/stramien#readme",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/eriky/ya-grid.git",
+    "url": "git+https://github.com/stramien/stramien.git",
     "directory": "packages/vue"
   },
   "bugs": {
-    "url": "https://github.com/eriky/ya-grid/issues"
+    "url": "https://github.com/stramien/stramien/issues"
   },
   "keywords": [
     "vue",
@@ -20,7 +20,7 @@
     "datagrid",
     "table",
     "virtualization",
-    "ya-grid"
+    "stramien"
   ],
   "publishConfig": {
     "access": "public"
@@ -41,7 +41,7 @@
     "README.md"
   ],
   "dependencies": {
-    "@ya-grid/core": "workspace:*"
+    "@stramien/core": "workspace:*"
   },
   "peerDependencies": {
     "vue": ">=3.3.0"
@@ -50,7 +50,7 @@
     "vue": "^3.5.13"
   },
   "scripts": {
-    "build": "tsup src/index.ts --format esm --dts --clean --sourcemap --external vue --external @ya-grid/core",
+    "build": "tsup src/index.ts --format esm --dts --clean --sourcemap --external vue --external @stramien/core",
     "typecheck": "tsc --noEmit"
   }
 }

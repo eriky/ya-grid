@@ -1,17 +1,17 @@
 {
-  "name": "@ya-grid/react",
+  "name": "@stramien/react",
   "version": "0.12.0",
-  "description": "React 18/19 adapter for YA-Grid with Portal-based custom cell and Master-Detail renderers",
+  "description": "React 18/19 adapter for Stramien with Portal-based custom cell and Master-Detail renderers",
   "license": "MIT",
   "author": "Erik-Jan van Baaren <erikjan@gmail.com>",
-  "homepage": "https://github.com/eriky/ya-grid#readme",
+  "homepage": "https://github.com/stramien/stramien#readme",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/eriky/ya-grid.git",
+    "url": "git+https://github.com/stramien/stramien.git",
     "directory": "packages/react"
   },
   "bugs": {
-    "url": "https://github.com/eriky/ya-grid/issues"
+    "url": "https://github.com/stramien/stramien/issues"
   },
   "keywords": [
     "react",
@@ -19,7 +19,7 @@
     "datagrid",
     "table",
     "virtualization",
-    "ya-grid"
+    "stramien"
   ],
   "publishConfig": {
     "access": "public"
@@ -40,7 +40,7 @@
     "README.md"
   ],
   "dependencies": {
-    "@ya-grid/core": "workspace:*"
+    "@stramien/core": "workspace:*"
   },
   "peerDependencies": {
     "react": ">=18.0.0",
@@ -53,7 +53,7 @@
     "react-dom": "^19.1.0"
   },
   "scripts": {
-    "build": "tsup src/index.ts --format esm --dts --clean --sourcemap --external react --external react-dom --external @ya-grid/core",
+    "build": "tsup src/index.ts --format esm --dts --clean --sourcemap --external react --external react-dom --external @stramien/core",
     "typecheck": "tsc --noEmit"
   }
 }

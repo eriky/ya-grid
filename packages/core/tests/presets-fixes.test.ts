@@ -266,7 +266,7 @@ describe('actionsColumn keyboard / icons (bugs 6, 7)', () => {
         },
       ],
     });
-    const buttons = host.querySelectorAll<HTMLButtonElement>('.ya-actions-cell .ya-action-btn');
+    const buttons = host.querySelectorAll<HTMLButtonElement>('.st-actions-cell .st-action-btn');
     expect(buttons.length).toBe(6);
     for (const btn of buttons) {
       expect(btn.tabIndex).toBe(-1);
@@ -291,7 +291,7 @@ describe('actionsColumn keyboard / icons (bugs 6, 7)', () => {
         },
       ],
     });
-    const icons = Array.from(host.querySelectorAll('.ya-action-btn .ya-action-icon'));
+    const icons = Array.from(host.querySelectorAll('.st-action-btn .st-action-icon'));
     expect(icons.map((i) => [i.tagName.toLowerCase(), i.textContent])).toEqual([
       ['span', 'constructor'],
       ['span', 'toString'],
@@ -315,7 +315,7 @@ describe('booleanColumn string values (bug 7)', () => {
         },
       ],
     });
-    const rendered = Array.from(host.querySelectorAll('.ya-cell[data-ya-col-id="flag"]')).map(
+    const rendered = Array.from(host.querySelectorAll('.st-cell[data-st-col-id="flag"]')).map(
       (c) => c.textContent,
     );
     expect(rendered).toEqual(expected);
@@ -358,7 +358,7 @@ describe('sparkline edge cases (bugs 7, 9)', () => {
     for (const variant of variants) {
       const cell = (name: string) =>
         host.querySelector(
-          `.ya-row[data-ya-row-id="${name}"] .ya-cell[data-ya-col-id="${variant}"]`,
+          `.st-row[data-st-row-id="${name}"] .st-cell[data-st-col-id="${variant}"]`,
         );
 
       expect(cell('empty')?.querySelector('svg')).toBeNull();
@@ -382,7 +382,7 @@ describe('sparkline edge cases (bugs 7, 9)', () => {
 
 function cell2(root: HTMLElement, rowId: string, colId: string) {
   return root.querySelector(
-    `.ya-row[data-ya-row-id="${rowId}"] .ya-cell[data-ya-col-id="${colId}"]`,
+    `.st-row[data-st-row-id="${rowId}"] .st-cell[data-st-col-id="${colId}"]`,
   );
 }
 

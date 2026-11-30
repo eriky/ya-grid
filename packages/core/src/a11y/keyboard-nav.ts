@@ -48,16 +48,16 @@ export class KeyboardNavigationController {
       tag === 'TEXTAREA' ||
       tag === 'SELECT' ||
       target.closest('[popover]') ||
-      target.closest('.ya-cell-editing')
+      target.closest('.st-cell-editing')
     ) {
       return;
     }
 
-    const cellEl = target.closest<HTMLElement>('[data-ya-row-index][data-ya-col-index]');
+    const cellEl = target.closest<HTMLElement>('[data-st-row-index][data-st-col-index]');
     if (!cellEl) return;
 
-    const rowIndex = Number(cellEl.dataset.yaRowIndex);
-    const colIndex = Number(cellEl.dataset.yaColIndex);
+    const rowIndex = Number(cellEl.dataset.stRowIndex);
+    const colIndex = Number(cellEl.dataset.stColIndex);
     const rowCount = callbacks.getRowCount();
     const colCount = callbacks.getColCount();
     if (colCount === 0) return;

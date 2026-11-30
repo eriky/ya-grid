@@ -1,14 +1,14 @@
 # API Reference
 
-Complete reference for `@ya-grid/core`, `@ya-grid/angular`, and `@ya-grid/react`.
+Complete reference for `@stramien/core`, `@stramien/angular`, and `@stramien/react`.
 
-> All types listed below are exported from `@ya-grid/core` and re-exported from `@ya-grid/angular` and `@ya-grid/react`.
+> All types listed below are exported from `@stramien/core` and re-exported from `@stramien/angular` and `@stramien/react`.
 
 ---
 
 ## `GridOptions<TData>`
 
-Passed as the second argument to `createGrid(container, options)`, as Signal inputs on `<ya-grid>` (Angular), or as props on `<YaGrid>` (React).
+Passed as the second argument to `createGrid(container, options)`, as Signal inputs on `<stramien-grid>` (Angular), or as props on `<StramienGrid>` (React).
 
 ### Data & Columns
 
@@ -34,7 +34,7 @@ Passed as the second argument to `createGrid(container, options)`, as Signal inp
 | `masterDetail` | `boolean` | `false` | Enables the pinned-left expand chevron column and collapsible detail panels. |
 | `isRowMaster` | `(data, node) => boolean` | `() => true` | Controls which rows can be expanded. |
 | `detailRowHeight` | `number` | auto-measured | Optional minimum height (px) for expanded detail panels. |
-| `detailCellRenderer` | `DetailCellRenderer<TData>` | default JSON | Custom detail renderer (DOM/HTML function in Vanilla, React component in React, standalone component or `<ng-template yaDetail>` in Angular). |
+| `detailCellRenderer` | `DetailCellRenderer<TData>` | default JSON | Custom detail renderer (DOM/HTML function in Vanilla, React component in React, standalone component or `<ng-template stDetail>` in Angular). |
 
 ### Tree Data
 
@@ -122,7 +122,7 @@ Group the rows by column values with `ColDef.rowGroup` / `rowGroupIndex` or `api
 | `ariaLabel` | `string` | `'Data grid'` | Accessible label applied to `role="grid"`. |
 | `noRowsMessage` | `string` | `'No rows to display'` | Body overlay text when dataset is empty. |
 | `noMatchingRowsMessage` | `string` | `'No matching rows found'` | Body overlay text when filters return zero rows (includes a **Clear filters** action). |
-| `localeText` | `LocaleText` | English | Overrides for every built-in text: toolbar, header and menu labels, filter operators, placeholders, pagination and screen reader announcements. Keys and defaults are exported as `DEFAULT_LOCALE_TEXT`; ready-made Dutch, German, French and Spanish translations come from `@ya-grid/core/locales` (`nl`, `de`, `fr`, `es`). Values are strings with `{name}` placeholders or functions of those values. Text-specific options (`noRowsMessage`, `ariaLabel`, `globalSearch.placeholder`, `treeToggleLabel`, …) win. Can be changed at runtime. |
+| `localeText` | `LocaleText` | English | Overrides for every built-in text: toolbar, header and menu labels, filter operators, placeholders, pagination and screen reader announcements. Keys and defaults are exported as `DEFAULT_LOCALE_TEXT`; ready-made Dutch, German, French and Spanish translations come from `@stramien/core/locales` (`nl`, `de`, `fr`, `es`). Values are strings with `{name}` placeholders or functions of those values. Text-specific options (`noRowsMessage`, `ariaLabel`, `globalSearch.placeholder`, `treeToggleLabel`, …) win. Can be changed at runtime. |
 | `loading` | `boolean` | `false` | Displays a non-disruptive top progress bar. |
 
 ---
@@ -148,12 +148,12 @@ interface ColGroupDef<TData> {
 | `field` | `keyof TData \| string` | Property key (supports dot-paths like `'address.city'`). |
 | `headerName` | `string` | Display title (auto-formatted from `field` if omitted). |
 | `valueGetter` | `(params) => TValue` | Computes cell value dynamically from `params.data`. |
-| `cellSubtitle` | `string \| (params) => string \| null` | Muted secondary text next to (or with `cellSubtitlePosition: 'below'`, under) the value, e.g. an ID. Searched by the quick filter and matched by the column's text filter; shown in the cell tooltip. Sorting, set filters and CSV use the value only. Drawn by the default renderer; custom renderers get it as `params.subtitle` (Angular `yaCell` templates: `let-sub="subtitle"`). |
+| `cellSubtitle` | `string \| (params) => string \| null` | Muted secondary text next to (or with `cellSubtitlePosition: 'below'`, under) the value, e.g. an ID. Searched by the quick filter and matched by the column's text filter; shown in the cell tooltip. Sorting, set filters and CSV use the value only. Drawn by the default renderer; custom renderers get it as `params.subtitle` (Angular `stCell` templates: `let-sub="subtitle"`). |
 | `valueFormatter` | `(params) => string` | Formats the raw value for display, CSV export, and search. |
-| `cellRenderer` | `CellRenderer` | Custom renderer (DOM function, React component, Angular component, or matched by `<ng-template yaCell="colId">`). |
+| `cellRenderer` | `CellRenderer` | Custom renderer (DOM function, React component, Angular component, or matched by `<ng-template stCell="colId">`). |
 | `singleClickEdit` | `boolean` | Per-column override of the grid's `singleClickEdit`. |
 | `editable` | `boolean \| ((params) => boolean)` | Enables inline editing on double-click, `Enter`, or `F2`. |
-| `cellEditor` | `CellEditorSpec \| ((params) => CellEditorSpec \| null \| undefined)` | `'text' \| 'number' \| 'select' \| 'date' \| 'checkbox'`, the name of a custom editor (`cellEditors` option, Angular `yaEditor` template, Vue `#editor-<name>` slot), or `{ component }`. The function form picks one per row (`params`: `value`, `data`, `node`, `colDef`, `api`). Inferred from `dataType` if omitted. Editable `'checkbox'` cells show a checkbox that a click, `Space`, `Enter` or `F2` toggles without an edit state. |
+| `cellEditor` | `CellEditorSpec \| ((params) => CellEditorSpec \| null \| undefined)` | `'text' \| 'number' \| 'select' \| 'date' \| 'checkbox'`, the name of a custom editor (`cellEditors` option, Angular `stEditor` template, Vue `#editor-<name>` slot), or `{ component }`. The function form picks one per row (`params`: `value`, `data`, `node`, `colDef`, `api`). Inferred from `dataType` if omitted. Editable `'checkbox'` cells show a checkbox that a click, `Space`, `Enter` or `F2` toggles without an edit state. |
 | `cellEditorParams` | `CellEditorParams \| ((params) => CellEditorParams \| null \| undefined)` | `{ values?, min?, max?, step?, placeholder?, ariaLabel?, ...custom }`, static or per row. `values` may hold strings, numbers, booleans or `{ value, label }` options; non-string values are committed as they are. `ariaLabel` names the editor (and the checkbox of a checkbox cell). Other keys reach custom editors as `editorParams`. |
 | `valueParser` | `(params) => TValue` | Converts text from the built-in `text`, `number`, `date` and string-valued `select` editors into the stored value. Not called for checkbox toggles, typed `select` options or custom editors. |
 | `valueSetter` | `(params) => boolean` | Custom mutation logic when committing an edit. |
@@ -240,7 +240,7 @@ Returned by `createGrid(...)` and passed on `(gridReady)` (Angular) / `onGridRea
 
 ## Events
 
-Available as `on<EventName>` callbacks in `GridOptions` / React props, camelCase outputs on Angular `<ya-grid>` (e.g. `(cellValueChanged)`), and via `api.on('<eventName>', fn)`:
+Available as `on<EventName>` callbacks in `GridOptions` / React props, camelCase outputs on Angular `<stramien-grid>` (e.g. `(cellValueChanged)`), and via `api.on('<eventName>', fn)`:
 
 | Event | Payload Highlights |
 | --- | --- |

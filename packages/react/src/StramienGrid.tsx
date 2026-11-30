@@ -9,7 +9,7 @@ import {
   markVanillaRenderer,
   VANILLA_RENDERER_SYMBOL,
   type VanillaCellRendererFn,
-} from '@ya-grid/core';
+} from '@stramien/core';
 import {
   Component,
   type ComponentType,
@@ -105,7 +105,7 @@ class CellErrorBoundary extends Component<CellBoundaryProps, { failed: boolean }
   }
 
   override componentDidCatch(error: Error, info: ErrorInfo): void {
-    console.error('[ya-grid] A cell renderer threw an error', error, info.componentStack);
+    console.error('[stramien] A cell renderer threw an error', error, info.componentStack);
   }
 
   override render(): ReactNode {
@@ -130,7 +130,7 @@ interface PortalEntry {
   params: AnyParams;
 }
 
-export interface YaGridProps<TData = Record<string, unknown>>
+export interface StramienGridProps<TData = Record<string, unknown>>
   extends Omit<GridOptions<TData>, 'componentMountAdapter'> {
   className?: string;
   style?: CSSProperties;
@@ -172,9 +172,9 @@ const OPTIONAL_FN_KEYS = [
 
 const WRAPPED_KEYS = new Set<string>([...EVENT_KEYS, ...OPTIONAL_FN_KEYS, 'detailCellRenderer']);
 
-type Options<TData> = Omit<YaGridProps<TData>, 'className' | 'style'>;
+type Options<TData> = Omit<StramienGridProps<TData>, 'className' | 'style'>;
 
-export function YaGrid<TData = Record<string, unknown>>(props: YaGridProps<TData>) {
+export function StramienGrid<TData = Record<string, unknown>>(props: StramienGridProps<TData>) {
   const { className, style, ...gridOptions } = props;
   const hostRef = useRef<HTMLDivElement | null>(null);
   const apiRef = useRef<GridApi<TData> | null>(null);
@@ -256,7 +256,7 @@ export function YaGrid<TData = Record<string, unknown>>(props: YaGridProps<TData
     // children at any time (live patches, editing); React must only ever remove nodes from
     // a parent it controls, otherwise its deferred unmount throws "removeChild" errors.
     const portalHost = document.createElement('div');
-    portalHost.className = 'ya-react-cell';
+    portalHost.className = 'st-react-cell';
     portalHost.style.display = 'contents';
     container.appendChild(portalHost);
     portalMapRef.current.set(id, { id, container: portalHost, renderer, params });
@@ -284,14 +284,14 @@ export function YaGrid<TData = Record<string, unknown>>(props: YaGridProps<TData
   const mountAdapterRef = useRef<ComponentMountAdapter>({
     canMount: (renderer) => isReactCellRenderer(renderer),
     mount: (container, renderer, params) =>
-      mountPortal('ya-react-portal', container, renderer, params),
+      mountPortal('st-react-portal', container, renderer, params),
     // Custom editors: React components given in cellEditors or as { component }
     canMountEditor: (editor) => isReactCellRenderer(editor),
     mountEditor: (container, editor, params) =>
-      mountPortal('ya-react-editor-portal', container, editor, params),
+      mountPortal('st-react-editor-portal', container, editor, params),
     canMountDetail: (renderer) => isReactCellRenderer(renderer),
     mountDetail: (container, renderer, params) =>
-      mountPortal('ya-react-detail-portal', container, renderer, params),
+      mountPortal('st-react-detail-portal', container, renderer, params),
   });
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: the grid is created once per mount; later prop changes go through updateOptions below.

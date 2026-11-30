@@ -49,7 +49,7 @@ function setup(options: Partial<GridOptions<Item>> = {}) {
     onTreeNodeToggled: (e) => toggled.push(e),
     ...options,
   });
-  const headerBtn = () => el.querySelector<HTMLButtonElement>('.ya-tree-expand-all-btn');
+  const headerBtn = () => el.querySelector<HTMLButtonElement>('.st-tree-expand-all-btn');
   const ids = () => api.getDisplayedRows().map((n) => n.id);
   return { el, api, events, toggled, headerBtn, ids };
 }
@@ -58,22 +58,22 @@ describe('tree expand/collapse-all control', () => {
   it('is off by default', () => {
     const { el, headerBtn } = setup();
     expect(headerBtn()).toBeNull();
-    expect(el.querySelector('.ya-expand-all-btn')).toBeNull();
-    expect(el.querySelector<HTMLElement>('.ya-toolbar')!.hidden).toBe(true);
+    expect(el.querySelector('.st-expand-all-btn')).toBeNull();
+    expect(el.querySelector<HTMLElement>('.st-toolbar')!.hidden).toBe(true);
   });
 
   it('header: a chevron in front of the tree column header text that expands and collapses all levels', () => {
     const { el, api, events, toggled, headerBtn, ids } = setup({ treeExpandAllControl: 'header' });
     const btn = headerBtn()!;
     expect(btn).toBeTruthy();
-    expect(el.querySelectorAll('.ya-tree-expand-all-btn')).toHaveLength(1);
-    const headerCell = btn.closest<HTMLElement>('.ya-header-cell')!;
-    expect(headerCell.dataset.yaColId).toBe('name');
+    expect(el.querySelectorAll('.st-tree-expand-all-btn')).toHaveLength(1);
+    const headerCell = btn.closest<HTMLElement>('.st-header-cell')!;
+    expect(headerCell.dataset.stColId).toBe('name');
     // In front of the sort button, not inside it
-    expect(btn.nextElementSibling?.classList.contains('ya-header-sort-btn')).toBe(true);
-    expect(btn.closest('.ya-header-sort-btn')).toBeNull();
+    expect(btn.nextElementSibling?.classList.contains('st-header-sort-btn')).toBe(true);
+    expect(btn.closest('.st-header-sort-btn')).toBeNull();
     // No toolbar buttons in header mode
-    expect(el.querySelector<HTMLElement>('.ya-toolbar')!.hidden).toBe(true);
+    expect(el.querySelector<HTMLElement>('.st-toolbar')!.hidden).toBe(true);
 
     expect(ids()).toEqual(['a', 'e']);
     expect(btn.getAttribute('aria-label')).toBe('Expand all');
@@ -109,7 +109,7 @@ describe('tree expand/collapse-all control', () => {
     const btn = headerBtn()!;
     expect(btn.getAttribute('aria-label')).toBe('Collapse all');
 
-    el.querySelector<HTMLButtonElement>('[data-ya-row-id="b"] .ya-tree-toggle-btn')!.click();
+    el.querySelector<HTMLButtonElement>('[data-st-row-id="b"] .st-tree-toggle-btn')!.click();
     expect(toggled).toHaveLength(1);
     expect(events).toHaveLength(1);
     expect(events[0]).toMatchObject({ source: 'node', expanded: false });
@@ -168,7 +168,7 @@ describe('tree expand/collapse-all control', () => {
         { id: 'y', name: 'Y', path: ['y'] },
       ],
     });
-    expect(headerBtn()!.classList.contains('ya-tree-expand-all-empty')).toBe(true);
+    expect(headerBtn()!.classList.contains('st-tree-expand-all-empty')).toBe(true);
   });
 
   it('works in a non-sortable tree column header', () => {
@@ -177,7 +177,7 @@ describe('tree expand/collapse-all control', () => {
       columnDefs: [{ field: 'name', headerName: 'Name', sortable: false }],
     });
     const btn = headerBtn()!;
-    expect(btn.nextElementSibling?.classList.contains('ya-header-static')).toBe(true);
+    expect(btn.nextElementSibling?.classList.contains('st-header-static')).toBe(true);
     btn.click();
     expect(ids()).toHaveLength(6);
   });
@@ -185,9 +185,9 @@ describe('tree expand/collapse-all control', () => {
   it('toolbar: "Expand all" and "Collapse all" buttons', () => {
     const { el, events, headerBtn, ids } = setup({ treeExpandAllControl: 'toolbar' });
     expect(headerBtn()).toBeNull();
-    expect(el.querySelector<HTMLElement>('.ya-toolbar')!.hidden).toBe(false);
-    const expand = el.querySelector<HTMLButtonElement>('.ya-expand-all-btn')!;
-    const collapse = el.querySelector<HTMLButtonElement>('.ya-collapse-all-btn')!;
+    expect(el.querySelector<HTMLElement>('.st-toolbar')!.hidden).toBe(false);
+    const expand = el.querySelector<HTMLButtonElement>('.st-expand-all-btn')!;
+    const collapse = el.querySelector<HTMLButtonElement>('.st-collapse-all-btn')!;
     expect(expand.textContent).toBe('Expand all');
     expect(collapse.textContent).toBe('Collapse all');
     expect(expand.hidden).toBe(false);
@@ -201,7 +201,7 @@ describe('tree expand/collapse-all control', () => {
 
   it("'both' shows the header chevron and the toolbar buttons; updateOptions turns it on and off", () => {
     const { el, api, headerBtn } = setup({ csvExport: true });
-    const expand = () => el.querySelector<HTMLButtonElement>('.ya-expand-all-btn');
+    const expand = () => el.querySelector<HTMLButtonElement>('.st-expand-all-btn');
     expect(headerBtn()).toBeNull();
     expect(expand()!.hidden).toBe(true);
 
@@ -217,14 +217,14 @@ describe('tree expand/collapse-all control', () => {
   it('is not shown without tree data', () => {
     const { el, headerBtn } = setup({ treeExpandAllControl: 'both', treeData: false });
     expect(headerBtn()).toBeNull();
-    expect(el.querySelector<HTMLElement>('.ya-toolbar')!.hidden).toBe(true);
+    expect(el.querySelector<HTMLElement>('.st-toolbar')!.hidden).toBe(true);
   });
 
   it('keyboard focus on the tree column header still lands on the sort button', () => {
     const { el } = setup({ treeExpandAllControl: 'header' });
-    const cell = el.querySelector<HTMLElement>('[data-ya-row-index="0"][data-ya-col-index="0"]')!;
+    const cell = el.querySelector<HTMLElement>('[data-st-row-index="0"][data-st-col-index="0"]')!;
     cell.focus();
     cell.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true }));
-    expect(document.activeElement?.classList.contains('ya-header-sort-btn')).toBe(true);
+    expect(document.activeElement?.classList.contains('st-header-sort-btn')).toBe(true);
   });
 });

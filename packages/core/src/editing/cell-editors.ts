@@ -51,7 +51,7 @@ const warned = new Set<string>();
 function warnOnce(key: string, message: string): void {
   if (warned.has(key)) return;
   warned.add(key);
-  console.warn(`[ya-grid] ${message}`);
+  console.warn(`[stramien] ${message}`);
 }
 
 /**

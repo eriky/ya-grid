@@ -3,7 +3,7 @@ import type {
   GridThemeMode,
   ServerSideDatasource,
   ServerSideGetRowsRequest,
-} from '@ya-grid/core';
+} from '@stramien/core';
 
 export type DemoThemeId = 'auto' | 'light' | 'dark' | 'nordic' | 'blueprint' | 'terminal' | 'plum';
 
@@ -20,7 +20,7 @@ export const DEMO_THEME_BASE: Record<DemoThemeId, GridThemeMode> = {
 export function getDemoThemeClass(themeId: DemoThemeId): string {
   return themeId === 'auto' || themeId === 'light' || themeId === 'dark'
     ? ''
-    : `ya-theme-${themeId}`;
+    : `st-theme-${themeId}`;
 }
 
 export type Department =
@@ -248,7 +248,7 @@ const LAST_NAMES = [
 ];
 
 const SAMPLE_NOTES = [
-  'Leading the YA-Grid core virtualization & Fenwick-tree variable row height engine across Angular, React, and Vue.',
+  'Leading the Stramien core virtualization & Fenwick-tree variable row height engine across Angular, React, and Vue.',
   'Owns multi-brand CSS design tokens, dark mode contrast audits, and accessible keyboard focus patterns.',
   'Driving enterprise roadmap: server-side data sources, master-detail dossiers, and high-throughput CSV exports.',
   'Architecting streaming data pipelines and low-latency transaction batching for live financial views.',

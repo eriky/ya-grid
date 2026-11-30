@@ -279,7 +279,7 @@ export function buildTreeResult<TData>(
         }
       }
       entry.node = {
-        id: `__ya_tree_group__:${entry.pathKey}`,
+        id: `__st_tree_group__:${entry.pathKey}`,
         data: synthData as TData,
         sourceIndex: -1,
         rowIndex: -1,

@@ -2,7 +2,7 @@
  * Ready-made translations of the grid's built-in text, for the `localeText` option:
  *
  * ```ts
- * import { nl } from '@ya-grid/core/locales';
+ * import { nl } from '@stramien/core/locales';
  * createGrid(el, { localeText: nl });
  * ```
  *

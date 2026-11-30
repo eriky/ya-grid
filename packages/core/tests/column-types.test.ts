@@ -135,18 +135,18 @@ describe('columnTypes & built-in column presets', () => {
       ],
     });
 
-    const revCells = host.querySelectorAll('.ya-cell[data-ya-col-id="revenue"]');
+    const revCells = host.querySelectorAll('.st-cell[data-st-col-id="revenue"]');
     expect(revCells[0]?.textContent).toBe('$142,000');
 
-    const deltaCells = host.querySelectorAll('.ya-cell[data-ya-col-id="delta"]');
+    const deltaCells = host.querySelectorAll('.st-cell[data-st-col-id="delta"]');
     expect(deltaCells[0]?.textContent).toBe('$12,500');
-    expect(deltaCells[0]?.classList.contains('ya-num-pos')).toBe(true);
+    expect(deltaCells[0]?.classList.contains('st-num-pos')).toBe(true);
     expect(deltaCells[1]?.textContent).toBe('($3,200)');
-    expect(deltaCells[1]?.classList.contains('ya-num-neg')).toBe(true);
+    expect(deltaCells[1]?.classList.contains('st-num-neg')).toBe(true);
     expect(deltaCells[2]?.textContent).toBe('$0');
-    expect(deltaCells[2]?.classList.contains('ya-num-zero')).toBe(true);
+    expect(deltaCells[2]?.classList.contains('st-num-zero')).toBe(true);
 
-    const compactCells = host.querySelectorAll('.ya-cell[data-ya-col-id="revCompact"]');
+    const compactCells = host.querySelectorAll('.st-cell[data-st-col-id="revCompact"]');
     expect(compactCells[0]?.textContent).toBe('$142K');
 
     api.destroy();
@@ -171,13 +171,13 @@ describe('columnTypes & built-in column presets', () => {
       ],
     });
 
-    const marginCells = host.querySelectorAll('.ya-cell[data-ya-col-id="margin"]');
+    const marginCells = host.querySelectorAll('.st-cell[data-st-col-id="margin"]');
     expect(marginCells[0]?.textContent).toBe('+42.5%');
-    expect(marginCells[0]?.classList.contains('ya-num-pos')).toBe(true);
+    expect(marginCells[0]?.classList.contains('st-num-pos')).toBe(true);
     expect(marginCells[1]?.textContent).toBe('-8%');
-    expect(marginCells[1]?.classList.contains('ya-num-neg')).toBe(true);
+    expect(marginCells[1]?.classList.contains('st-num-neg')).toBe(true);
 
-    const loadCells = host.querySelectorAll('.ya-cell[data-ya-col-id="load"]');
+    const loadCells = host.querySelectorAll('.st-cell[data-st-col-id="load"]');
     expect(loadCells[0]?.textContent).toBe('68%');
 
     api.destroy();
@@ -199,9 +199,9 @@ describe('columnTypes & built-in column presets', () => {
     const bars = host.querySelectorAll('[role="progressbar"]');
     expect(bars.length).toBe(3);
     expect(bars[0]?.getAttribute('aria-valuenow')).toBe('68');
-    expect(bars[0]?.querySelector<HTMLElement>('.ya-bar-fill')?.dataset.tone).toBe('success');
-    expect(bars[1]?.querySelector<HTMLElement>('.ya-bar-fill')?.dataset.tone).toBe('danger');
-    expect(bars[2]?.querySelector<HTMLElement>('.ya-bar-fill')?.dataset.tone).toBe('warning');
+    expect(bars[0]?.querySelector<HTMLElement>('.st-bar-fill')?.dataset.tone).toBe('success');
+    expect(bars[1]?.querySelector<HTMLElement>('.st-bar-fill')?.dataset.tone).toBe('danger');
+    expect(bars[2]?.querySelector<HTMLElement>('.st-bar-fill')?.dataset.tone).toBe('warning');
 
     api.destroy();
   });
@@ -224,19 +224,19 @@ describe('columnTypes & built-in column presets', () => {
       ],
     });
 
-    const badges = host.querySelectorAll<HTMLElement>('.ya-badge');
+    const badges = host.querySelectorAll<HTMLElement>('.st-badge');
     expect(badges.length).toBe(3);
     expect(badges[0]?.dataset.tone).toBe('success');
-    expect(badges[0]?.querySelector('.ya-badge-dot')).not.toBeNull();
+    expect(badges[0]?.querySelector('.st-badge-dot')).not.toBeNull();
     expect(badges[1]?.dataset.tone).toBe('danger');
     expect(badges[2]?.dataset.tone).toBe('warning');
 
-    const boolIcons = host.querySelectorAll<HTMLElement>('.ya-bool-icon');
+    const boolIcons = host.querySelectorAll<HTMLElement>('.st-bool-icon');
     expect(boolIcons.length).toBe(3);
     expect(boolIcons[0]?.getAttribute('aria-label')).toBe('Certified');
-    expect(boolIcons[0]?.classList.contains('ya-bool-true')).toBe(true);
+    expect(boolIcons[0]?.classList.contains('st-bool-true')).toBe(true);
     expect(boolIcons[1]?.getAttribute('aria-label')).toBe('Pending');
-    expect(boolIcons[1]?.classList.contains('ya-bool-false')).toBe(true);
+    expect(boolIcons[1]?.classList.contains('st-bool-false')).toBe(true);
 
     api.destroy();
   });
@@ -264,24 +264,24 @@ describe('columnTypes & built-in column presets', () => {
     });
 
     const areaCells = host.querySelectorAll<HTMLElement>(
-      '.ya-cell[data-ya-col-id="trend"] .ya-sparkline-cell',
+      '.st-cell[data-st-col-id="trend"] .st-sparkline-cell',
     );
     expect(areaCells.length).toBe(3);
     expect(areaCells[0]?.dataset.trend).toBe('up');
     expect(areaCells[0]?.querySelector('svg')).not.toBeNull();
-    expect(areaCells[0]?.querySelector('.ya-sparkline-value')?.textContent).toBe('22');
+    expect(areaCells[0]?.querySelector('.st-sparkline-value')?.textContent).toBe('22');
     expect(areaCells[1]?.dataset.trend).toBe('down');
     expect(areaCells[2]?.dataset.trend).toBe('flat');
 
     const barSvgs = host.querySelectorAll<SVGElement>(
-      '.ya-cell[data-ya-col-id="trendBars"] svg rect',
+      '.st-cell[data-st-col-id="trendBars"] svg rect',
     );
     expect(barSvgs.length).toBe(5 + 5 + 3);
 
     // Line variant: one stroke path (no filled area) plus the last-point dot; a fixed color
     // disables trend coloring
     const lineCells = host.querySelectorAll<HTMLElement>(
-      '.ya-cell[data-ya-col-id="trendLine"] .ya-sparkline-cell',
+      '.st-cell[data-st-col-id="trendLine"] .st-sparkline-cell',
     );
     expect(lineCells.length).toBe(3);
     const linePaths = lineCells[0]!.querySelectorAll('svg path');
@@ -294,7 +294,7 @@ describe('columnTypes & built-in column presets', () => {
 
     // Sort ascending by latest series value: Beta (11), Gamma (15), Alpha (22)
     api.setSortModel([{ colId: 'trend', sort: 'asc' }]);
-    const orderedNames = Array.from(host.querySelectorAll('.ya-cell[data-ya-col-id="name"]')).map(
+    const orderedNames = Array.from(host.querySelectorAll('.st-cell[data-st-col-id="name"]')).map(
       (el) => el.textContent,
     );
     expect(orderedNames).toEqual(['Beta', 'Gamma', 'Alpha']);
@@ -420,11 +420,11 @@ describe('columnTypes & built-in column presets', () => {
     });
 
     const row1Inspect = host.querySelector<HTMLButtonElement>(
-      '.ya-row[data-ya-row-id="1"] button[data-ya-action="inspect"]',
+      '.st-row[data-st-row-id="1"] button[data-st-action="inspect"]',
     )!;
     expect(row1Inspect.getAttribute('aria-label')).toBe('Inspect row');
-    expect(row1Inspect.querySelector('svg.ya-action-icon')).not.toBeNull();
-    expect(row1Inspect.querySelector('.ya-action-label')).toBeNull();
+    expect(row1Inspect.querySelector('svg.st-action-icon')).not.toBeNull();
+    expect(row1Inspect.querySelector('.st-action-label')).toBeNull();
 
     // Clicking an action button invokes onClick without bubbling to row click or row selection
     row1Inspect.click();
@@ -435,7 +435,7 @@ describe('columnTypes & built-in column presets', () => {
     // Row 2 delete button is disabled; the listener's guard ignores clicks that still reach
     // it (jsdom's .click() is a no-op on disabled buttons, so dispatch the event directly)
     const row2Delete = host.querySelector<HTMLButtonElement>(
-      '.ya-row[data-ya-row-id="2"] button[data-ya-action="delete"]',
+      '.st-row[data-st-row-id="2"] button[data-st-action="delete"]',
     )!;
     expect(row2Delete.disabled).toBe(true);
     row2Delete.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
@@ -444,12 +444,12 @@ describe('columnTypes & built-in column presets', () => {
 
     // Row 3 hides the custom action button
     expect(
-      host.querySelector('.ya-row[data-ya-row-id="3"] button[data-ya-action="custom"]'),
+      host.querySelector('.st-row[data-st-row-id="3"] button[data-st-action="custom"]'),
     ).toBeNull();
 
     // Row 1 delete removes the row cleanly via applyTransaction
     const row1Delete = host.querySelector<HTMLButtonElement>(
-      '.ya-row[data-ya-row-id="1"] button[data-ya-action="delete"]',
+      '.st-row[data-st-row-id="1"] button[data-st-action="delete"]',
     )!;
     row1Delete.click();
     expect(onDelete).toHaveBeenCalledWith(1);
