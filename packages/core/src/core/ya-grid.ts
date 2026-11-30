@@ -224,6 +224,17 @@ export class YaGridCore<TData = Record<string, unknown>> {
   private destroyed = false;
   /** `initialState.pagination.currentPage` of client-side rows, applied in the first render. */
   private pendingInitialPage: number | undefined;
+  /** `ColDef.refreshInterval` timers: interval → column ids, and their timer handles. */
+  private refreshColumns = new Map<number, Set<string>>();
+  private refreshTimers: ReturnType<typeof setInterval>[] = [];
+  private refreshSignature = '';
+  private readonly onVisibilityChange = () => {
+    if (document.visibilityState !== 'visible' || this.refreshColumns.size === 0) return;
+    // Catch up on the ticks skipped while hidden
+    const all = new Set<string>();
+    for (const ids of this.refreshColumns.values()) for (const id of ids) all.add(id);
+    this.renderer.refreshCells(undefined, all);
+  };
 
   readonly api: GridApi<TData>;
 
@@ -1260,11 +1271,54 @@ export class YaGridCore<TData = Record<string, unknown>> {
       this.rowModel.setCurrentPage(this.pendingInitialPage);
       this.pendingInitialPage = undefined;
     }
+    this.syncRefreshTimers();
     const selectionPruned = this.syncSelectionAndExpansion();
     // Sorting, filtering or new columns move the cells: drop the selected block
     if (this.cellRange) this.setCellRangeInternal(null, undefined, false);
     this.renderer.renderAll();
     if (selectionPruned) this.emitSelectionChanged();
+  }
+
+  /**
+   * Starts one timer per distinct `ColDef.refreshInterval` that renders those columns' cells
+   * on screen again, and stops timers no column needs any more. Runs on every full recompute,
+   * so it compares a signature first.
+   */
+  private syncRefreshTimers(): void {
+    const byInterval = new Map<number, Set<string>>();
+    for (const col of this.columnController.getAllColumns()) {
+      const ms = col.refreshInterval;
+      if (typeof ms !== 'number' || !Number.isFinite(ms) || ms <= 0) continue;
+      const interval = Math.max(1000, Math.round(ms));
+      const ids = byInterval.get(interval) ?? new Set<string>();
+      ids.add(col.colId);
+      byInterval.set(interval, ids);
+    }
+    const signature = [...byInterval]
+      .map(([ms, ids]) => `${ms}:${[...ids].join(',')}`)
+      .sort()
+      .join('|');
+    if (signature === this.refreshSignature) return;
+    this.refreshSignature = signature;
+    this.stopRefreshTimers();
+    this.refreshColumns = byInterval;
+    for (const [interval, ids] of byInterval) {
+      this.refreshTimers.push(
+        setInterval(() => {
+          if (this.destroyed || document.visibilityState === 'hidden') return;
+          this.renderer.refreshCells(undefined, ids);
+        }, interval),
+      );
+    }
+    if (byInterval.size > 0) {
+      document.addEventListener('visibilitychange', this.onVisibilityChange);
+    }
+  }
+
+  private stopRefreshTimers(): void {
+    for (const timer of this.refreshTimers) clearInterval(timer);
+    this.refreshTimers = [];
+    document.removeEventListener('visibilitychange', this.onVisibilityChange);
   }
 
   /**
@@ -2545,6 +2599,7 @@ export class YaGridCore<TData = Record<string, unknown>> {
       destroy: () => {
         if (this.destroyed) return;
         this.destroyed = true;
+        this.stopRefreshTimers();
         this.activeAbortController?.abort();
         this.eventBus.clear();
         this.renderer.destroy();

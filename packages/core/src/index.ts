@@ -119,6 +119,8 @@ export {
   markVanillaRenderer,
   type PercentColumnOptions,
   percentColumn,
+  type RelativeTimeColumnOptions,
+  relativeTimeColumn,
   type SparklineColumnOptions,
   sparklineColumn,
   VANILLA_RENDERER_SYMBOL,

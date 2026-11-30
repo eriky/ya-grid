@@ -646,6 +646,12 @@ export interface ColDef<TData = Record<string, unknown>, TValue = unknown> {
   /** Where `cellSubtitle` goes: `'inline'` (after the value, default) or `'below'` it. */
   cellSubtitlePosition?: 'inline' | 'below';
   cellRenderer?: CellRenderer<TData, TValue>;
+  /**
+   * Renders this column's cells on screen again every so many ms (at least 1000), for text
+   * that changes with the clock: a relative time, a countdown. Paused while the page is
+   * hidden, and run once when it shows again. `relativeTimeColumn()` sets it.
+   */
+  refreshInterval?: number;
 
   // Inline Editing
   /** Enables inline cell editing via double-click, `Enter`, or `F2`. */

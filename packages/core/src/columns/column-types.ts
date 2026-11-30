@@ -876,9 +876,123 @@ export function actionsColumn<TData = Record<string, unknown>>(
   };
 }
 
+export interface RelativeTimeColumnOptions {
+  /** BCP 47 locale of the text, e.g. `'nl'` for "5 minuten geleden" (default `'en-US'`). */
+  locale?: string;
+  /** `'long'` (default) "5 minutes ago", `'short'` "5 min. ago", `'narrow'` "5m ago" (by locale). */
+  style?: 'long' | 'short' | 'narrow';
+  /**
+   * `'auto'` (default) uses words where the locale has them: "now", "yesterday", "next week".
+   * `'always'` uses numbers: "0 seconds ago", "1 day ago".
+   */
+  numeric?: 'auto' | 'always';
+  /**
+   * How often the cells on screen are rendered again, in ms (default `30000`). Times under
+   * 45 seconds away show as "now", so the text is never more than this far behind.
+   */
+  refreshInterval?: number;
+  /**
+   * Options of the exact date and time: the cell's tooltip, and the text CSV export, copy and
+   * search use (default `{ dateStyle: 'medium', timeStyle: 'short' }`).
+   */
+  dateTimeFormat?: Intl.DateTimeFormatOptions;
+}
+
+/** Milliseconds of a time value: a number (ms since the epoch), a `Date` or a date string. */
+function toTimeMs(value: unknown): number | null {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+  if (value instanceof Date) {
+    const ms = value.getTime();
+    return Number.isNaN(ms) ? null : ms;
+  }
+  if (typeof value === 'string' && value.trim() !== '') {
+    const ms = Date.parse(value);
+    return Number.isNaN(ms) ? null : ms;
+  }
+  return null;
+}
+
+const SECOND = 1000;
+const MINUTE = 60 * SECOND;
+const HOUR = 60 * MINUTE;
+const DAY = 24 * HOUR;
+
+/**
+ * "5 minutes ago" / "in 2 days" for `time` as seen at `now`, in the largest unit that fits.
+ * Under 45 seconds it is "now" (`numeric: 'always'`: "0 minutes ago"), as the text is only
+ * refreshed every so many seconds. Exported for tests.
+ */
+export function formatRelativeTime(
+  formatter: Intl.RelativeTimeFormat,
+  time: number,
+  now: number,
+): string {
+  const diff = time - now;
+  const abs = Math.abs(diff);
+  const sign = diff < 0 ? -1 : 1;
+  const inUnit = (size: number) => sign * Math.round(abs / size);
+  if (abs < 45 * SECOND) {
+    // -0 reads as the past ("0 minutes ago"), +0 as the future
+    const zero = diff <= 0 ? -0 : 0;
+    return formatter.resolvedOptions().numeric === 'auto'
+      ? formatter.format(zero, 'second')
+      : formatter.format(zero, 'minute');
+  }
+  if (abs < 45 * MINUTE) return formatter.format(inUnit(MINUTE) || sign, 'minute');
+  if (abs < 22 * HOUR) return formatter.format(inUnit(HOUR) || sign, 'hour');
+  if (abs < 7 * DAY) return formatter.format(inUnit(DAY) || sign, 'day');
+  if (abs < 30 * DAY) return formatter.format(inUnit(7 * DAY) || sign, 'week');
+  if (abs < 365 * DAY) return formatter.format(inUnit(30.44 * DAY) || sign, 'month');
+  return formatter.format(inUnit(365.25 * DAY) || sign, 'year');
+}
+
+/**
+ * Built-in relative time column preset: shows "5 minutes ago" (in any locale, through
+ * `Intl.RelativeTimeFormat`) and keeps it current. The value stays the time itself (ms since
+ * the epoch, a `Date` or a date string), so sorting and the date filter use the real time.
+ * The exact date and time is the tooltip, and the text CSV export, copy and search use.
+ */
+export function relativeTimeColumn<TData = Record<string, unknown>>(
+  options: RelativeTimeColumnOptions = {},
+): Partial<ColDef<TData, unknown>> {
+  const {
+    locale = 'en-US',
+    style = 'long',
+    numeric = 'auto',
+    refreshInterval = 30_000,
+    dateTimeFormat = { dateStyle: 'medium', timeStyle: 'short' },
+  } = options;
+  const relative = new Intl.RelativeTimeFormat(locale, { style, numeric });
+  const exact = new Intl.DateTimeFormat(locale, dateTimeFormat);
+
+  const renderer = markVanillaRenderer<TData, unknown>(
+    ({ value, formattedValue }: CellRendererParams<TData, unknown>) => {
+      const ms = toTimeMs(value);
+      if (ms === null) return '';
+      const el = document.createElement('span');
+      el.className = 'ya-relative-time';
+      el.textContent = formatRelativeTime(relative, ms, Date.now());
+      el.title = formattedValue;
+      return el;
+    },
+  );
+
+  return {
+    dataType: 'date',
+    filter: 'date',
+    refreshInterval,
+    valueFormatter: ({ value }) => {
+      const ms = toTimeMs(value);
+      return ms === null ? '' : exact.format(ms);
+    },
+    cellRenderer: renderer,
+  };
+}
+
 /**
  * Convenience map of default built-in column presets ready to pass into `GridOptions.columnTypes`:
- * `currency`, `accounting`, `percent`, `bar`, `badge`, `boolean`, and `sparkline`.
+ * `currency`, `accounting`, `percent`, `bar`, `badge`, `boolean`, `sparkline` and
+ * `relativeTime`.
  */
 export function createBuiltInColumnTypes<TData = Record<string, unknown>>(): Record<
   string,
@@ -892,5 +1006,6 @@ export function createBuiltInColumnTypes<TData = Record<string, unknown>>(): Rec
     badge: badgeColumn<TData>(),
     boolean: booleanColumn<TData>(),
     sparkline: sparklineColumn<TData>(),
+    relativeTime: relativeTimeColumn<TData>(),
   };
 }

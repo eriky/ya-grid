@@ -1529,8 +1529,8 @@ export class DomRenderer<TData = Record<string, unknown>> {
   /**
    * `api.refreshCells`: renders the rendered body cells of these rows and columns (all when
    * left out) again in place from their rows' current data. Cell components with an
-   * `update` keep their state; the cell being edited is left alone. Without row ids the
-   * pinned rows are rendered again too. Rows outside the window render fresh when scrolled to.
+   * `update` keep their state; the cell being edited is left alone. A full refresh renders
+   * the pinned rows again too. Rows outside the window render fresh when scrolled to.
    */
   refreshCells(rowIds?: ReadonlySet<string>, colIds?: ReadonlySet<string>): void {
     // A theme may have changed the row height token since the last render: lay the rows out
@@ -1556,7 +1556,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
         patched = true;
       }
     }
-    if (!rowIds) this.renderPinnedRows();
+    if (!rowIds && !colIds) this.renderPinnedRows();
     if (patched) this.syncAutoRowHeightsAndDetails();
   }
 

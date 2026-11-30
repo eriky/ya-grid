@@ -163,14 +163,25 @@ When any field of a row changes (or the row is replaced by a new object), cells 
 
 ### Values that change without new data
 
-Some cells change while their data does not: a "5 minutes ago" label, or data you changed in place. `api.refreshCells()` renders the cells on screen again from the current row data, in place, keeping cell components and an open editor. Pass `columns` and/or `rowIds` to limit it:
+Some cells change while their data does not, such as a "5 minutes ago" label. For relative times, use the `relativeTimeColumn()` preset:
 
 ```ts
-// A relative time, kept current once a minute
-setInterval(() => api.refreshCells({ columns: ['lastSeen'] }), 60_000);
+import { relativeTimeColumn } from '@ya-grid/core';
+
+{ field: 'lastSeen', headerName: 'Laatst gezien', ...relativeTimeColumn({ locale: 'nl' }) }
 ```
 
-`refreshCells` does not filter or sort again. When the values that rows are sorted or filtered by change, pass new data (`setRowData`, `rowData`) or use `applyTransaction`.
+The cell shows "5 minuten geleden", and the exact date and time on hover. The text comes from the browser's `Intl.RelativeTimeFormat`, so every locale works without translations. The value stays the time itself (milliseconds since the epoch, a `Date` or a date string), so sorting and the date filter use the real time, and CSV export, copy and search use the exact date and time. Options: `locale`, `style` (`'long'`, `'short'` "5 min. ago", `'narrow'`), `numeric` (`'auto'` says "now" and "yesterday", `'always'` uses numbers), `refreshInterval` and `dateTimeFormat`.
+
+The grid renders the column's cells on screen again every 30 seconds, pauses while the page is hidden, and catches up when it shows again. Times less than 45 seconds away show as "now", so the text is never more than one interval behind. Any column can do the same with `refreshInterval` (in ms, at least 1000), for example a countdown with its own `valueFormatter`.
+
+For other values that change outside the grid, such as data you changed in place, `api.refreshCells()` renders the cells on screen again from the current row data, in place, keeping cell components and an open editor. Pass `columns` and/or `rowIds` to limit it:
+
+```ts
+api.refreshCells({ columns: ['status'], rowIds: ['42'] });
+```
+
+Neither `refreshInterval` nor `refreshCells` filters or sorts again. When the values that rows are sorted or filtered by change, pass new data (`setRowData`, `rowData`) or use `applyTransaction`.
 
 ---
 

@@ -73,6 +73,7 @@ export type {
   PinnedSummaryConfig,
   QuickFilterTextParams,
   RefreshCellsParams,
+  RelativeTimeColumnOptions,
   ResolvedColDef,
   ResponsivePinningConfig,
   RowClickedEvent,
@@ -123,6 +124,7 @@ export {
   markVanillaRenderer,
   percentColumn,
   plural,
+  relativeTimeColumn,
   sparklineColumn,
   VANILLA_RENDERER_SYMBOL,
 } from '@ya-grid/core';

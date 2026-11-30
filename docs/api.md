@@ -171,6 +171,7 @@ interface ColGroupDef<TData> {
 | `searchable` | `boolean` | Includes/excludes the column from Global Search (`true` by default). |
 | `getQuickFilterText` | `({ value, data, node, colDef, api }) => string` | The text Global Search matches for this cell; `value` is the cell's value from `field` or `valueGetter`. |
 | `suppressCsvExport` | `boolean` | Leaves the column out of CSV export, even when listed in `CsvExportParams.columnIds` (`false` by default; `actionsColumn()` sets it). Clipboard copy is unaffected. |
+| `refreshInterval` | `number` (ms) | Renders the column's cells on screen again this often (at least 1000), for text that changes with the clock. Paused while the page is hidden. Set by `relativeTimeColumn()`. |
 | `wrapText` | `boolean` | Wraps cell text onto multiple lines instead of truncating with ellipsis. Line breaks in the value are kept. |
 | `autoHeight` | `boolean` | Auto-measures row height across pinned and center zones to fit wrapped content. |
 | `cellClass` / `headerClass` | `string \| string[] \| ((params) => ...)` | Extra CSS class(es) for cells or headers. |

@@ -10,6 +10,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 - **`getRowHeight({ data, node, api })`:** a height per row from its data, laid out before the rows render. `undefined` means `rowHeight`; with `autoHeight` columns it is the row's minimum. Forwarded by all adapters.
 - **Scroll API:** `api.ensureRowVisible(rowId, align?)` and `api.ensureIndexVisible(index, align?)` scroll a row into view (`'auto'`, `'start'`, `'center'` or `'end'`), moving to its page first, and keep it clear of the sticky header in page-scroll mode. `api.getScrollPosition()` / `api.setScrollPosition({ top, left })` read and restore the position.
+- **`relativeTimeColumn()`:** a column preset that shows times as "5 minutes ago" in any locale (`Intl.RelativeTimeFormat`), with the exact date and time on hover. Sorting, the date filter, CSV export, copy and search use the real time. The grid keeps the text current every 30 seconds and pauses while the page is hidden.
+- **`ColDef.refreshInterval`:** renders a column's cells on screen again every so many ms, for text that changes with the clock.
 - **`refreshCells({ columns, rowIds })`:** limits a refresh to some columns and rows, for values that change without new data such as relative times.
 - **`getQuickFilterText` receives `value`**, the cell's value from `field` or `valueGetter` (new `QuickFilterTextParams` type).
 - **`data-ya-row-index` on body rows**, the displayed position on the page, as on their cells.
