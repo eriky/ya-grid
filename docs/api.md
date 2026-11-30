@@ -115,7 +115,7 @@ Group the rows by column values with `ColDef.rowGroup` / `rowGroupIndex` or `api
 | `headerHeight` | `number` | `42` | Leaf header row height in pixels. |
 | `theme` | `'auto' \| 'light' \| 'dark'` | `'auto'` | Color theme mode (`auto` follows `prefers-color-scheme`). |
 | `density` | `'default' \| 'compact' \| 'comfortable'` | `'default'` | Row/padding density preset: 40px rows, 30px (`compact`) or 44px (`comfortable`). |
-| `enableCellChangeFlash` | `boolean` | `false` | Flashes cells green/red when values change via `applyTransaction`. |
+| `enableCellChangeFlash` | `boolean` | `false` | Flashes cells green/red when their values change through new `rowData`, `setRowData` or `applyTransaction` (not when an update changes more than 20,000 cells). |
 | `ariaLabel` | `string` | `'Data grid'` | Accessible label applied to `role="grid"`. |
 | `noRowsMessage` | `string` | `'No rows to display'` | Body overlay text when dataset is empty. |
 | `noMatchingRowsMessage` | `string` | `'No matching rows found'` | Body overlay text when filters return zero rows (includes a **Clear filters** action). |
@@ -187,7 +187,7 @@ interface ColGroupDef<TData> {
 Returned by `createGrid(...)` and passed on `(gridReady)` (Angular) / `onGridReady` (React).
 
 ### Data & Live Transactions
-- `setRowData(rows)` — Replaces all client-side rows.
+- `setRowData(rows)` — Replaces all client-side rows. With `getRowId`, only the cells whose value changed are updated (see [Live Data Updates](./guides.md#2-live-data-updates)).
 - `applyTransaction({ add?, addIndex?, update?, remove? })` — Incrementally mutates rows with surgical in-place cell patching and change flashing; returns `{ add, update, remove }` affected `RowNode`s.
 - `setColumnDefs(columnDefs)` / `updateOptions(partial)` — Dynamically updates columns or options. Column changes the user (or the API) made — width, order, pinning, visibility — are kept for columns that still exist; `resetState()` clears them.
 - `getRowNode(id)` / `getDisplayedRows()` / `getFilteredRowCount()` / `getTotalRowCount()`
