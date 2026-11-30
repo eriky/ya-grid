@@ -122,9 +122,9 @@ Framework adapters implement this with the optional `canMountEditor` / `mountEdi
 
 ---
 
-## 2. Live Streaming Data (`applyTransaction`)
+## 2. Live Data Updates
 
-For high-frequency or live WebSocket/polling updates, always provide a stable `getRowId` and mutate rows through `api.applyTransaction(...)` instead of replacing the entire `rowData` array:
+There are two ways to update data that is on screen. Both work best with a stable `getRowId`:
 
 ```ts
 // Grid config
@@ -132,8 +132,18 @@ For high-frequency or live WebSocket/polling updates, always provide a stable `g
   getRowId: ({ data }) => String(data.id),
   enableCellChangeFlash: true,
 }
+```
 
-// On each incoming update tick:
+**Replace all the data.** Pass the complete new data set with `api.setRowData(rows)`, `api.updateOptions({ rowData: rows })` or the `rowData` prop of the React, Vue or Angular component. New objects are fine (for example a fresh API response). The grid compares every cell with the previous data by row id and updates only the cells whose value changed:
+
+```ts
+const rows = await fetch('/api/employees').then((r) => r.json());
+api.setRowData(rows);
+```
+
+**Send only what changed.** When you already know the changes, for example from a WebSocket feed, `api.applyTransaction(...)` skips the search for them:
+
+```ts
 api.applyTransaction({
   update: [{ ...existingRow, salary: existingRow.salary + 1500 }],
   add: [newEmployee],
@@ -141,7 +151,11 @@ api.applyTransaction({
 });
 ```
 
-YA-Grid patches only the changed cells in place without stealing focus from active inputs, filters, or editors, flashes updated values directionally (green up / red down for numbers), and automatically recomputes `pinnedBottomSummary`.
+Either way, YA-Grid patches the changed cells in place without stealing focus from active inputs, filters or editors, keeps the scroll position, flashes updated values directionally (green up / red down for numbers) and recomputes `pinnedBottomSummary` and group aggregates.
+
+When an update changes more than 20,000 cells, the grid stops listing them and renders every visible cell again instead, still in place and without flashes. Flashing that many cells tells the user nothing, and listing the changes of a large data set costs more than redrawing the rows on screen.
+
+Without `getRowId`, a row is matched by its object, or by its position when it is a new object. Replacing the data with new objects in another order then looks like every row changed.
 
 When any field of a row changes (or the row is replaced by a new object), cells that can depend on other fields are rendered again too, even if their own value did not change: columns without a `field`, and columns with a `valueGetter`, `valueFormatter`, `cellRenderer`, or a function `cellClass` / `editable`. An open detail panel of that row is rendered again as well. React and Angular cell components and detail panels receive the new params in place and keep their local state; adapters can support this through the optional `update(params)` method of the handle their `mount` returns.
 

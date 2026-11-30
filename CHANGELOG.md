@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- **Replacing all row data stays fast when most of it changed.** `setRowData`, `updateOptions({ rowData })` (the adapters' `rowData` prop) and `applyTransaction` already updated only the cells whose value changed. An update that changes more than 20,000 cells now stops comparing and renders the visible cells again in place, without change flashes. A refetch that only replaces the row objects and changes a few values still flashes those. Focus, the scroll position, an open editor and open detail panels are kept, as before. Comparing the data also costs less: replacing 100,000 rows × 20 columns where every value changed took about 1 s in tests and now takes under 0.1 s. The live data guide now describes replacing all the data next to `applyTransaction`.
+
 ## [0.11.0] - 2026-11-30
 
 ### Added

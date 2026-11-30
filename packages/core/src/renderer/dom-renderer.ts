@@ -58,6 +58,18 @@ export interface CellChangePatch {
   flash?: CellFlashDirection;
 }
 
+/**
+ * Key of a change map entry meaning "too many changes to list": every rendered row is treated
+ * as changed and all its cells are rendered again (without flashing). Cell keys are
+ * `<rowId>\u0001<colId>` and row keys `<rowId>\u0001`, so this key never collides with one.
+ */
+export const ALL_ROWS_CHANGED = '\u0002all';
+
+/** Whether a change map marks the data of this row as changed. */
+function isRowChanged(cellChanges: Map<string, CellChangePatch>, rowId: string): boolean {
+  return cellChanges.has(ALL_ROWS_CHANGED) || cellChanges.has(`${rowId}\u0001`);
+}
+
 export interface PinnedRenderRow<TData> {
   id: string;
   data?: TData;
@@ -895,6 +907,10 @@ export class DomRenderer<TData = Record<string, unknown>> {
   private invalidateMeasuredHeightsForChanges(cellChanges: Map<string, CellChangePatch>): void {
     // Every changed row has a row-level entry (`<rowId>\u0001`); walk the smaller collection
     if (this.measuredRowHeights.size === 0) return;
+    if (cellChanges.has(ALL_ROWS_CHANGED)) {
+      this.measuredRowHeights.clear();
+      return;
+    }
     for (const rowId of [...this.measuredRowHeights.keys()]) {
       if (cellChanges.has(`${rowId}\u0001`)) this.measuredRowHeights.delete(rowId);
     }
@@ -904,18 +920,21 @@ export class DomRenderer<TData = Record<string, unknown>> {
    * The cells of one rendered row to patch: cells listed in `cellChanges`, plus, when the row
    * has a row-level entry (its data changed), the cells that can read other fields of the row.
    * Looks up keys per rendered row, so the cost does not grow with the number of changed rows.
+   * With `ALL_ROWS_CHANGED` every data cell of the row is patched.
    */
   private collectRowPatches(
     rowId: string,
     flatCols: ResolvedColDef<TData, unknown>[],
     cellChanges: Map<string, CellChangePatch>,
   ): Array<{ colId: string; patch: CellChangePatch }> | undefined {
-    const rowChanged = cellChanges.has(`${rowId}\u0001`);
+    const allChanged = cellChanges.has(ALL_ROWS_CHANGED);
+    const rowChanged = allChanged || cellChanges.has(`${rowId}\u0001`);
     let out: Array<{ colId: string; patch: CellChangePatch }> | undefined;
     for (const col of flatCols) {
-      const patch =
-        cellChanges.get(`${rowId}\u0001${col.colId}`) ??
-        (rowChanged && dependsOnRowData(col) ? {} : undefined);
+      const refresh = allChanged
+        ? !col.isSelectionColumn && !col.isDetailColumn
+        : rowChanged && dependsOnRowData(col);
+      const patch = cellChanges.get(`${rowId}\u0001${col.colId}`) ?? (refresh ? {} : undefined);
       if (!patch) continue;
       out ??= [];
       out.push({ colId: col.colId, patch });
@@ -1332,7 +1351,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
     // A changed row with an open detail panel needs that panel rendered again: leave it to
     // renderBody, which reconciles detail panels
     for (const node of visibleSlice) {
-      if (this.rowPool.get(node.id)?.expanded && cellChanges.has(`${node.id}\u0001`)) {
+      if (this.rowPool.get(node.id)?.expanded && isRowChanged(cellChanges, node.id)) {
         return false;
       }
     }
