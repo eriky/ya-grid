@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.13.0] - 2026-11-30
+
 ### Changed
 - **YA-Grid is now Stramien** (Dutch for the grid canvas you embroider on). The repository moved to [stramien/stramien](https://github.com/stramien/stramien), the demos to [stramien.github.io/stramien](https://stramien.github.io/stramien/), and everything named `ya` was renamed. The API is otherwise unchanged; to upgrade, replace:
 
