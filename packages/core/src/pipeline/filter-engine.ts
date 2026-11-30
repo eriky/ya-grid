@@ -107,6 +107,15 @@ function normalizeForSearch(input: string): string {
     .toLowerCase();
 }
 
+/**
+ * Whether two cell values are the same value: `Object.is`, except that two `Date` objects
+ * holding the same time are equal (a `valueGetter` often builds a new one on every call).
+ */
+export function sameCellValue(a: unknown, b: unknown): boolean {
+  if (Object.is(a, b)) return true;
+  return a instanceof Date && b instanceof Date && Object.is(a.getTime(), b.getTime());
+}
+
 export function buildQuickFilterHaystack<TData>(
   node: RowNode<TData>,
   columns: ResolvedColDef<TData, unknown>[],

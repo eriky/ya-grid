@@ -1036,6 +1036,16 @@
     padding-bottom: 8px;
   }
 
+  /* getRowHref: the link cell's text, a real link that looks like the other cells */
+  .ya-row-link {
+    color: inherit;
+    text-decoration: none;
+  }
+
+  .ya-row-link:hover {
+    text-decoration: underline;
+  }
+
   /* pre-line: wrapped text keeps its line breaks ("1\n2" shows two lines) */
   .ya-cell.ya-cell-wrap .ya-cell-value {
     white-space: pre-line;

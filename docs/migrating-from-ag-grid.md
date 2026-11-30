@@ -26,6 +26,8 @@ Most AG Grid column and grid options have the same name in YA-Grid: `field`, `he
 | `domLayout: 'autoHeight'` | `heightMode: 'content'`: the page scrolls, with a sticky header. |
 | `getRowHeight(params)` | `getRowHeight({ data, node, api })`; return `undefined` for `rowHeight`. |
 | `getRowStyle`, `getRowClass` | No per-row option; style `.ya-row`, or select rows by `data-ya-row-id`. |
+| Row click handlers that open a page | `getRowHref`: real links, with middle-click and Ctrl/Cmd-click opening a new tab. |
+| `asyncTransactionWaitMillis` | The same, for `applyTransactionAsync`. The queue is also held while the page is hidden. |
 | `rowSelection: { mode: 'multiRow' }` | `rowSelection: 'multiple'` or `{ mode: 'multiple', checkboxes, headerCheckbox, … }` |
 | `autoGroupColumnDef` | `treeColumnId`: the column that shows the group key and toggle. |
 | `includeHiddenColumnsInQuickFilter` | The default: the global search reads every column, hidden ones too. |
@@ -66,4 +68,4 @@ Date filter values are `YYYY-MM-DD` strings. Saved filter models from AG Grid ne
 
 ## Change detection
 
-YA-Grid compares a cell's old and new raw value with `Object.is`. A `valueGetter` that returns a new `Date` on every call makes its cells change, and flash, on every update. Return `date.getTime()` with `dataType: 'date'` and format it for display. See [Live data updates](./guides.md#2-live-data-updates).
+YA-Grid compares a cell's old and new raw value with `Object.is`, and two `Date` objects with the same time as equal. A `valueGetter` that returns a new array or object on every call makes its cells change, and flash, on every update. Return a primitive or a `Date`, and format it for display. See [Live data updates](./guides.md#2-live-data-updates).

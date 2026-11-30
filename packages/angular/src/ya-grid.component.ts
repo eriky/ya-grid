@@ -152,6 +152,8 @@ export class YaGridComponent<TData = Record<string, unknown>> {
   readonly stickyHeader = input<boolean | { top?: string } | undefined>(undefined);
   readonly rowHeight = input<number | undefined>(undefined);
   readonly getRowHeight = input<GridOptions<TData>['getRowHeight']>(undefined);
+  readonly getRowHref = input<GridOptions<TData>['getRowHref']>(undefined);
+  readonly asyncTransactionWaitMillis = input<number | undefined>(undefined);
   readonly headerHeight = input<number | undefined>(undefined);
   // Unbound inputs stay undefined so the grid's own defaults (and values set through the
   // API, e.g. api.setTheme) are not overwritten when another input changes
@@ -342,6 +344,8 @@ export class YaGridComponent<TData = Record<string, unknown>> {
       stickyHeader: this.stickyHeader(),
       rowHeight: this.rowHeight(),
       getRowHeight: this.getRowHeight(),
+      getRowHref: this.getRowHref(),
+      asyncTransactionWaitMillis: this.asyncTransactionWaitMillis(),
       headerHeight: this.headerHeight(),
       theme: this.theme(),
       density: this.density(),

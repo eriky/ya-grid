@@ -42,6 +42,7 @@ import {
   getFormattedCellValue,
   getRawCellValue,
   resolveColumnFilterType,
+  sameCellValue,
 } from '../pipeline/filter-engine.js';
 import {
   describeFilterModel,
@@ -138,6 +139,11 @@ export interface RendererCallbacks<TData> {
   /** `getRowHeight` of this row in px, or undefined for the default row height. */
   getRowHeight: (node: RowNode<TData>) => number | undefined;
   hasRowHeightCallback: () => boolean;
+  /** `getRowHref` of a row, or undefined for no link. */
+  getRowHref: (node: RowNode<TData>) => string | undefined;
+  /** The column whose cells show the row link (undefined without `getRowHref`). */
+  getRowLinkColumnId: () => string | undefined;
+  onOpenRowInNewTab: (node: RowNode<TData>) => void;
   getRowHeightPx: () => number;
   getDetailRowHeight: () => number | undefined;
   getDetailCellRenderer: () => DetailCellRenderer<TData> | undefined;
@@ -2921,6 +2927,19 @@ export class DomRenderer<TData = Record<string, unknown>> {
       rowEl.addEventListener('click', (e) => {
         this.callbacks.onRowClick(entry.node, e);
       });
+      // getRowHref: middle-click anywhere on the row opens it in a new tab, like the link
+      rowEl.addEventListener('mousedown', (e) => {
+        // No autoscroll cursor on a link row (the link itself never shows one)
+        if (e.button === 1 && !this.isInLink(e) && this.callbacks.getRowHref(entry.node)) {
+          e.preventDefault();
+        }
+      });
+      rowEl.addEventListener('auxclick', (e) => {
+        if (e.button !== 1 || this.isInLink(e) || this.isInControl(e)) return;
+        if (!this.callbacks.getRowHref(entry.node)) return;
+        e.preventDefault();
+        this.callbacks.onOpenRowInNewTab(entry.node);
+      });
 
       cols.forEach((col, localIdx) => {
         const handleKey = `${node.id}\u0001${col.colId}`;
@@ -3661,7 +3680,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
       }
 
       readValue = () => (instance?.getValue ? instance.getValue() : pending);
-      isChanged = () => !Object.is(readValue(), rawVal);
+      isChanged = () => !sameCellValue(readValue(), rawVal);
       destroyEditor = () => {
         const [h, i] = [handle, instance];
         handle = null;
@@ -4407,8 +4426,18 @@ export class DomRenderer<TData = Record<string, unknown>> {
       return;
     }
 
-    const span = document.createElement('span');
-    span.className = 'ya-cell-value';
+    // getRowHref: the link column's text is a real link (new tab, copy link, screen readers)
+    const href =
+      displayText && col.colId === this.callbacks.getRowLinkColumnId()
+        ? this.callbacks.getRowHref(node)
+        : undefined;
+    const span = document.createElement(href ? 'a' : 'span');
+    span.className = href ? 'ya-cell-value ya-row-link' : 'ya-cell-value';
+    if (href) {
+      (span as HTMLAnchorElement).href = href;
+      // Focus stays on the cell (roving tab stop); Enter on the cell follows the link
+      span.tabIndex = -1;
+    }
     span.textContent = displayText;
     contentTarget.appendChild(span);
 
@@ -4758,7 +4787,43 @@ export class DomRenderer<TData = Record<string, unknown>> {
     return false;
   }
 
+  private isInLink(event: Event): boolean {
+    return event.target instanceof Element && event.target.closest('a[href]') !== null;
+  }
+
+  private isInControl(event: Event): boolean {
+    return (
+      event.target instanceof Element &&
+      event.target.closest('button, input, select, textarea, .ya-cell-editing') !== null
+    );
+  }
+
+  /**
+   * Enter on a cell that shows the row link follows it (Ctrl/Cmd+Enter: in a new tab), unless
+   * the cell is editable, where Enter edits.
+   */
+  private handleRowLinkKeys(event: KeyboardEvent): boolean {
+    if (event.key !== 'Enter' || event.altKey || event.shiftKey) return false;
+    const cell = event.target instanceof HTMLElement ? event.target : null;
+    if (!cell?.classList.contains('ya-cell') || cell.classList.contains('ya-cell-editable')) {
+      return false;
+    }
+    const link = cell.querySelector<HTMLAnchorElement>('a.ya-row-link');
+    if (!link) return false;
+    event.preventDefault();
+    if (event.ctrlKey || event.metaKey) {
+      const rowId = cell.closest<HTMLElement>('.ya-row')?.dataset.yaRowId;
+      const node = rowId ? this.rowPool.get(rowId)?.node : undefined;
+      if (node) this.callbacks.onOpenRowInNewTab(node);
+    } else {
+      // A click, so onCellClicked / onRowClicked can take over (single-page apps)
+      link.click();
+    }
+    return true;
+  }
+
   private handleGridKeyDown(event: KeyboardEvent): void {
+    if (this.handleRowLinkKeys(event)) return;
     if (this.handleActionCellKeys(event)) return;
     if (this.handleCheckboxCellKeys(event)) return;
     const pagination = this.callbacks.getPaginationState();

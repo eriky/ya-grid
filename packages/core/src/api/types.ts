@@ -134,6 +134,13 @@ export interface QuickFilterTextParams<TData = Record<string, unknown>, TValue =
  */
 export type ScrollAlign = 'auto' | 'start' | 'center' | 'end';
 
+/** Params of `GridOptions.getRowHref`. */
+export interface RowHrefParams<TData = Record<string, unknown>> {
+  data: TData;
+  node: RowNode<TData>;
+  api: GridApi<TData>;
+}
+
 /** Params of `GridOptions.getRowHeight`. */
 export interface RowHeightParams<TData = Record<string, unknown>> {
   data: TData;
@@ -913,6 +920,11 @@ export interface GridOptions<TData = Record<string, unknown>> {
   columnTypes?: Record<string, ColumnTypeDef<TData>>;
   /** Stable unique row ID extractor. Required for `applyTransaction` and preserving selection/expansion across updates. */
   getRowId?: (params: { data: TData; index: number }) => string;
+  /**
+   * How long `applyTransactionAsync` collects transactions before applying them together, in
+   * ms (default `50`). Longer waits mean fewer renders and less row movement in a sorted grid.
+   */
+  asyncTransactionWaitMillis?: number;
 
   // Row model & Server-side data source
   rowModelType?: RowModelType;
@@ -1048,6 +1060,16 @@ export interface GridOptions<TData = Record<string, unknown>> {
    * minimum. Called for every row on each render, so keep it cheap.
    */
   getRowHeight?: (params: RowHeightParams<TData>) => number | null | undefined;
+  /**
+   * Makes rows links: the URL of a row, or nothing for no link. The row's first column (the
+   * hierarchy column with tree data or row grouping) shows its text as a real link, so
+   * clicking it, middle-clicking, Ctrl/Cmd-clicking and the browser's "Open in new tab" work
+   * as on any link. Middle-click and Ctrl/Cmd-click elsewhere on the row open it in a new
+   * tab, and Enter on the link cell follows it (Ctrl/Cmd+Enter: new tab) unless the cell is
+   * editable. In a single-page app, call `event.preventDefault()` in `onCellClicked` or
+   * `onRowClicked` and navigate with your router.
+   */
+  getRowHref?: (params: RowHrefParams<TData>) => string | null | undefined;
   headerHeight?: number;
   theme?: GridThemeMode;
   density?: GridDensity;
@@ -1117,6 +1139,19 @@ export interface GridApi<TData = Record<string, unknown>> {
   setRowData: (rowData: TData[]) => void;
   /** Incrementally adds, updates, or removes rows by `getRowId` with surgical in-place DOM patching. */
   applyTransaction: (transaction: RowDataTransaction<TData>) => RowDataTransactionResult<TData>;
+  /**
+   * Queues a transaction and applies the queue together after `asyncTransactionWaitMillis`,
+   * for frequent live updates. With `getRowId`, the queued changes of one row merge into one
+   * (the last update wins). While the page is hidden the queue is held, and applied when it
+   * shows again. `callback` gets the result of the batch the transaction was applied in.
+   * New `rowData` (or `setRowData`) drops queued transactions, as it replaces the data.
+   */
+  applyTransactionAsync: (
+    transaction: RowDataTransaction<TData>,
+    callback?: (result: RowDataTransactionResult<TData>) => void,
+  ) => void;
+  /** Applies queued `applyTransactionAsync` transactions now. */
+  flushAsyncTransactions: () => void;
   setColumnDefs: (columnDefs: ColumnDefItem<TData>[]) => void;
   updateOptions: (partial: Partial<GridOptions<TData>>) => void;
   getRowNode: (id: string) => RowNode<TData> | undefined;

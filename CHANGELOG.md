@@ -10,6 +10,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 - **`getRowHeight({ data, node, api })`:** a height per row from its data, laid out before the rows render. `undefined` means `rowHeight`; with `autoHeight` columns it is the row's minimum. Forwarded by all adapters.
 - **Scroll API:** `api.ensureRowVisible(rowId, align?)` and `api.ensureIndexVisible(index, align?)` scroll a row into view (`'auto'`, `'start'`, `'center'` or `'end'`), moving to its page first, and keep it clear of the sticky header in page-scroll mode. `api.getScrollPosition()` / `api.setScrollPosition({ top, left })` read and restore the position.
+- **`applyTransactionAsync(tx, callback?)` and `asyncTransactionWaitMillis`** (default 50 ms): queue live updates and apply them together. With `getRowId` the queued changes of a row merge into one. The queue is held while the page is hidden and applied when it shows. `flushAsyncTransactions()` applies it now; new `rowData` drops it.
+- **`getRowHref({ data, node, api })`:** makes rows links. The first column (the hierarchy column with tree data or grouping) shows a real `<a href>`, middle-click and Ctrl/Cmd-click anywhere on the row open it in a new tab, and Enter on the link cell follows it. Forwarded by all adapters.
 - **`relativeTimeColumn()`:** a column preset that shows times as "5 minutes ago" in any locale (`Intl.RelativeTimeFormat`), with the exact date and time on hover. Sorting, the date filter, CSV export, copy and search use the real time. The grid keeps the text current every 30 seconds and pauses while the page is hidden.
 - **`ColDef.refreshInterval`:** renders a column's cells on screen again every so many ms, for text that changes with the clock.
 - **`refreshCells({ columns, rowIds })`:** limits a refresh to some columns and rows, for values that change without new data such as relative times.
@@ -18,6 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Docs:** a guide for [migrating from AG Grid](./docs/migrating-from-ag-grid.md), and notes on change detection (`Object.is`, return primitives from a `valueGetter`), on when `stateChanged` fires, on the sticky header in a scroll container with top padding, and on the `auto` theme following the operating system.
 
 ### Fixed
+- **A new `Date` object with the same time no longer counts as a change**, so a `valueGetter` that builds one on every call stops flashing its cells on every data update. Edits and pastes that leave a date as it was are no longer recorded as changes either.
 - **Angular:** a height the app gives `<ya-grid>` (such as `.grid { height: 60vh }`) is no longer overridden by the component's own `height: 100%`, which is now in a cascade layer.
 - **`wrapText` keeps line breaks:** `'1\n2\n3'` shows three lines, and `autoHeight` rows grow to fit them.
 - **`initialState.pagination.currentPage` is restored** for client-side rows; the grid always opened on the first page.

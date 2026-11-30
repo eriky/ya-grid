@@ -32,6 +32,7 @@ import {
   type RowClickedEvent,
   type RowDetailToggledEvent,
   type RowHeightParams,
+  type RowHrefParams,
   type RowModelType,
   type RowNode,
   type RowSelectionConfig,
@@ -416,6 +417,8 @@ const OPTION_KEYS = [
   'stickyHeader',
   'rowHeight',
   'getRowHeight',
+  'getRowHref',
+  'asyncTransactionWaitMillis',
   'headerHeight',
   'theme',
   'density',
@@ -539,6 +542,11 @@ export const YaGrid = defineComponent({
       type: Function as PropType<GridOptions<any>['getRowHeight']>,
       default: undefined,
     },
+    getRowHref: {
+      type: Function as PropType<GridOptions<any>['getRowHref']>,
+      default: undefined,
+    },
+    asyncTransactionWaitMillis: { type: Number, default: undefined },
     headerHeight: { type: Number, default: undefined },
     theme: { type: String as PropType<GridThemeMode>, default: undefined },
     density: { type: String as PropType<GridDensity>, default: undefined },
@@ -679,6 +687,7 @@ export const YaGrid = defineComponent({
       props.isRowMaster ? props.isRowMaster(data, node) : true;
     const getDataPathWrapper = (data: any) => (props.getDataPath ? props.getDataPath(data) : []);
     const getRowHeightWrapper = (p: RowHeightParams<any>) => props.getRowHeight?.(p);
+    const getRowHrefWrapper = (p: RowHrefParams<any>) => props.getRowHref?.(p);
 
     // detailCellRenderer: an inline function changes identity on every parent render, and
     // sending it would make the grid re-render (and remount) every row. The grid gets a
@@ -740,6 +749,7 @@ export const YaGrid = defineComponent({
       out.isRowMaster = typeof props.isRowMaster === 'function' ? isRowMasterWrapper : undefined;
       out.getDataPath = typeof props.getDataPath === 'function' ? getDataPathWrapper : undefined;
       out.getRowHeight = typeof props.getRowHeight === 'function' ? getRowHeightWrapper : undefined;
+      out.getRowHref = typeof props.getRowHref === 'function' ? getRowHrefWrapper : undefined;
       return out;
     };
 

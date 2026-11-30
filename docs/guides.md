@@ -157,7 +157,18 @@ When an update changes more than 20,000 cells, the grid stops listing them and r
 
 Without `getRowId`, a row is matched by its object, or by its position when it is a new object. Replacing the data with new objects in another order then looks like every row changed.
 
-A cell counts as changed when its raw value (from `field` or `valueGetter`) is a different value by `Object.is`. Two `Date` objects for the same moment, or two equal arrays, are different values. A `valueGetter` that builds a new `Date` or object on every call therefore makes its cells change, and flash, on every update. Return a primitive instead, such as `date.getTime()` with `dataType: 'date'`, and leave the display to a `valueFormatter` or cell renderer. Sorting and filtering use the same value.
+A cell counts as changed when its raw value (from `field` or `valueGetter`) is a different value by `Object.is`, except that two `Date` objects holding the same time are the same value. Other objects and arrays are compared by identity: a `valueGetter` that builds a new array or object on every call makes its cells change, and flash, on every update. Return a primitive (or a `Date`) instead, and leave the display to a `valueFormatter` or cell renderer. Sorting and filtering use the same value.
+
+**Batch frequent updates.** A feed that sends a message per row change would render the grid, and move rows in a sorted grid, for every message. `api.applyTransactionAsync(tx)` queues transactions and applies them together once per `asyncTransactionWaitMillis` (default 50 ms):
+
+```ts
+// Grid config
+{ getRowId: ({ data }) => String(data.id), asyncTransactionWaitMillis: 3000 }
+
+socket.onmessage = (msg) => api.applyTransactionAsync({ update: [JSON.parse(msg.data)] });
+```
+
+With `getRowId`, the queued changes of one row merge into one: the last update wins, and a row added and removed again within the wait never shows. While the page is hidden the queue is held and applied in one go when it shows again, so a background tab does no rendering. `api.flushAsyncTransactions()` applies the queue now. New `rowData` or `setRowData` drops the queue, as it replaces the data. An optional callback gets the result of the batch its transaction was applied in.
 
 When any field of a row changes (or the row is replaced by a new object), cells that can depend on other fields are rendered again too, even if their own value did not change: columns without a `field`, and columns with a `valueGetter`, `valueFormatter`, `cellRenderer`, or a function `cellClass` / `editable`. An open detail panel of that row is rendered again as well. React and Angular cell components and detail panels receive the new params in place and keep their local state; adapters can support this through the optional `update(params)` method of the handle their `mount` returns.
 
@@ -526,3 +537,26 @@ api.setScrollPosition(position);
 These move to the row's page first when the grid is paginated, and return `false` when the row is not displayed: filtered out, inside a collapsed group, or (server-side) not on the loaded page. In page-scroll mode (`heightMode: 'content'`) they scroll the page or the scrolling ancestor, and keep the row clear of the sticky header. `top` is then how far the page has scrolled past the top of the grid's rows.
 
 For your own event handling, body rows carry `data-ya-row-id` (the row id, for `api.getRowNode(id)`) and `data-ya-row-index` (the displayed position on the page, from 0). Cells carry `data-ya-row-index`, `data-ya-col-id` and `data-ya-col-index`.
+
+## 14. Row Links
+
+When every row opens a page of its own, `getRowHref` makes the rows links:
+
+```ts
+getRowHref: ({ data }) => `/devices/${data.id}`,
+```
+
+- The row's first column (with tree data or row grouping, the hierarchy column) shows its text as a real `<a href>`. Clicking it, middle-clicking, Ctrl/Cmd-clicking, the browser's "Open link in new tab" and screen readers all treat it as the link it is.
+- Middle-click or Ctrl/Cmd-click anywhere else on the row opens the link in a new tab too. A plain click elsewhere does what it did before: select, expand, or nothing.
+- With the keyboard, Enter on the link cell follows the link, and Ctrl/Cmd+Enter opens it in a new tab. If that cell is editable, Enter edits it as usual.
+- Return nothing for rows without a page. Group rows the grid builds have no link.
+
+In a single-page app, keep the client-side router in charge of plain clicks: call `event.preventDefault()` in `onCellClicked` (or `onRowClicked`) and navigate yourself. Middle-click and Ctrl/Cmd-click still open a new tab.
+
+```ts
+onCellClicked: ({ event, data, colDef }) => {
+  if (colDef.colId !== 'name' || event.ctrlKey || event.metaKey) return;
+  event.preventDefault();
+  router.navigateByUrl(`/devices/${data.id}`);
+},
+```

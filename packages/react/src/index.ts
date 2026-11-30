@@ -81,6 +81,7 @@ export type {
   RowDataTransactionResult,
   RowDetailToggledEvent,
   RowHeightParams,
+  RowHrefParams,
   RowModelType,
   RowNode,
   RowSelectionConfig,

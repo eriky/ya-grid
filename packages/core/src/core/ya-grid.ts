@@ -40,6 +40,7 @@ import {
   getFormattedCellValue,
   getRawCellValue,
   parseLocalDate,
+  sameCellValue,
   setFilterKey,
 } from '../pipeline/filter-engine.js';
 import { RowModel } from '../pipeline/row-model.js';
@@ -110,6 +111,7 @@ function toAggregatableNumbers(values: unknown[]): number[] {
  */
 const RENDER_ONLY_OPTION_KEYS = [
   'getRowHeight',
+  'getRowHref',
   'globalSearch',
   'columnChooser',
   'csvExport',
@@ -228,6 +230,15 @@ export class YaGridCore<TData = Record<string, unknown>> {
   private refreshColumns = new Map<number, Set<string>>();
   private refreshTimers: ReturnType<typeof setInterval>[] = [];
   private refreshSignature = '';
+  /** `applyTransactionAsync` queue, and the timer that applies it. */
+  private asyncQueue: Array<{
+    tx: RowDataTransaction<TData>;
+    callback?: (result: RowDataTransactionResult<TData>) => void;
+  }> = [];
+  private asyncTimer: ReturnType<typeof setTimeout> | null = null;
+  private readonly onAsyncVisibilityChange = () => {
+    if (document.visibilityState === 'visible') this.flushAsyncTransactions();
+  };
   private readonly onVisibilityChange = () => {
     if (document.visibilityState !== 'visible' || this.refreshColumns.size === 0) return;
     // Catch up on the ticks skipped while hidden
@@ -349,6 +360,12 @@ export class YaGridCore<TData = Record<string, unknown>> {
         return typeof h === 'number' && Number.isFinite(h) && h > 0 ? Math.round(h) : undefined;
       },
       hasRowHeightCallback: () => Boolean(this.options.getRowHeight),
+      getRowHref: (node) => this.rowHref(node),
+      getRowLinkColumnId: () => this.rowLinkColumnId(),
+      onOpenRowInNewTab: (node) => {
+        const href = this.rowHref(node);
+        if (href) this.openInNewTab(href);
+      },
       getRowHeightPx: () =>
         this.options.rowHeight ??
         (this.density === 'compact' ? 30 : this.density === 'comfortable' ? 44 : 40),
@@ -831,7 +848,7 @@ export class YaGridCore<TData = Record<string, unknown>> {
       }
     }
 
-    if (Object.is(oldValue, newValue)) {
+    if (sameCellValue(oldValue, newValue)) {
       return { ok: true };
     }
 
@@ -1070,7 +1087,7 @@ export class YaGridCore<TData = Record<string, unknown>> {
             continue;
           }
         }
-        if (Object.is(oldValue, parsed.value)) continue;
+        if (sameCellValue(oldValue, parsed.value)) continue;
         list.push({ node, colDef: col, oldValue, newValue: parsed.value });
       }
     }
@@ -1391,12 +1408,13 @@ export class YaGridCore<TData = Record<string, unknown>> {
         if (prevIdx === undefined) continue;
         const prevVal = prev.values[prevIdx];
         const nextVal = getRawCellValue(node, col, this.api);
-        if (Object.is(prevVal, nextVal)) continue;
+        if (sameCellValue(prevVal, nextVal)) continue;
         let flash: CellFlashDirection | undefined;
         if (flashEnabled[i]) {
           flash = 'change';
-          if (typeof prevVal === 'number' && typeof nextVal === 'number') {
-            flash = nextVal > prevVal ? 'up' : 'down';
+          const [a, b] = [prevVal, nextVal].map((v) => (v instanceof Date ? v.getTime() : v));
+          if (typeof a === 'number' && typeof b === 'number') {
+            flash = b > a ? 'up' : 'down';
           }
         }
         changes.set(`${node.id}\u0001${col.colId}`, { flash });
@@ -1463,7 +1481,7 @@ export class YaGridCore<TData = Record<string, unknown>> {
       let rowChanged = !prev;
       aggCols.forEach((col, i) => {
         const value = getRawCellValue(node, col, this.api);
-        if (prev && Object.is(prev[i], value)) return;
+        if (prev && sameCellValue(prev[i], value)) return;
         rowChanged = true;
         const key = `${node.id}\u0001${col.colId}`;
         if (!cellChanges.has(key)) cellChanges.set(key, {});
@@ -1488,6 +1506,15 @@ export class YaGridCore<TData = Record<string, unknown>> {
     const target = event.target as HTMLElement | null;
     if (target?.closest('button, a, input, select, textarea, .ya-cell-editing')) return;
 
+    // Ctrl/Cmd-click on a link row opens it in a new tab, as on the link itself
+    if ((event.ctrlKey || event.metaKey) && !event.defaultPrevented) {
+      const href = this.rowHref(node);
+      if (href) {
+        this.openInNewTab(href);
+        return;
+      }
+    }
+
     if (this.options.masterDetail && this.options.expandOnRowClick && !node.isGroupRow) {
       this.api.toggleRowExpanded(node.id);
       const rawSel = this.options.rowSelection;
@@ -1499,6 +1526,99 @@ export class YaGridCore<TData = Record<string, unknown>> {
     const selCfg = this.selectionController.getConfig();
     if (selCfg?.enableClickSelection) {
       this.handleToggleRowSelection(node, event.shiftKey);
+    }
+  }
+
+  /** `getRowHref` of a row; group rows the grid builds have none. */
+  private rowHref(node: RowNode<TData>): string | undefined {
+    const fn = this.options.getRowHref;
+    if (!fn || node.isGroupRow) return undefined;
+    const href = fn({ data: node.data, node, api: this.api });
+    return typeof href === 'string' && href !== '' ? href : undefined;
+  }
+
+  private openInNewTab(href: string): void {
+    window.open(href, '_blank', 'noopener');
+  }
+
+  /** The column whose cells show the row link: the hierarchy column, else the first one. */
+  private rowLinkColumnId(): string | undefined {
+    if (!this.options.getRowHref) return undefined;
+    if (this.isHierarchyActive()) return this.resolveTreeColumnId() ?? undefined;
+    return this.columnController
+      .getDisplayedColumnsFlat()
+      .find((c) => !c.isSelectionColumn && !c.isDetailColumn)?.colId;
+  }
+
+  /**
+   * Merges queued transactions into one: per row id, the last change wins (an add then a
+   * remove cancel out). Null when they cannot merge: without `getRowId`, or with `addIndex`.
+   */
+  private mergeTransactions(txs: RowDataTransaction<TData>[]): RowDataTransaction<TData> | null {
+    const getRowId = this.options.getRowId;
+    if (!getRowId || txs.some((t) => t.addIndex !== undefined)) return null;
+    type Op = { kind: 'add' | 'update' | 'remove'; data: TData };
+    const ops = new Map<string, Op>();
+    const idOf = (data: TData, index: number) => String(getRowId({ data, index }));
+    for (const tx of txs) {
+      // The order applyTransaction applies a transaction in
+      (tx.remove ?? []).forEach((data, i) => {
+        const id = idOf(data, i);
+        if (ops.get(id)?.kind === 'add') ops.delete(id);
+        else ops.set(id, { kind: 'remove', data });
+      });
+      (tx.update ?? []).forEach((data, i) => {
+        const id = idOf(data, i);
+        const prev = ops.get(id)?.kind;
+        if (prev === 'remove') return;
+        ops.set(id, { kind: prev === 'add' ? 'add' : 'update', data });
+      });
+      (tx.add ?? []).forEach((data, i) => {
+        const id = idOf(data, i);
+        const prev = ops.get(id)?.kind;
+        // Removed and added again: the row is replaced
+        ops.set(id, { kind: prev === 'remove' || prev === 'update' ? 'update' : 'add', data });
+      });
+    }
+    const pick = (kind: Op['kind']) =>
+      [...ops.values()].filter((op) => op.kind === kind).map((op) => op.data);
+    return { add: pick('add'), update: pick('update'), remove: pick('remove') };
+  }
+
+  private scheduleAsyncFlush(): void {
+    if (this.asyncTimer !== null) return;
+    const wait = Math.max(0, this.options.asyncTransactionWaitMillis ?? 50);
+    this.asyncTimer = setTimeout(() => {
+      this.asyncTimer = null;
+      if (document.visibilityState === 'hidden') {
+        // Hold the queue while nobody sees it; apply it when the page shows again
+        document.addEventListener('visibilitychange', this.onAsyncVisibilityChange);
+        return;
+      }
+      this.flushAsyncTransactions();
+    }, wait);
+  }
+
+  private clearAsyncQueue(): void {
+    if (this.asyncTimer !== null) clearTimeout(this.asyncTimer);
+    this.asyncTimer = null;
+    this.asyncQueue = [];
+    document.removeEventListener('visibilitychange', this.onAsyncVisibilityChange);
+  }
+
+  private flushAsyncTransactions(): void {
+    const queue = this.asyncQueue;
+    this.clearAsyncQueue();
+    if (this.destroyed || queue.length === 0) return;
+    const merged = this.mergeTransactions(queue.map((q) => q.tx));
+    if (merged) {
+      const result = this.api.applyTransaction(merged);
+      for (const q of queue) q.callback?.(result);
+      return;
+    }
+    for (const q of queue) {
+      const result = this.api.applyTransaction(q.tx);
+      q.callback?.(result);
     }
   }
 
@@ -1569,6 +1689,8 @@ export class YaGridCore<TData = Record<string, unknown>> {
   private createApi(): GridApi<TData> {
     return {
       setRowData: (rowData: TData[]) => {
+        // The new data replaces what queued transactions would change
+        this.clearAsyncQueue();
         const prevSnapshot = this.snapshotCellValues();
         this.options.rowData = rowData;
         this.rowModel.setRowData(
@@ -1579,6 +1701,17 @@ export class YaGridCore<TData = Record<string, unknown>> {
         const changes = this.computeCellChanges(prevSnapshot);
         this.recomputeDataOnly(changes);
       },
+
+      applyTransactionAsync: (
+        tx: RowDataTransaction<TData>,
+        callback?: (result: RowDataTransactionResult<TData>) => void,
+      ) => {
+        if (this.destroyed) return;
+        this.asyncQueue.push({ tx, callback });
+        this.scheduleAsyncFlush();
+      },
+
+      flushAsyncTransactions: () => this.flushAsyncTransactions(),
 
       applyTransaction: (tx: RowDataTransaction<TData>): RowDataTransactionResult<TData> => {
         const prevSnapshot = this.snapshotCellValues();
@@ -1870,6 +2003,7 @@ export class YaGridCore<TData = Record<string, unknown>> {
             (partial.rowData !== prevRowData || prevRowModelType !== 'clientSide')) ||
             getRowIdChanged);
         if (rowDataChanged) {
+          if (partial.rowData !== undefined) this.clearAsyncQueue();
           this.rowModel.setRowData(
             this.options.rowData ?? [],
             this.options.getRowId,
@@ -2600,6 +2734,7 @@ export class YaGridCore<TData = Record<string, unknown>> {
         if (this.destroyed) return;
         this.destroyed = true;
         this.stopRefreshTimers();
+        this.clearAsyncQueue();
         this.activeAbortController?.abort();
         this.eventBus.clear();
         this.renderer.destroy();
