@@ -18,6 +18,7 @@ import {
 } from '@angular/core';
 import {
   type CellClickedEvent,
+  type CellSelectionChangedEvent,
   type CellValueChangedEvent,
   type ColDef,
   type ColumnDefItem,
@@ -155,6 +156,7 @@ export class YaGridComponent<TData = Record<string, unknown>> {
   readonly noRowsMessage = input<string | undefined>(undefined);
   readonly noMatchingRowsMessage = input<string | undefined>(undefined);
   readonly localeText = input<GridOptions<TData>['localeText']>(undefined);
+  readonly cellSelection = input<GridOptions<TData>['cellSelection']>(undefined);
   readonly loading = input<boolean | undefined>(undefined);
 
   // Outputs
@@ -174,6 +176,7 @@ export class YaGridComponent<TData = Record<string, unknown>> {
   readonly rowDetailToggled = output<RowDetailToggledEvent<TData>>();
   readonly treeNodeToggled = output<TreeNodeToggledEvent<TData>>();
   readonly treeExpansionChanged = output<TreeExpansionChangedEvent<TData>>();
+  readonly cellSelectionChanged = output<CellSelectionChangedEvent<TData>>();
 
   private api: GridApi<TData> | null = null;
   private readonly mountAdapter = new AngularMountAdapter(this.appRef, this.envInjector);
@@ -204,6 +207,7 @@ export class YaGridComponent<TData = Record<string, unknown>> {
     onRowDetailToggled: (e) => this.rowDetailToggled.emit(e),
     onTreeNodeToggled: (e) => this.treeNodeToggled.emit(e),
     onTreeExpansionChanged: (e) => this.treeExpansionChanged.emit(e),
+    onCellSelectionChanged: (e) => this.cellSelectionChanged.emit(e),
   };
 
   constructor() {
@@ -338,6 +342,7 @@ export class YaGridComponent<TData = Record<string, unknown>> {
       noRowsMessage: this.noRowsMessage(),
       noMatchingRowsMessage: this.noMatchingRowsMessage(),
       localeText: this.localeText(),
+      cellSelection: this.cellSelection(),
       loading: this.loading(),
     };
   }

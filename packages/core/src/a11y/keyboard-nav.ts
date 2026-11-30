@@ -16,6 +16,12 @@ export interface KeyboardNavCallbacks {
   onRedo?: () => boolean;
   onTreeArrowRight?: (rowIndex: number, colIndex: number) => boolean;
   onTreeArrowLeft?: (rowIndex: number, colIndex: number) => boolean;
+  /** Shift+navigation in the body: extend the cell selection to `to`; true if handled. */
+  onExtendSelection?: (from: GridFocusPosition, to: GridFocusPosition) => boolean;
+  /** Plain navigation moved focus to `to` (collapses a cell selection). */
+  onMoveSelection?: (to: GridFocusPosition) => void;
+  /** Escape: clear the cell selection; true if there was one. */
+  onClearSelection?: () => boolean;
 }
 
 export class KeyboardNavigationController {
@@ -141,6 +147,9 @@ export class KeyboardNavigationController {
           return;
         }
         return;
+      case 'Escape':
+        if (callbacks.onClearSelection?.()) event.preventDefault();
+        return;
       case ' ':
         if (rowIndex >= 0 && tag !== 'BUTTON' && tag !== 'INPUT') {
           callbacks.onActivateRowSelection(rowIndex, event.shiftKey);
@@ -154,8 +163,15 @@ export class KeyboardNavigationController {
 
     if (handled) {
       event.preventDefault();
-      this.current = { rowIndex: nextRow, colIndex: nextCol };
-      callbacks.focusCell(this.current);
+      const to = { rowIndex: nextRow, colIndex: nextCol };
+      const extended =
+        event.shiftKey &&
+        rowIndex >= 0 &&
+        nextRow >= 0 &&
+        callbacks.onExtendSelection?.({ rowIndex, colIndex }, to);
+      this.current = to;
+      callbacks.focusCell(to);
+      if (!extended) callbacks.onMoveSelection?.(to);
     }
   }
 }

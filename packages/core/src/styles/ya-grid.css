@@ -1190,6 +1190,41 @@
     outline-offset: -2px;
   }
 
+  /* Selected block of cells (cellSelection) */
+  .ya-cell.ya-cell-range {
+    position: relative;
+    background-color: var(--ya-range-bg, var(--ya-accent-subtle));
+  }
+
+  .ya-cell.ya-cell-range::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border: 0 solid var(--ya-range-border, var(--ya-accent));
+    pointer-events: none;
+  }
+
+  .ya-cell.ya-range-top::after {
+    border-top-width: 1px;
+  }
+
+  .ya-cell.ya-range-bottom::after {
+    border-bottom-width: 1px;
+  }
+
+  .ya-cell.ya-range-left::after {
+    border-left-width: 1px;
+  }
+
+  .ya-cell.ya-range-right::after {
+    border-right-width: 1px;
+  }
+
+  .ya-grid.ya-range-dragging .ya-body-viewport {
+    user-select: none;
+    cursor: cell;
+  }
+
   .ya-cell-editing {
     padding: 2px 4px;
     overflow: visible;

@@ -84,6 +84,7 @@ Passed as the second argument to `createGrid(container, options)`, as Signal inp
 | `cellEditors` | `Record<string, unknown>` | `undefined` | Custom cell editors by name, used as `cellEditor: 'name'`: React/Angular/Vue components, or `VanillaCellEditorFn`s in vanilla TypeScript (wrap those in `vanillaRenderer()` in React and Vue). See [Custom cell editors](./guides.md#custom-cell-editors). |
 | `undoRedoCellEditing` | `boolean` | `true` | Enables `Cmd/Ctrl+Z` undo and `Cmd/Ctrl+Shift+Z` / `Ctrl+Y` redo for cell edits. |
 | `undoRedoCellEditingLimit` | `number` | `50` | Maximum undo history depth. |
+| `cellSelection` | `boolean \| { paste?: boolean }` | `false` | Select a block of body cells by dragging, Shift+click or Shift+arrow keys (Escape clears). Ctrl/Cmd+C copies it as tab-separated text. With `paste` (default on), Ctrl/Cmd+V pastes clipboard text into the editable cells from the block's top-left cell (or the focused cell), parsed like the column's editor and checked by its `validator`, as one undo step; a single value fills the whole block. |
 | `initialState` | `Partial<GridState>` | `undefined` | Restores column order/widths/pins/visibility, sort, filters, search, and pagination on init. |
 | `initialSortModel` | `SortModelItem[]` | `[]` | Initial sort order (when `initialState` is not provided). |
 | `initialFilterModel` | `FilterModel` | `{}` | Initial column filters (when `initialState` is not provided). |
@@ -191,7 +192,8 @@ Returned by `createGrid(...)` and passed on `(gridReady)` (Angular) / `onGridRea
 
 ### Inline Editing & Undo/Redo
 - `startEditingCell({ rowId, colId })` / `stopEditing(cancel?)`
-- `undoCellEditing()` / `redoCellEditing()` / `canUndo()` / `canRedo()`
+- `undoCellEditing()` / `redoCellEditing()` / `canUndo()` / `canRedo()` (a paste is one step)
+- `getCellRange()` → `{ startRowIndex, endRowIndex, colIds } | null` / `setCellRange({ startRowIndex, endRowIndex, startColId, endColId } | null)` (with `cellSelection`)
 
 ### State Persistence & CSV Export
 - `getState()` / `applyState(partialState)` / `resetState()`
@@ -221,7 +223,8 @@ Available as `on<EventName>` callbacks in `GridOptions` / React props, camelCase
 | `gridReady` | `{ api }` |
 | `rowClicked` | `{ api, node, data, rowIndex, event }` |
 | `cellClicked` | `{ api, node, data, colDef, value, rowIndex, event }` |
-| `cellValueChanged` | `{ api, node, data, colDef, colId, oldValue, newValue, source: 'edit' \| 'undo' \| 'redo' }` |
+| `cellValueChanged` | `{ api, node, data, colDef, colId, oldValue, newValue, source: 'edit' \| 'undo' \| 'redo' \| 'paste' }` |
+| `cellSelectionChanged` | `{ api, range: { startRowIndex, endRowIndex, colIds } \| null }` — the selected cell block changed (`cellSelection`). |
 | `selectionChanged` | `{ api, selectedNodes, selectedRows }` |
 | `sortChanged` | `{ api, sortModel }` |
 | `filterChanged` | `{ api, filterModel, quickFilterText }` |

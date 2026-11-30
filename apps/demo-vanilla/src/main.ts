@@ -492,6 +492,7 @@ const api = createGrid<Employee>(document.getElementById('grid')!, {
   treeColumnId: 'name',
   groupDefaultExpanded: 2,
   treeExpandAllControl: 'header',
+  cellSelection: true,
   detailCellRenderer: ({ data: emp }) => {
     const colors = statusColors[emp.status] ?? { bg: '#e2e8f0', fg: '#334155' };
     const totalComp = Math.round(emp.salary * (1 + emp.bonusPct / 100));

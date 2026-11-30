@@ -1,5 +1,8 @@
+import type { GridFocusPosition } from '../a11y/keyboard-nav.js';
 import type {
   CellEditorType,
+  CellRange,
+  CellRangeParams,
   CellValueChangedEvent,
   ColumnDefItem,
   ColumnFilterModel,
@@ -25,8 +28,9 @@ import type {
   VirtualizationConfig,
 } from '../api/types.js';
 import { ColumnController } from '../columns/column-controller.js';
-import { resolveCellEditor } from '../editing/cell-editors.js';
-import { UndoRedoStack } from '../editing/undo-redo-stack.js';
+import { normalizeEditorOptions, resolveCellEditor } from '../editing/cell-editors.js';
+import { parseClipboardTable, parsePastedNumber } from '../editing/clipboard.js';
+import { type CellEditRecord, UndoRedoStack } from '../editing/undo-redo-stack.js';
 import { buildCsvString, buildTsvString, downloadCsvFile } from '../export/csv-exporter.js';
 import { createTranslator, type Translate } from '../i18n/locale-text.js';
 import {
@@ -161,9 +165,19 @@ function normalizeGlobalSearch(
   };
 }
 
+/** A cell value about to be written. */
+interface PendingCellChange<TData> {
+  node: RowNode<TData>;
+  colDef: ResolvedColDef<TData, unknown>;
+  oldValue: unknown;
+  newValue: unknown;
+}
+
 export class YaGridCore<TData = Record<string, unknown>> {
   private options: GridOptions<TData>;
   private readonly eventBus = new EventBus<GridEventMap<TData>>();
+  /** Selected block of body cells (`cellSelection`): fixed corner and moving corner. */
+  private cellRange: { anchor: GridFocusPosition; focus: GridFocusPosition } | null = null;
   /** Built-in text, with the `localeText` overrides. */
   private readonly t: Translate = createTranslator(() => this.options.localeText);
   private readonly columnController = new ColumnController<TData>();
@@ -267,6 +281,11 @@ export class YaGridCore<TData = Record<string, unknown>> {
       isSingleClickEdit: (col) => col.singleClickEdit ?? this.options.singleClickEdit ?? false,
       onToggleTreeNodeExpanded: (rowId) => this.api.toggleTreeNodeExpanded(rowId),
       getTreeExpandAllControl: () => this.resolveTreeExpandAllControl(),
+      isCellSelectionEnabled: () => Boolean(this.options.cellSelection),
+      getCellRangeBounds: () => this.getCellRangeBounds(),
+      onSetCellRange: (anchor, focus) => this.setCellRangeInternal(anchor, focus),
+      onClearCellRange: () => this.setCellRangeInternal(null),
+      onPasteCells: (text, focused) => this.handlePaste(text, focused),
       getTreeExpandAllState: () => this.getTreeExpandAllState(),
       onExpandAllTreeNodes: () => this.api.expandAllTreeNodes(),
       onCollapseAllTreeNodes: () => this.api.collapseAllTreeNodes(),
@@ -682,59 +701,312 @@ export class YaGridCore<TData = Record<string, unknown>> {
     colDef: ResolvedColDef<TData, unknown>,
     oldValue: unknown,
     newValue: unknown,
-    source: 'edit' | 'undo' | 'redo',
+    source: CellValueChangedEvent['source'],
   ): boolean {
-    if (colDef.valueSetter) {
-      const ok = colDef.valueSetter({
-        oldValue,
-        newValue,
-        data: node.data,
-        node,
-        colDef,
-        api: this.api,
-      });
-      if (!ok) return false;
-    } else if (colDef.field) {
-      setFieldValue(node.data as Record<string, unknown>, colDef.field, newValue);
-    } else {
-      return false;
-    }
+    return this.applyCellValueChanges([{ node, colDef, oldValue, newValue }], source).length > 0;
+  }
 
-    const flashEnabled =
-      colDef.enableCellChangeFlash ?? this.options.enableCellChangeFlash ?? false;
-    let flash: CellFlashDirection | undefined;
-    if (flashEnabled) {
-      flash = 'change';
-      if (typeof oldValue === 'number' && typeof newValue === 'number') {
-        flash = newValue > oldValue ? 'up' : 'down';
+  /**
+   * Writes several cell values, re-renders once and then fires `cellValueChanged` for each.
+   * Returns the changes that were applied (a `valueSetter` can refuse one).
+   */
+  private applyCellValueChanges(
+    list: PendingCellChange<TData>[],
+    source: CellValueChangedEvent['source'],
+  ): PendingCellChange<TData>[] {
+    const applied: PendingCellChange<TData>[] = [];
+    const changes = new Map<string, CellChangePatch>();
+    for (const change of list) {
+      const { node, colDef, oldValue, newValue } = change;
+      if (colDef.valueSetter) {
+        const ok = colDef.valueSetter({
+          oldValue,
+          newValue,
+          data: node.data,
+          node,
+          colDef,
+          api: this.api,
+        });
+        if (!ok) continue;
+      } else if (colDef.field) {
+        setFieldValue(node.data as Record<string, unknown>, colDef.field, newValue);
+      } else {
+        continue;
       }
+      applied.push(change);
+
+      const flashEnabled =
+        colDef.enableCellChangeFlash ?? this.options.enableCellChangeFlash ?? false;
+      let flash: CellFlashDirection | undefined;
+      if (flashEnabled) {
+        flash = 'change';
+        if (typeof oldValue === 'number' && typeof newValue === 'number') {
+          flash = newValue > oldValue ? 'up' : 'down';
+        }
+      }
+      changes.set(`${node.id}\u0001${colDef.colId}`, { flash });
+      this.markRowChanged(changes, node);
     }
-    const changes = new Map<string, CellChangePatch>([
-      [`${node.id}\u0001${colDef.colId}`, { flash }],
-    ]);
-    this.markRowChanged(changes, node);
+    if (applied.length === 0) return applied;
 
     this.recomputeDataOnly(changes);
 
-    const payload: CellValueChangedEvent<TData, unknown> = {
-      api: this.api,
-      node,
-      data: node.data,
-      colDef,
-      colId: colDef.colId,
-      oldValue,
-      newValue,
-      source,
+    for (const { node, colDef, oldValue, newValue } of applied) {
+      const payload: CellValueChangedEvent<TData, unknown> = {
+        api: this.api,
+        node,
+        data: node.data,
+        colDef,
+        colId: colDef.colId,
+        oldValue,
+        newValue,
+        source,
+      };
+      this.options.onCellValueChanged?.(payload);
+      this.eventBus.emit('cellValueChanged', payload);
+    }
+    return applied;
+  }
+
+  /** Undo (old values back) or redo one step of edits. */
+  private applyEditStep(step: CellEditRecord[], source: 'undo' | 'redo'): boolean {
+    const list: PendingCellChange<TData>[] = [];
+    for (const rec of step) {
+      const node = this.rowModel.getNodeById(rec.rowId);
+      const colDef = this.columnController.getColumn(rec.colId);
+      if (!node || !colDef) continue;
+      list.push(
+        source === 'undo'
+          ? { node, colDef, oldValue: rec.newValue, newValue: rec.oldValue }
+          : { node, colDef, oldValue: rec.oldValue, newValue: rec.newValue },
+      );
+    }
+    return this.applyCellValueChanges(list, source).length > 0;
+  }
+
+  /** The selected block as inclusive display indices, or `null`. */
+  private getCellRangeBounds(): {
+    top: number;
+    bottom: number;
+    left: number;
+    right: number;
+    anchor: GridFocusPosition;
+  } | null {
+    const r = this.cellRange;
+    if (!r || !this.options.cellSelection) return null;
+    return {
+      top: Math.min(r.anchor.rowIndex, r.focus.rowIndex),
+      bottom: Math.max(r.anchor.rowIndex, r.focus.rowIndex),
+      left: Math.min(r.anchor.colIndex, r.focus.colIndex),
+      right: Math.max(r.anchor.colIndex, r.focus.colIndex),
+      anchor: r.anchor,
     };
-    this.options.onCellValueChanged?.(payload);
-    this.eventBus.emit('cellValueChanged', payload);
-    return true;
+  }
+
+  private getCellRange(): CellRange | null {
+    const b = this.getCellRangeBounds();
+    if (!b) return null;
+    const flat = this.columnController.getDisplayedColumnsFlat();
+    return {
+      startRowIndex: b.top,
+      endRowIndex: b.bottom,
+      colIds: flat.slice(b.left, b.right + 1).map((c) => c.colId),
+    };
+  }
+
+  /**
+   * Sets the selected block (`focus` defaults to `anchor`) or clears it with `null`.
+   * Returns whether there was a block before.
+   */
+  private setCellRangeInternal(
+    anchor: GridFocusPosition | null,
+    focus: GridFocusPosition = anchor ?? { rowIndex: 0, colIndex: 0 },
+    render = true,
+  ): boolean {
+    const had = this.cellRange !== null;
+    const prev = this.getCellRange();
+    this.cellRange = anchor && this.options.cellSelection ? { anchor, focus } : null;
+    const next = this.getCellRange();
+    if (render) this.renderer.syncCellRange();
+    const same =
+      prev === next ||
+      (prev !== null &&
+        next !== null &&
+        prev.startRowIndex === next.startRowIndex &&
+        prev.endRowIndex === next.endRowIndex &&
+        prev.colIds.join('\u0001') === next.colIds.join('\u0001'));
+    if (!same) {
+      if (next && (next.endRowIndex > next.startRowIndex || next.colIds.length > 1)) {
+        this.renderer.announce(
+          this.t('cellsSelected', {
+            rows: next.endRowIndex - next.startRowIndex + 1,
+            columns: next.colIds.length,
+          }),
+        );
+      }
+      const payload = { api: this.api, range: next };
+      this.options.onCellSelectionChanged?.(payload);
+      this.eventBus.emit('cellSelectionChanged', payload);
+    }
+    return had;
+  }
+
+  /**
+   * Pastes clipboard text into the editable cells from the top-left cell of the selected
+   * block (or the focused cell). A single value fills the whole block. One undo step.
+   */
+  private handlePaste(text: string, focused: GridFocusPosition | null): void {
+    const cfg = this.options.cellSelection;
+    if (!cfg || (typeof cfg === 'object' && cfg.paste === false)) return;
+    const table = parseClipboardTable(text);
+    if (table.length === 0) return;
+    const bounds =
+      this.getCellRangeBounds() ??
+      (focused
+        ? {
+            top: focused.rowIndex,
+            bottom: focused.rowIndex,
+            left: focused.colIndex,
+            right: focused.colIndex,
+          }
+        : null);
+    if (!bounds) return;
+
+    const rows = this.rowModel.getDisplayedNodes();
+    const cols = this.columnController.getDisplayedColumnsFlat();
+    const fill =
+      table.length === 1 &&
+      table[0]!.length === 1 &&
+      (bounds.bottom > bounds.top || bounds.right > bounds.left);
+    const height = fill ? bounds.bottom - bounds.top + 1 : table.length;
+    const width = fill ? bounds.right - bounds.left + 1 : Math.max(...table.map((r) => r.length));
+
+    const list: PendingCellChange<TData>[] = [];
+    let skipped = 0;
+    let lastRow = bounds.top;
+    let lastCol = bounds.left;
+    for (let r = 0; r < height; r++) {
+      const node = rows[bounds.top + r];
+      if (!node) break;
+      for (let c = 0; c < width; c++) {
+        const col = cols[bounds.left + c];
+        if (!col) break;
+        const cellText = fill ? table[0]![0]! : table[r]?.[c];
+        if (cellText === undefined) continue;
+        lastRow = Math.max(lastRow, bounds.top + r);
+        lastCol = Math.max(lastCol, bounds.left + c);
+        if (
+          node.isGroupRow ||
+          col.isSelectionColumn ||
+          col.isDetailColumn ||
+          !this.isCellEditable(node, col)
+        ) {
+          skipped++;
+          continue;
+        }
+        const oldValue = getRawCellValue(node, col, this.api);
+        const parsed = this.parsePastedValue(node, col, oldValue, cellText);
+        if (!parsed.ok) {
+          skipped++;
+          continue;
+        }
+        if (col.validator) {
+          const error = col.validator({
+            value: parsed.value,
+            oldValue,
+            data: node.data,
+            node,
+            colDef: col,
+            api: this.api,
+          });
+          if (error) {
+            skipped++;
+            continue;
+          }
+        }
+        if (Object.is(oldValue, parsed.value)) continue;
+        list.push({ node, colDef: col, oldValue, newValue: parsed.value });
+      }
+    }
+
+    const applied = this.applyCellValueChanges(list, 'paste');
+    skipped += list.length - applied.length;
+    if (applied.length > 0 && (this.options.undoRedoCellEditing ?? true)) {
+      this.undoRedoStack.push(
+        applied.map(({ node, colDef, oldValue, newValue }) => ({
+          rowId: node.id,
+          colId: colDef.colId,
+          oldValue,
+          newValue,
+        })),
+      );
+    }
+    // Select what was pasted, so it can be checked or copied again
+    this.setCellRangeInternal(
+      { rowIndex: bounds.top, colIndex: bounds.left },
+      { rowIndex: lastRow, colIndex: lastCol },
+    );
+    this.renderer.announce(
+      skipped > 0
+        ? this.t('pastedCellsSkipped', { count: applied.length, skipped })
+        : this.t('pastedCells', { count: applied.length }),
+    );
+  }
+
+  /** Converts pasted text to the column's value type, as its built-in editor would. */
+  private parsePastedValue(
+    node: RowNode<TData>,
+    col: ResolvedColDef<TData, unknown>,
+    oldValue: unknown,
+    text: string,
+  ): { ok: true; value: unknown } | { ok: false } {
+    if (col.valueParser) {
+      return { ok: true, value: this.parseCellValue(node, col, oldValue, text, 'text') };
+    }
+    const editor = resolveCellEditor(node, col, {
+      api: this.api,
+      registry: this.options.cellEditors,
+      mountAdapter: this.options.componentMountAdapter,
+    });
+    const type: CellEditorType =
+      editor.kind === 'builtin'
+        ? editor.type
+        : col.dataType === 'number' || col.dataType === 'date'
+          ? col.dataType
+          : 'text';
+    const trimmed = text.trim();
+    if (type === 'number' || col.dataType === 'number') {
+      if (trimmed === '') return { ok: true, value: null };
+      const num = parsePastedNumber(trimmed);
+      return num === null ? { ok: false } : { ok: true, value: num };
+    }
+    if (type === 'checkbox' || col.dataType === 'boolean') {
+      const lower = trimmed.toLowerCase();
+      if (['true', 'yes', '1', 'x', '✓'].includes(lower)) return { ok: true, value: true };
+      if (['false', 'no', '0', ''].includes(lower)) return { ok: true, value: false };
+      return { ok: false };
+    }
+    if (type === 'select' && editor.params.values) {
+      const options = normalizeEditorOptions(editor.params.values);
+      const match =
+        options.find((o) => String(o.value) === trimmed) ??
+        options.find((o) => o.label.toLowerCase() === trimmed.toLowerCase());
+      return match ? { ok: true, value: match.value } : { ok: false };
+    }
+    return { ok: true, value: this.parseCellValue(node, col, oldValue, text, type) };
   }
 
   private handleCopy(rowIndex: number, colIndex: number): void {
     const selectedNodes = this.selectionController.getSelectedNodes(this.rowModel.getAllNodes());
+    const range = this.getCellRangeBounds();
     let text = '';
-    if (selectedNodes.length > 0) {
+    if (range && (range.bottom > range.top || range.right > range.left)) {
+      const rows = this.rowModel.getDisplayedNodes().slice(range.top, range.bottom + 1);
+      const cols = this.columnController
+        .getDisplayedColumnsFlat()
+        .slice(range.left, range.right + 1);
+      text = buildTsvString(rows, cols, this.api);
+    } else if (selectedNodes.length > 0) {
       text = buildTsvString(
         selectedNodes,
         this.columnController.getDisplayedColumnsFlat(),
@@ -839,6 +1111,8 @@ export class YaGridCore<TData = Record<string, unknown>> {
       this.buildTreeConfig(),
     );
     const selectionPruned = this.syncSelectionAndExpansion();
+    // Sorting, filtering or new columns move the cells: drop the selected block
+    if (this.cellRange) this.setCellRangeInternal(null, undefined, false);
     this.renderer.renderAll();
     if (selectionPruned) this.emitSelectionChanged();
   }
@@ -1587,6 +1861,7 @@ export class YaGridCore<TData = Record<string, unknown>> {
 
       goToPage: (pageIndex: number) => {
         if (!this.rowModel.setCurrentPage(pageIndex)) return;
+        if (this.cellRange) this.setCellRangeInternal(null, undefined, false);
         if (this.rowModel.getMode() === 'serverSide') {
           this.renderer.renderPagination();
           void this.fetchServerSideRows();
@@ -1758,21 +2033,34 @@ export class YaGridCore<TData = Record<string, unknown>> {
       },
 
       undoCellEditing: () => {
-        const rec = this.undoRedoStack.popUndo();
-        if (!rec) return false;
-        const node = this.rowModel.getNodeById(rec.rowId);
-        const col = this.columnController.getColumn(rec.colId);
-        if (!node || !col) return false;
-        return this.applyCellValueChange(node, col, rec.newValue, rec.oldValue, 'undo');
+        const step = this.undoRedoStack.popUndo();
+        if (!step) return false;
+        return this.applyEditStep(step, 'undo');
       },
 
       redoCellEditing: () => {
-        const rec = this.undoRedoStack.popRedo();
-        if (!rec) return false;
-        const node = this.rowModel.getNodeById(rec.rowId);
-        const col = this.columnController.getColumn(rec.colId);
-        if (!node || !col) return false;
-        return this.applyCellValueChange(node, col, rec.oldValue, rec.newValue, 'redo');
+        const step = this.undoRedoStack.popRedo();
+        if (!step) return false;
+        return this.applyEditStep(step, 'redo');
+      },
+
+      getCellRange: () => this.getCellRange(),
+
+      setCellRange: (range: CellRangeParams | null) => {
+        if (!range) {
+          this.setCellRangeInternal(null);
+          return;
+        }
+        const flat = this.columnController.getDisplayedColumnsFlat();
+        const startCol = flat.findIndex((c) => c.colId === range.startColId);
+        const endCol = flat.findIndex((c) => c.colId === range.endColId);
+        const rowCount = this.rowModel.getDisplayedNodes().length;
+        if (startCol === -1 || endCol === -1 || rowCount === 0) return;
+        const clampRow = (r: number) => Math.max(0, Math.min(rowCount - 1, r));
+        this.setCellRangeInternal(
+          { rowIndex: clampRow(range.startRowIndex), colIndex: startCol },
+          { rowIndex: clampRow(range.endRowIndex), colIndex: endCol },
+        );
       },
 
       canUndo: () => this.undoRedoStack.canUndo(),

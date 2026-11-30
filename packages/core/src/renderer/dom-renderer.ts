@@ -91,6 +91,19 @@ export interface RendererCallbacks<TData> {
   getTreeExpandAllState: () => { expandable: boolean; allExpanded: boolean };
   onExpandAllTreeNodes: () => void;
   onCollapseAllTreeNodes: () => void;
+  isCellSelectionEnabled: () => boolean;
+  /** The selected cell block as inclusive display indices, with its fixed corner. */
+  getCellRangeBounds: () => {
+    top: number;
+    bottom: number;
+    left: number;
+    right: number;
+    anchor: GridFocusPosition;
+  } | null;
+  onSetCellRange: (anchor: GridFocusPosition, focus: GridFocusPosition) => void;
+  /** Clears the cell block; returns whether there was one. */
+  onClearCellRange: () => boolean;
+  onPasteCells: (text: string, focused: GridFocusPosition | null) => void;
   onSetTreeNodeExpanded: (rowId: string, expanded: boolean) => void;
   getSortModel: () => SortModelItem[];
   getFilterModel: () => FilterModel;
@@ -361,6 +374,10 @@ export class DomRenderer<TData = Record<string, unknown>> {
   private renderedRowIds: string[] = [];
   private renderedZoneColSig = '';
   private readonly rowPool = new Map<string, PooledRowEntry<TData>>();
+  /** Mouse drag selecting a cell block. */
+  private rangeDrag: { anchor: GridFocusPosition; moved: boolean } | null = null;
+  private suppressRowClick = false;
+  private rangeMouseUpHandler: (() => void) | null = null;
   /** Rendered center column range of the body rows. */
   private colWindow: ColumnWindow = { start: 0, end: 0, padLeft: 0, active: false };
   /** While > 0 every center column is rendered (e.g. to measure them all). */
@@ -439,6 +456,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
     // Unique per grid instance, so popovers of two grids never anchor to each other
     this.anchorName = `--ya-anchor-${++popoverIdCounter}`;
     this.buildShell();
+    this.attachCellRangeListeners();
   }
 
   private buildShell(): void {
@@ -2666,6 +2684,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
         firstCell.tabIndex = 0;
       }
     }
+    this.syncCellRange();
 
     return suspended;
   }
@@ -3788,6 +3807,117 @@ export class DomRenderer<TData = Record<string, unknown>> {
    * Scrolls a virtualized body so the displayed row at `rowIndex` is rendered, and renders
    * it synchronously. No-op when the row is already rendered.
    */
+  /** Body cell position of an event target, or `null` outside body cells. */
+  private bodyCellPosition(target: EventTarget | null): GridFocusPosition | null {
+    if (!(target instanceof Element)) return null;
+    const el = target.closest<HTMLElement>('.ya-cell[data-ya-row-index][data-ya-col-index]');
+    if (!el || !this.bodyViewportEl.contains(el)) return null;
+    const rowIndex = Number(el.dataset.yaRowIndex);
+    const colIndex = Number(el.dataset.yaColIndex);
+    return rowIndex >= 0 && Number.isFinite(colIndex) ? { rowIndex, colIndex } : null;
+  }
+
+  /** Mouse selection of cell blocks (drag, Shift+click) and paste (`cellSelection`). */
+  private attachCellRangeListeners(): void {
+    this.bodyViewportEl.addEventListener('mousedown', (e) => {
+      if (e.button !== 0 || !this.callbacks.isCellSelectionEnabled()) return;
+      const target = e.target as HTMLElement;
+      if (target.closest('button, a, input, select, textarea, .ya-cell-editing')) return;
+      const pos = this.bodyCellPosition(target);
+      if (!pos) return;
+      const bounds = this.callbacks.getCellRangeBounds();
+      if (e.shiftKey && bounds) {
+        // Extend from the fixed corner; no text selection, no row range selection
+        e.preventDefault();
+        this.callbacks.onSetCellRange(bounds.anchor, pos);
+        this.suppressNextRowClick();
+        return;
+      }
+      this.rangeDrag = { anchor: pos, moved: false };
+      this.callbacks.onSetCellRange(pos, pos);
+    });
+    this.bodyViewportEl.addEventListener('mouseover', (e) => {
+      const drag = this.rangeDrag;
+      if (!drag) return;
+      const pos = this.bodyCellPosition(e.target);
+      if (!pos) return;
+      if (
+        !drag.moved &&
+        (pos.rowIndex !== drag.anchor.rowIndex || pos.colIndex !== drag.anchor.colIndex)
+      ) {
+        drag.moved = true;
+        this.rootEl.classList.add('ya-range-dragging');
+        window.getSelection?.()?.removeAllRanges();
+      }
+      this.callbacks.onSetCellRange(drag.anchor, pos);
+    });
+    this.rangeMouseUpHandler = () => {
+      const drag = this.rangeDrag;
+      if (!drag) return;
+      this.rangeDrag = null;
+      this.rootEl.classList.remove('ya-range-dragging');
+      // The click that follows a drag across cells must not select or expand the row
+      if (drag.moved) this.suppressNextRowClick();
+    };
+    document.addEventListener('mouseup', this.rangeMouseUpHandler);
+    this.bodyViewportEl.addEventListener(
+      'click',
+      (e) => {
+        if (!this.suppressRowClick) return;
+        this.suppressRowClick = false;
+        e.stopPropagation();
+      },
+      true,
+    );
+    this.rootEl.addEventListener('paste', (e) => {
+      if (!this.callbacks.isCellSelectionEnabled()) return;
+      const target = e.target as HTMLElement;
+      if (!this.bodyViewportEl.contains(target)) return;
+      if (target.closest('input, textarea, select, [contenteditable="true"], .ya-cell-editing')) {
+        return;
+      }
+      const text = e.clipboardData?.getData('text/plain') ?? '';
+      if (!text) return;
+      e.preventDefault();
+      this.callbacks.onPasteCells(text, this.bodyCellPosition(target));
+    });
+  }
+
+  private suppressNextRowClick(): void {
+    this.suppressRowClick = true;
+    // Only the click of this gesture (dispatched right after mouseup)
+    setTimeout(() => {
+      this.suppressRowClick = false;
+    }, 0);
+  }
+
+  /** Draws the selected cell block on the rendered body cells. */
+  syncCellRange(): void {
+    const b = this.callbacks.getCellRangeBounds();
+    const multi = b && (b.bottom > b.top || b.right > b.left) ? b : null;
+    if (!multi && !this.rootEl.classList.contains('ya-has-cell-range')) return;
+    this.rootEl.classList.toggle('ya-has-cell-range', multi !== null);
+    for (const entry of this.rowPool.values()) {
+      for (const cell of entry.cellElsByColId.values()) {
+        const r = Number(cell.dataset.yaRowIndex);
+        const c = Number(cell.dataset.yaColIndex);
+        const inside =
+          multi !== null &&
+          r >= multi.top &&
+          r <= multi.bottom &&
+          c >= multi.left &&
+          c <= multi.right;
+        cell.classList.toggle('ya-cell-range', inside);
+        cell.classList.toggle('ya-range-top', inside && r === multi!.top);
+        cell.classList.toggle('ya-range-bottom', inside && r === multi!.bottom);
+        cell.classList.toggle('ya-range-left', inside && c === multi!.left);
+        cell.classList.toggle('ya-range-right', inside && c === multi!.right);
+        if (inside) cell.setAttribute('aria-selected', 'true');
+        else cell.removeAttribute('aria-selected');
+      }
+    }
+  }
+
   /** Which center columns to render for a horizontal scroll offset (see `ColumnWindow`). */
   private computeColumnWindow(
     cols: ResolvedColDef<TData, unknown>[],
@@ -3853,6 +3983,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
     for (const entry of this.rowPool.values()) {
       this.syncCenterCells(entry, zones.center, zones.left.length);
     }
+    this.syncCellRange();
   }
 
   /** Makes a pooled row render the cells of the current column window. */
@@ -4497,6 +4628,22 @@ export class DomRenderer<TData = Record<string, unknown>> {
         }
       },
       onCopy: (rowIndex, colIndex) => this.callbacks.onCopy(rowIndex, colIndex),
+      onExtendSelection: (from, to) => {
+        if (!this.callbacks.isCellSelectionEnabled()) return false;
+        const anchor = this.callbacks.getCellRangeBounds()?.anchor ?? from;
+        this.callbacks.onSetCellRange(anchor, to);
+        return true;
+      },
+      onMoveSelection: (to) => {
+        if (!this.callbacks.isCellSelectionEnabled()) return;
+        if (to.rowIndex >= 0) this.callbacks.onSetCellRange(to, to);
+        else this.callbacks.onClearCellRange();
+      },
+      onClearSelection: () => {
+        const b = this.callbacks.getCellRangeBounds();
+        if (!b || (b.top === b.bottom && b.left === b.right)) return false;
+        return this.callbacks.onClearCellRange();
+      },
       onUndo: () => this.callbacks.onUndo(),
       onRedo: () => this.callbacks.onRedo(),
       onTreeArrowRight: (rowIndex, colIndex) => {
@@ -5117,6 +5264,9 @@ export class DomRenderer<TData = Record<string, unknown>> {
     }
     if (this.keydownEscapeHandler) {
       document.removeEventListener('keydown', this.keydownEscapeHandler);
+    }
+    if (this.rangeMouseUpHandler) {
+      document.removeEventListener('mouseup', this.rangeMouseUpHandler);
     }
     this.resizeObserver?.disconnect();
     this.removePageScrollListeners();
