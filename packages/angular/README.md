@@ -57,6 +57,10 @@ export class ExampleComponent {
 }
 ```
 
+### Height
+
+`<ya-grid>` fills its parent's height by default. Give it a height of your own (for example `.grid { height: 60vh }` on `<ya-grid class="grid">`) and that height wins, or use `heightMode="content"` to make it as tall as its rows.
+
 ### How inputs are applied
 
 - Only inputs that are bound and whose value changed are sent to the grid. Unbound inputs

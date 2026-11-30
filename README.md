@@ -28,7 +28,7 @@ Try all four identical interactive playgrounds directly on GitHub Pages:
 
 ## Features
 
-- **Built-in Column Types, Sparklines & Row Actions:** Reusable `columnTypes` registry (`type: 'currency'` or `type: [...]`) plus tree-shakeable zero-dependency presets: `currencyColumn` (including accounting notation & sign coloring), `percentColumn`, `barColumn` (accessible threshold progress bars), `badgeColumn`, `booleanColumn`, `sparklineColumn` (inline SVG area/line/bar charts with trend coloring), `actionsColumn` (icon/text row action buttons with per-row disabled/hidden state), and `createBuiltInColumnTypes()`.
+- **Built-in Column Types, Sparklines & Row Actions:** Reusable `columnTypes` registry (`type: 'currency'` or `type: [...]`) plus tree-shakeable zero-dependency presets: `currencyColumn` (including accounting notation & sign coloring), `percentColumn`, `barColumn` (accessible threshold progress bars), `badgeColumn`, `booleanColumn`, `sparklineColumn` (inline SVG area/line/bar charts with trend coloring), `relativeTimeColumn` ("5 minutes ago" in any locale, kept current), `actionsColumn` (icon/text row action buttons with per-row disabled/hidden state), and `createBuiltInColumnTypes()`.
 - **Built-in Global Search:** One toolbar search box to filter across all searchable fields (multi-term, case- & diacritic-insensitive, debounced, with result count, clear button, `Escape` to clear, and per-column `searchable` / `getQuickFilterText` controls).
 - **Text Wrap & Auto Row Height:** Per-column `wrapText: true` and `autoHeight: true` (plus grid-level defaults) with synchronized row height measurement across pinned-left, center, and pinned-right zones.
 - **Multi-Level Column Headers:** Arbitrary nested `ColGroupDef` (`{ headerName, children: [...] }`) in `columnDefs` with sticky group headers aligned across pinned-left, center, and pinned-right zones, preserving leaf sort, filter, resize, and drag-reorder.
@@ -39,7 +39,7 @@ Try all four identical interactive playgrounds directly on GitHub Pages:
 - **Translatable Text:** `localeText` replaces every built-in label, placeholder, filter operator and screen reader announcement (English defaults exported as `DEFAULT_LOCALE_TEXT`), with Dutch, German, French and Spanish included in `@ya-grid/core/locales`.
 - **Row & Column Virtualization:** Windowed vertical rendering (`virtualization: true`) for 10k–100k+ rows at 60fps across pinned-left, center, and pinned-right zones, and windowed center columns for wide grids.
 - **Inline Cell Editing & Undo/Redo:** Double-click / `Enter` / `F2` inline editing (`text`, `number`, `select`, `date`, `checkbox`), custom `valueParser`/`valueSetter`/`validator`, `Tab`/`Shift+Tab` traversal, and `Cmd/Ctrl+Z` undo / `Cmd/Ctrl+Shift+Z` redo.
-- **Live Data Updates:** replace all the data (`setRowData` or the `rowData` prop) and the grid updates only the cells that changed, or send the changes with `api.applyTransaction({ add, update, remove })`. Cells are patched in place without stealing focus, with directional cell change flashing (`enableCellChangeFlash: true`).
+- **Live Data Updates:** replace all the data (`setRowData` or the `rowData` prop) and the grid updates only the cells that changed, or send the changes with `api.applyTransaction({ add, update, remove })`, or batch a busy feed with `api.applyTransactionAsync(...)`. Cells are patched in place without stealing focus, with directional cell change flashing (`enableCellChangeFlash: true`).
 - **Grid State Persistence & Column Chooser:** `api.getState()` / `api.applyState()` / `api.resetState()` + `onStateChanged` + built-in toolbar **Columns** chooser popover.
 - **Cell Range Selection & Paste:** `cellSelection: true` selects blocks of cells by drag, Shift+click or Shift+arrows, copies them as tab-separated text and pastes spreadsheet blocks into editable cells as one undo step.
 - **CSV Export & Clipboard Copy:** RFC-4180 `api.exportDataAsCsv()` / `api.getDataAsCsv()`, toolbar **Export CSV** button, and `Cmd/Ctrl+C` TSV clipboard copy.
@@ -140,6 +140,8 @@ export class EmployeesComponent {
 }
 ```
 
+`<ya-grid>` fills its parent's height by default. Give it a height of your own (for example `.grid { height: 60vh }` on `<ya-grid class="grid">`) and that height wins, or use `heightMode="content"` to make it as tall as its rows.
+
 ### React (18 / 19)
 
 ```tsx
@@ -231,11 +233,12 @@ const grid = createGrid(document.getElementById('grid')!, {
 | --- | --- |
 | [API Reference](./docs/api.md) | `GridOptions`, `ColDef` / `ColGroupDef`, `GridApi` methods, and events |
 | [Feature Guides](./docs/guides.md) | Inline editing, live `applyTransaction`, server-side datasource, Master–Detail, pinned summary, text wrap, and state persistence |
+| [Migrating from AG Grid](./docs/migrating-from-ag-grid.md) | Option, filter model and API names that differ |
 | [Theming & Accessibility](./docs/theming.md) | `--ya-*` CSS custom properties, `@layer` overrides, dark/compact modes, and keyboard shortcuts |
 
 ## Theming
 
-Import `@ya-grid/core/styles.css` (wrapped in `@layer ya-grid.base, ya-grid.theme`) and customize any `--ya-*` CSS custom property or toggle `theme="auto" | "light" | "dark"` and `density="default" | "compact"`. See [docs/theming.md](./docs/theming.md) for the full token reference.
+Import `@ya-grid/core/styles.css` (wrapped in `@layer ya-grid.base, ya-grid.theme`) and customize any `--ya-*` CSS custom property or toggle `theme="auto" | "light" | "dark"` and `density="default" | "compact"`. The default, `auto`, follows the operating system's light or dark mode; pass `theme="light"` in an app that is always light. See [docs/theming.md](./docs/theming.md) for the full token reference.
 
 ## Contributing
 

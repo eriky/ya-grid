@@ -18,6 +18,7 @@ Passed as the second argument to `createGrid(container, options)`, as Signal inp
 | `columnDefs` | `ColumnDefItem<TData>[]` | `[]` | Leaf `ColDef` items and/or nested `ColGroupDef` column groups. |
 | `defaultColDef` | `Partial<ColDef<TData>>` | `undefined` | Defaults merged into every leaf `ColDef`. |
 | `getRowId` | `({ data, index }) => string` | auto | Stable unique ID per row. Without it, IDs are assigned automatically (`"0"`, `"1"`, … on the first load): a row object keeps its ID while it stays in the data (so removals and reordering do not move selection), and a new object that replaces one that left the data at the same position inherits that ID (so replacing rows with updated copies keeps them). Provide `getRowId` for `applyTransaction` updates, for immutable data that also adds, removes or reorders rows, and for server-side selection across pages. |
+| `asyncTransactionWaitMillis` | `number` | `50` | How long `applyTransactionAsync` collects transactions before applying them together, in ms. |
 
 ### Row Model & Server-Side Data
 
@@ -105,15 +106,17 @@ Group the rows by column values with `ColDef.rowGroup` / `rowGroupIndex` or `api
 | --- | --- | --- | --- |
 | `heightMode` | `'fill' \| 'content'` | `'fill'` | `fill`: fills the container's height and scrolls rows inside. `content`: as tall as the rows; the page (or the nearest scrolling ancestor) scrolls them, still virtualized, with a sticky header and a horizontal scrollbar that sticks to the bottom of the screen. See [Content height](./guides.md#8-content-height-layout--sticky-header). |
 | `maxHeight` | `string` (CSS length) | `undefined` | With `heightMode: 'content'`: grow up to this height, then scroll inside. |
-| `stickyHeader` | `boolean \| { top?: string }` | `true` in page-scroll mode | Keeps group headers, headers, floating filters and pinned top rows at the top of the screen while the page scrolls. `top` is a CSS length for an app bar above it, e.g. `'var(--topbar-h)'`. |
+| `stickyHeader` | `boolean \| { top?: string }` | `true` in page-scroll mode | Keeps group headers, headers, floating filters and pinned top rows at the top of the screen while the page scrolls. `top` is a CSS length for an app bar above it, e.g. `'var(--topbar-h)'`, measured from the visible top edge of the scrolling element (its top padding is taken into account). |
 
 ### Appearance & Accessibility
 
 | Option | Type | Default | Description |
 | --- | --- | --- | --- |
 | `rowHeight` | `number` | `40` | Default row height in pixels. |
+| `getRowHref` | `({ data, node, api }) => string \| undefined` | `undefined` | Makes rows links: the first column's text becomes a real link, and middle-click or Ctrl/Cmd-click on the row opens it in a new tab. See [Row links](./guides.md#14-row-links). |
+| `getRowHeight` | `({ data, node, api }) => number \| undefined` | `undefined` | Height of one row from its data, for rows whose height is known before they render. `undefined` means `rowHeight`; with `autoHeight` columns it is the minimum. See [Row heights and scrolling](./guides.md#13-row-heights-and-scrolling). |
 | `headerHeight` | `number` | `42` | Leaf header row height in pixels. |
-| `theme` | `'auto' \| 'light' \| 'dark'` | `'auto'` | Color theme mode (`auto` follows `prefers-color-scheme`). |
+| `theme` | `'auto' \| 'light' \| 'dark'` | `'auto'` | Color theme mode. `auto` follows the operating system (`prefers-color-scheme`), so a light app on a computer in dark mode gets a dark grid unless you pass `'light'`. |
 | `density` | `'default' \| 'compact' \| 'comfortable'` | `'default'` | Row/padding density preset: 40px rows, 30px (`compact`) or 44px (`comfortable`). |
 | `enableCellChangeFlash` | `boolean` | `false` | Flashes cells green/red when their values change through new `rowData`, `setRowData` or `applyTransaction` (not when an update changes more than 20,000 cells). |
 | `ariaLabel` | `string` | `'Data grid'` | Accessible label applied to `role="grid"`. |
@@ -168,9 +171,10 @@ interface ColGroupDef<TData> {
 | `floatingFilter` | `boolean` | Renders an inline filter input/dropdown beneath the column header. The number input accepts `20`, `<20`, `<=20`, `>50`, `>=50`, `!=0` and ranges `10-20`. Filterable columns without one show their active filter (set in the column menu) as a small summary with a clear button. |
 | `filterValues` | `string[] \| ({ values, colDef, api }) => string[]` | Options of the set filter: an array replaces the values found in the data; a function receives them and returns the list (e.g. to add or reorder values). Empty cells are `'(Blank)'`. |
 | `searchable` | `boolean` | Includes/excludes the column from Global Search (`true` by default). |
-| `getQuickFilterText` | `(params) => string` | Custom search text extraction for Global Search. |
+| `getQuickFilterText` | `({ value, data, node, colDef, api }) => string` | The text Global Search matches for this cell; `value` is the cell's value from `field` or `valueGetter`. |
 | `suppressCsvExport` | `boolean` | Leaves the column out of CSV export, even when listed in `CsvExportParams.columnIds` (`false` by default; `actionsColumn()` sets it). Clipboard copy is unaffected. |
-| `wrapText` | `boolean` | Wraps cell text onto multiple lines instead of truncating with ellipsis. |
+| `refreshInterval` | `number` (ms) | Renders the column's cells on screen again this often (at least 1000), for text that changes with the clock. Paused while the page is hidden. Set by `relativeTimeColumn()`. |
+| `wrapText` | `boolean` | Wraps cell text onto multiple lines instead of truncating with ellipsis. Line breaks in the value are kept. |
 | `autoHeight` | `boolean` | Auto-measures row height across pinned and center zones to fit wrapped content. |
 | `cellClass` / `headerClass` | `string \| string[] \| ((params) => ...)` | Extra CSS class(es) for cells or headers. |
 | `enableCellChangeFlash` | `boolean` | Per-column override for live cell change flashing. |
@@ -189,6 +193,7 @@ Returned by `createGrid(...)` and passed on `(gridReady)` (Angular) / `onGridRea
 ### Data & Live Transactions
 - `setRowData(rows)` — Replaces all client-side rows. With `getRowId`, only the cells whose value changed are updated (see [Live Data Updates](./guides.md#2-live-data-updates)).
 - `applyTransaction({ add?, addIndex?, update?, remove? })` — Incrementally mutates rows with surgical in-place cell patching and change flashing; returns `{ add, update, remove }` affected `RowNode`s.
+- `applyTransactionAsync(tx, callback?)` / `flushAsyncTransactions()` — Queues transactions and applies them together after `asyncTransactionWaitMillis` (default 50 ms), merged per row id with `getRowId`. The queue is held while the page is hidden. See [Live Data Updates](./guides.md#2-live-data-updates).
 - `setColumnDefs(columnDefs)` / `updateOptions(partial)` — Dynamically updates columns or options. Column changes the user (or the API) made — width, order, pinning, visibility — are kept for columns that still exist; `resetState()` clears them.
 - `getRowNode(id)` / `getDisplayedRows()` / `getFilteredRowCount()` / `getTotalRowCount()`
 
@@ -212,6 +217,10 @@ Returned by `createGrid(...)` and passed on `(gridReady)` (Angular) / `onGridRea
 - `getState()` / `applyState(partialState)` / `resetState()` — `GridState`: `{ columns, rowGroupColumns, sortModel, filterModel, quickFilterText, pagination? }`. `applyState` leaves grouping unchanged when `rowGroupColumns` is missing.
 - `getDataAsCsv(params?)` / `exportDataAsCsv(params?)` — columns in on-screen order. With row grouping, exports the filtered data rows in group order (collapsed groups included, no group rows) with the grouped columns, even while `groupHideGroupedColumns` hides them. With tree data, exports the displayed rows (group rows included, collapsed branches left out). `CsvExportParams`: `{ fileName?, onlySelected?, includeHiddenColumns?, columnSeparator?, columnIds?, skipHeader?, sanitizeFormulas? }`. `sanitizeFormulas` (default `true`) prefixes text cells starting with `=`, `+`, `-`, `@`, tab or carriage return with `'` so spreadsheet apps do not run them as formulas. Left unchanged: numbers such as `-5`, and signed text that a `valueFormatter` produced from a numeric raw value (`-$1,250`, `-5%`, `+3.2%` from `currencyColumn` / `percentColumn`), unless the text after the sign contains formula syntax (`=`, `+`, `-`, `(`, `\|`, `!`, `@`, `"`). This trusts your `valueFormatter`: if it copies untrusted text into a numeric column's output, that text is exported without the prefix only when it starts with `+`/`-` and contains none of those characters; text starting with `=` or `@` is always prefixed. Numeric raw values are finite numbers or strings that parse as one. Columns with `suppressCsvExport: true` (such as `actionsColumn()`) are omitted.
 
+### Scrolling
+- `ensureRowVisible(rowId, align?)` / `ensureIndexVisible(index, align?)` — Scrolls a displayed row into view (the index counts the filtered and sorted rows over all pages), first moving to its page. `align`: `'auto'` (default, as little scrolling as needed), `'start'`, `'center'` or `'end'`. Returns `false` when the row is not displayed. Works in page-scroll mode too.
+- `getScrollPosition()` → `{ top, left }` / `setScrollPosition({ top?, left? })` — How far the body is scrolled, in px; in page-scroll mode `top` is how far the page has scrolled past the top of the rows.
+
 ### Tree Data & Row Grouping
 - `setTreeNodeExpanded(rowId, expanded)` / `toggleTreeNodeExpanded(rowId)` / `expandAllTreeNodes()` / `collapseAllTreeNodes()` / `getExpandedTreeNodeIds()` — also expand and collapse the group rows of row grouping.
 - `setRowGroupColumns(colIds)` / `getRowGroupColumns()` — Groups the rows by these columns, outermost first (`[]` removes grouping; unknown ids are ignored), and fires `stateChanged`. The API grouping (also set by the column menu and `applyState`) overrides the `rowGroup` / `rowGroupIndex` of the column definitions until definitions with a different grouping are passed or `resetState()` is called, so re-passing equal `columnDefs` (as framework adapters do) keeps it.
@@ -222,7 +231,8 @@ Returned by `createGrid(...)` and passed on `(gridReady)` (Angular) / `onGridRea
 - `setServerSideDatasource(datasource)` / `refreshServerSide()`
 
 ### Theme, Events & Lifecycle
-- `setTheme(theme)` / `setDensity(density)` / `setLoading(loading)` / `refreshCells()`
+- `setTheme(theme)` / `setDensity(density)` / `setLoading(loading)`
+- `refreshCells({ columns?, rowIds? }?)` — Renders the cells on screen again, in place, from the current row data (for values that change without new data, such as a relative time). Cell components with an `update` and an open editor are kept. Does not filter or sort again. See [Values that change without new data](./guides.md#values-that-change-without-new-data).
 - `on(event, listener)` — Subscribes to any event in `GridEventMap` and returns an `unsubscribe` function.
 - `destroy()` — Cleans up DOM nodes, observers, and framework mounts.
 

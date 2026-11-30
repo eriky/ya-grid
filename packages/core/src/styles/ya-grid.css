@@ -1036,8 +1036,19 @@
     padding-bottom: 8px;
   }
 
+  /* getRowHref: the link cell's text, a real link that looks like the other cells */
+  .ya-row-link {
+    color: inherit;
+    text-decoration: none;
+  }
+
+  .ya-row-link:hover {
+    text-decoration: underline;
+  }
+
+  /* pre-line: wrapped text keeps its line breaks ("1\n2" shows two lines) */
   .ya-cell.ya-cell-wrap .ya-cell-value {
-    white-space: normal;
+    white-space: pre-line;
     overflow: visible;
     text-overflow: clip;
     word-break: break-word;
@@ -2312,7 +2323,9 @@
     flex-direction: column;
     flex-shrink: 0;
     position: sticky;
-    top: var(--ya-sticky-top, 0px);
+    /* A sticky offset counts from inside the scroll container's top padding; the grid sets
+       --ya-sticky-inset to that padding so `top` counts from the container's visible edge */
+    top: calc(var(--ya-sticky-top, 0px) - var(--ya-sticky-inset, 0px));
     z-index: 7;
     background-color: var(--ya-surface);
   }

@@ -1,0 +1,71 @@
+# Migrating from AG Grid
+
+Most AG Grid column and grid options have the same name in YA-Grid: `field`, `headerName`, `width`, `minWidth`, `flex`, `pinned`, `hide`, `sortable`, `resizable`, `valueGetter`, `valueFormatter`, `editable`, `rowGroup`, `aggFunc`, `treeData`, `getDataPath`, `masterDetail`, `pagination`, `paginationPageSize`, `getRowId`, `applyTransaction`, `onGridReady`, `onCellValueChanged` and `onSelectionChanged` all work as you would expect. This page lists what is different.
+
+## Column definitions
+
+| AG Grid | YA-Grid |
+| --- | --- |
+| `filter: true` | `filter: true` picks the filter from `dataType`: `'number'`, `'date'`, else text. |
+| `filter: 'agTextColumnFilter'` | `filter: 'text'` |
+| `filter: 'agNumberColumnFilter'` | `filter: 'number'`, or `filter: true` with `dataType: 'number'` |
+| `filter: 'agDateColumnFilter'` | `filter: 'date'` with `dataType: 'date'` |
+| `filter: 'agSetColumnFilter'` | `filter: 'set'` |
+| `initialWidth` | `width` (the user's width is kept in the grid state) |
+| `cellStyle` | `cellClass`, a string, array or function of the cell |
+| `cellRenderer` (component) | `cellRenderer` returning a React element; a `#cell-<colId>` slot in Vue; `<ng-template yaCell="colId">` in Angular |
+| `autoHeight`, `wrapText` | The same. Wrapped text keeps its line breaks. |
+| `getQuickFilterText({ value, data })` | The same: the params have `value`, `data`, `node`, `colDef` and `api`. |
+| `enableCellChangeFlash` | The same, on the column or for the whole grid. |
+
+## Grid options
+
+| AG Grid | YA-Grid |
+| --- | --- |
+| `rowData` via `setGridOption('rowData', rows)` | `api.setRowData(rows)`, or the `rowData` prop/input. Only cells whose value changed are updated. |
+| `domLayout: 'autoHeight'` | `heightMode: 'content'`: the page scrolls, with a sticky header. |
+| `getRowHeight(params)` | `getRowHeight({ data, node, api })`; return `undefined` for `rowHeight`. |
+| `getRowStyle`, `getRowClass` | No per-row option; style `.ya-row`, or select rows by `data-ya-row-id`. |
+| Row click handlers that open a page | `getRowHref`: real links, with middle-click and Ctrl/Cmd-click opening a new tab. |
+| `asyncTransactionWaitMillis` | The same, for `applyTransactionAsync`. The queue is also held while the page is hidden. |
+| `rowSelection: { mode: 'multiRow' }` | `rowSelection: 'multiple'` or `{ mode: 'multiple', checkboxes, headerCheckbox, … }` |
+| `autoGroupColumnDef` | `treeColumnId`: the column that shows the group key and toggle. |
+| `includeHiddenColumnsInQuickFilter` | The default: the global search reads every column, hidden ones too. |
+| `theme` (Theming API) | CSS custom properties (`--ya-*`) and `theme: 'auto' \| 'light' \| 'dark'`. The default `'auto'` follows the operating system, so pass `theme: 'light'` in an app that is always light. |
+| `localeText` | The same idea with YA-Grid's own keys; Dutch, German, French and Spanish ship in `@ya-grid/core/locales`. |
+
+## Filter models
+
+A column filter model uses `operator` and `value` where AG Grid uses `type` and `filter`:
+
+```ts
+// AG Grid
+{ name: { filterType: 'text', type: 'contains', filter: 'berlin' } }
+
+// YA-Grid
+{ name: { filterType: 'text', operator: 'contains', value: 'berlin' } }
+{ age: { filterType: 'number', operator: 'inRange', value: 18, valueTo: 65 } }
+{ joined: { filterType: 'date', operator: 'after', value: '2024-01-31' } }
+{ team: { filterType: 'set', values: ['Red', 'Blue'] } }
+```
+
+Date filter values are `YYYY-MM-DD` strings. Saved filter models from AG Grid need converting before you pass them to `initialState`.
+
+## API and events
+
+| AG Grid | YA-Grid |
+| --- | --- |
+| `getState()` / `setState()`, `initialState` | `getState()` / `applyState()`, `initialState` |
+| `stateUpdated` | `stateChanged`. It does not fire for `initialState`, so you can save from the first event. |
+| `firstDataRendered` | `gridReady`: client-side rows are rendered before it fires. |
+| `refreshCells({ columns, rowNodes })` | `refreshCells({ columns, rowIds })`, in place. It does not sort or filter again. |
+| `refreshClientSideRowModel('sort')` | Not needed: new `rowData` is filtered and sorted again. |
+| `ensureIndexVisible(index, 'top' \| 'middle' \| 'bottom')` | `ensureIndexVisible(index, 'start' \| 'center' \| 'end')`; also moves to the row's page. |
+| `ensureNodeVisible(node)` | `ensureRowVisible(rowId)` |
+| `getVerticalPixelRange()` | `getScrollPosition()` → `{ top, left }`; restore with `setScrollPosition()`. |
+| `setGridOption('quickFilterText', text)` | `api.setQuickFilter(text)` |
+| `api.setGridOption(key, value)` | `api.updateOptions({ key: value })` |
+
+## Change detection
+
+YA-Grid compares a cell's old and new raw value with `Object.is`, and two `Date` objects with the same time as equal. A `valueGetter` that returns a new array or object on every call makes its cells change, and flash, on every update. Return a primitive or a `Date`, and format it for display. See [Live data updates](./guides.md#2-live-data-updates).

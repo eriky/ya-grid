@@ -21,6 +21,7 @@ import type {
   ResolvedColDef,
   RowNode,
   RowSelectionConfig,
+  ScrollAlign,
   SortModelItem,
   TextFilterOperator,
   TreeToggleLabelParams,
@@ -41,6 +42,7 @@ import {
   getFormattedCellValue,
   getRawCellValue,
   resolveColumnFilterType,
+  sameCellValue,
 } from '../pipeline/filter-engine.js';
 import {
   describeFilterModel,
@@ -134,6 +136,14 @@ export interface RendererCallbacks<TData> {
   getColumnChooserEnabled: () => boolean;
   getCsvExportEnabled: () => boolean;
   getVirtualizationConfig: () => Required<VirtualizationConfig>;
+  /** `getRowHeight` of this row in px, or undefined for the default row height. */
+  getRowHeight: (node: RowNode<TData>) => number | undefined;
+  hasRowHeightCallback: () => boolean;
+  /** `getRowHref` of a row, or undefined for no link. */
+  getRowHref: (node: RowNode<TData>) => string | undefined;
+  /** The column whose cells show the row link (undefined without `getRowHref`). */
+  getRowLinkColumnId: () => string | undefined;
+  onOpenRowInNewTab: (node: RowNode<TData>) => void;
   getRowHeightPx: () => number;
   getDetailRowHeight: () => number | undefined;
   getDetailCellRenderer: () => DetailCellRenderer<TData> | undefined;
@@ -427,6 +437,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
   /** Content height without `maxHeight`: the page (or a scrolling ancestor) scrolls the rows. */
   private pageScroll = false;
   private pageScrollHandler: (() => void) | null = null;
+  private pageResizeHandler: (() => void) | null = null;
   private headerStackEl!: HTMLDivElement;
   private rowHeightProbeEl: HTMLDivElement | null = null;
   private lastViewportHeight = 0;
@@ -711,6 +722,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
       this.resizeObserver = new ResizeObserver((entries) => {
         for (const entry of entries) {
           if (entry.target === this.headerStackEl) {
+            this.syncStickyInset();
             // Lets focused cells scroll clear of a sticky header (scroll-margin-top)
             this.rootEl.style.setProperty(
               '--ya-header-stack-height',
@@ -798,6 +810,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
     const top = typeof options.stickyHeader === 'object' ? options.stickyHeader.top : undefined;
     if (sticky && top) this.rootEl.style.setProperty('--ya-sticky-top', top);
     else this.rootEl.style.removeProperty('--ya-sticky-top');
+    this.syncStickyInset();
 
     if (pageScroll === this.pageScroll) return;
     this.pageScroll = pageScroll;
@@ -805,8 +818,13 @@ export class DomRenderer<TData = Record<string, unknown>> {
       // Scroll events do not bubble; a capturing listener on the window sees the page and
       // any scrolling ancestor
       this.pageScrollHandler = () => this.rewindowIfNeeded();
+      this.pageResizeHandler = () => {
+        // A responsive layout may change the scroll container's padding
+        this.syncStickyInset();
+        this.rewindowIfNeeded();
+      };
       window.addEventListener('scroll', this.pageScrollHandler, { capture: true, passive: true });
-      window.addEventListener('resize', this.pageScrollHandler, { passive: true });
+      window.addEventListener('resize', this.pageResizeHandler, { passive: true });
     } else {
       this.removePageScrollListeners();
     }
@@ -815,8 +833,22 @@ export class DomRenderer<TData = Record<string, unknown>> {
   private removePageScrollListeners(): void {
     if (!this.pageScrollHandler) return;
     window.removeEventListener('scroll', this.pageScrollHandler, { capture: true });
-    window.removeEventListener('resize', this.pageScrollHandler);
+    if (this.pageResizeHandler) window.removeEventListener('resize', this.pageResizeHandler);
     this.pageScrollHandler = null;
+    this.pageResizeHandler = null;
+  }
+
+  /**
+   * Sets `--ya-sticky-inset` to the top padding of the scroll container the sticky header
+   * sticks in, which CSS would otherwise add to the header's `top`. The window has none.
+   */
+  private syncStickyInset(): void {
+    const parent = this.rootEl.hasAttribute('data-ya-sticky') ? this.getScrollParent() : null;
+    const padding = parent ? Number.parseFloat(getComputedStyle(parent).paddingTop) || 0 : 0;
+    const value = padding > 0 ? `${padding}px` : '';
+    if (this.rootEl.style.getPropertyValue('--ya-sticky-inset') === value) return;
+    if (value) this.rootEl.style.setProperty('--ya-sticky-inset', value);
+    else this.rootEl.style.removeProperty('--ya-sticky-inset');
   }
 
   /** Built-in text (see `localeText`). */
@@ -1181,10 +1213,22 @@ export class DomRenderer<TData = Record<string, unknown>> {
     return configured && configured > 0 ? configured : 110;
   }
 
-  private getEstimatedRowSlotHeight(rowId: string, hasAutoHeight: boolean): number {
-    const rowH = hasAutoHeight
-      ? (this.measuredRowHeights.get(rowId) ?? this.rowHeightPx)
-      : this.rowHeightPx;
+  /** Height of a body row without auto height: `getRowHeight`, else `rowHeight`. */
+  private baseRowHeight(node: RowNode<TData>): number {
+    return this.callbacks.getRowHeight(node) ?? this.rowHeightPx;
+  }
+
+  /** Gives the row's elements its `getRowHeight` (the CSS row height follows the variable). */
+  private applyRowHeight(rowEl: HTMLElement, node: RowNode<TData>): void {
+    const h = this.callbacks.getRowHeight(node);
+    if (h !== undefined) rowEl.style.setProperty('--ya-row-height', `${h}px`);
+    else rowEl.style.removeProperty('--ya-row-height');
+  }
+
+  private getEstimatedRowSlotHeight(node: RowNode<TData>, hasAutoHeight: boolean): number {
+    const rowId = node.id;
+    const base = this.baseRowHeight(node);
+    const rowH = hasAutoHeight ? Math.max(base, this.measuredRowHeights.get(rowId) ?? base) : base;
     const detailH = this.callbacks.isRowExpanded(rowId)
       ? (this.measuredDetailHeights.get(rowId) ?? this.getEstimatedDetailHeight())
       : 0;
@@ -1208,7 +1252,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
     }
     const hasAutoHeight = this.callbacks.hasAutoHeightColumns();
     this.heightIndex.build(rows.length, (i) =>
-      this.getEstimatedRowSlotHeight(rows[i]!.id, hasAutoHeight),
+      this.getEstimatedRowSlotHeight(rows[i]!, hasAutoHeight),
     );
   }
 
@@ -1234,7 +1278,10 @@ export class DomRenderer<TData = Record<string, unknown>> {
   private stickyHeaderHeight(): number {
     if (!this.rootEl.hasAttribute('data-ya-sticky')) return 0;
     const top = Number.parseFloat(getComputedStyle(this.headerStackEl).top) || 0;
-    return this.headerStackEl.offsetHeight + top;
+    // A sticky `top` counts from the scroll container's content box, below its top padding
+    const parent = this.getScrollParent();
+    const padding = parent ? Number.parseFloat(getComputedStyle(parent).paddingTop) || 0 : 0;
+    return Math.max(0, padding + top + this.headerStackEl.offsetHeight);
   }
 
   /** The nearest scrolling ancestor (or the window) the grid scrolls with in page mode. */
@@ -1255,6 +1302,71 @@ export class DomRenderer<TData = Record<string, unknown>> {
     }
     const rect = parent.getBoundingClientRect();
     return { top: rect.top + parent.clientTop, height: parent.clientHeight };
+  }
+
+  /** `api.getScrollPosition`. */
+  getScrollPosition(): { top: number; left: number } {
+    return { top: Math.round(this.getBodyScrollTop()), left: this.bodyCenterEl.scrollLeft };
+  }
+
+  /** `api.setScrollPosition`. */
+  setScrollPosition(position: { top?: number; left?: number }): void {
+    if (position.left !== undefined && Number.isFinite(position.left)) {
+      this.bodyCenterEl.scrollLeft = Math.max(0, position.left);
+      this.syncHorizontalScroll(this.bodyCenterEl.scrollLeft, 'layout');
+    }
+    if (position.top !== undefined && Number.isFinite(position.top)) {
+      this.scrollBodyTo(position.top);
+    }
+  }
+
+  /**
+   * Scrolls a displayed row (index on the current page) into view: see `ScrollAlign`.
+   * False when there is no such row.
+   */
+  scrollRowIntoView(rowIndex: number, align: ScrollAlign): boolean {
+    if (rowIndex < 0 || rowIndex >= this.callbacks.getDisplayedRows().length) return false;
+    // The index may predate a page change or new data: measure against the current rows
+    if (this.heightIndex.getCount() !== this.callbacks.getDisplayedRows().length) {
+      this.rebuildHeightIndex(this.callbacks.getDisplayedRows());
+    }
+    const viewHeight = this.getBodyViewportHeight();
+    const rowTop = this.heightIndex.getRowOffset(rowIndex);
+    const rowHeight = this.heightIndex.getRowHeight(rowIndex) || this.rowHeightPx;
+    // In page-scroll mode the body's top may still be below the visible area (negative)
+    const current = this.pageScroll ? this.getPageScrollPastBody() : this.getBodyScrollTop();
+    let next: number;
+    if (align === 'start') next = rowTop;
+    else if (align === 'end') next = rowTop + rowHeight - viewHeight;
+    else if (align === 'center') next = rowTop + rowHeight / 2 - viewHeight / 2;
+    else if (rowTop >= current && rowTop + rowHeight <= current + viewHeight) return true;
+    else next = rowTop < current ? rowTop : rowTop + rowHeight - viewHeight;
+    this.scrollBodyTo(next, current);
+    return true;
+  }
+
+  /** Scrolls so the body shows from `top` px below its first row. */
+  private scrollBodyTo(
+    top: number,
+    current = this.pageScroll ? this.getPageScrollPastBody() : this.getBodyScrollTop(),
+  ): void {
+    if (this.pageScroll) {
+      // The page clamps it; the body may not start at the top of the page
+      this.scrollPageBy(top - current);
+      this.renderBodyAt(Math.max(0, this.getBodyScrollTop()), 'scroll');
+      return;
+    }
+    const max = Math.max(0, this.heightIndex.getTotalHeight() - this.getBodyViewportHeight());
+    const next = Math.min(max, Math.max(0, Math.round(top)));
+    this.bodyViewportEl.scrollTop = next;
+    this.renderBodyAt(next, 'scroll');
+  }
+
+  /** Like `getBodyScrollTop` in page-scroll mode, but negative while the body is below. */
+  private getPageScrollPastBody(): number {
+    const view = this.getPageViewport();
+    const rect = this.bodyViewportEl.getBoundingClientRect();
+    return view.top + this.stickyHeaderHeight() - rect.top;
   }
 
   private scrollPageBy(delta: number): void {
@@ -1342,6 +1454,17 @@ export class DomRenderer<TData = Record<string, unknown>> {
     const nextColSig = this.getZoneColumnSignature();
     if (nextColSig !== this.renderedZoneColSig) return false;
 
+    if (this.callbacks.hasRowHeightCallback()) {
+      // New data can mean new `getRowHeight`s: rows outside the window that changed height
+      // change the padding around it, which only renderBody sets
+      const firstOffset = () => this.heightIndex.getRowOffset(this.renderedVirtualRange.start);
+      const before = [this.heightIndex.getTotalHeight(), firstOffset()];
+      this.rebuildHeightIndex(rows);
+      if (this.heightIndex.getTotalHeight() !== before[0] || firstOffset() !== before[1]) {
+        return false;
+      }
+    }
+
     const win = this.computeVirtualWindow(rows, this.getBodyScrollTop(), true);
     const visibleSlice = win.virtualized ? rows.slice(win.start, win.end) : rows;
     if (visibleSlice.length !== this.renderedRowIds.length) return false;
@@ -1373,6 +1496,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
         `.ya-row[data-ya-row-id="${escapeAttr(node.id)}"]`,
       );
       for (const rowEl of rowEls) {
+        this.applyRowHeight(rowEl, node);
         rowEl.classList.toggle('ya-row-selected', node.selected);
         if (rowEl.getAttribute('role') === 'row') {
           rowEl.setAttribute('aria-selected', node.selected ? 'true' : 'false');
@@ -1428,6 +1552,40 @@ export class DomRenderer<TData = Record<string, unknown>> {
     }
 
     return true;
+  }
+
+  /**
+   * `api.refreshCells`: renders the rendered body cells of these rows and columns (all when
+   * left out) again in place from their rows' current data. Cell components with an
+   * `update` keep their state; the cell being edited is left alone. A full refresh renders
+   * the pinned rows again too. Rows outside the window render fresh when scrolled to.
+   */
+  refreshCells(rowIds?: ReadonlySet<string>, colIds?: ReadonlySet<string>): void {
+    // A theme may have changed the row height token since the last render: lay the rows out
+    // again first (keeping their elements)
+    if (!rowIds && !colIds && this.resolveRowHeightPx() !== this.rowHeightPx) {
+      this.renderBody(undefined, 'data');
+    }
+    const colById = new Map<string, ResolvedColDef<TData, unknown>>();
+    for (const col of this.callbacks.getDisplayedColumnsFlat()) colById.set(col.colId, col);
+    let patched = false;
+    for (const entry of this.rowPool.values()) {
+      if (rowIds && !rowIds.has(entry.rowId)) continue;
+      for (const [colId, cellEl] of entry.cellElsByColId) {
+        if (colIds && !colIds.has(colId)) continue;
+        const col = colById.get(colId);
+        if (!col || col.isSelectionColumn || col.isDetailColumn) continue;
+        if (this.editingCell?.rowId === entry.rowId && this.editingCell.colId === colId) continue;
+        const handleKey = `${entry.rowId}\u0001${colId}`;
+        this.patchSingleCellElement(cellEl, entry.node, col, handleKey);
+        if (this.mountedHandleMap.has(handleKey) && !entry.cellHandleKeys.includes(handleKey)) {
+          entry.cellHandleKeys.push(handleKey);
+        }
+        patched = true;
+      }
+    }
+    if (!rowIds && !colIds) this.renderPinnedRows();
+    if (patched) this.syncAutoRowHeightsAndDetails();
   }
 
   private patchSingleCellElement(
@@ -2564,6 +2722,8 @@ export class DomRenderer<TData = Record<string, unknown>> {
           rowEl.classList.toggle('ya-row-auto-height', hasAutoHeight);
           rowEl.classList.toggle('ya-row-even', rowIdx % 2 === 1);
           rowEl.classList.toggle('ya-row-selected', node.selected);
+          rowEl.dataset.yaRowIndex = String(rowIdx);
+          this.applyRowHeight(rowEl, node);
           if (rowEl.getAttribute('role') === 'row') {
             rowEl.setAttribute('aria-rowindex', String(firstBodyAriaRow + rowIdx));
             rowEl.setAttribute('aria-selected', node.selected ? 'true' : 'false');
@@ -2776,6 +2936,9 @@ export class DomRenderer<TData = Record<string, unknown>> {
       rowEl.setAttribute('aria-rowindex', String(firstBodyAriaRow + rowIdx));
       rowEl.setAttribute('aria-selected', node.selected ? 'true' : 'false');
       rowEl.dataset.yaRowId = node.id;
+      // The same displayed-row index as the row's cells carry
+      rowEl.dataset.yaRowIndex = String(rowIdx);
+      this.applyRowHeight(rowEl, node);
 
       rowEl.addEventListener('mouseenter', () => {
         for (const el of entry.linkedRows) el.classList.add('ya-row-hovered');
@@ -2785,6 +2948,19 @@ export class DomRenderer<TData = Record<string, unknown>> {
       });
       rowEl.addEventListener('click', (e) => {
         this.callbacks.onRowClick(entry.node, e);
+      });
+      // getRowHref: middle-click anywhere on the row opens it in a new tab, like the link
+      rowEl.addEventListener('mousedown', (e) => {
+        // No autoscroll cursor on a link row (the link itself never shows one)
+        if (e.button === 1 && !this.isInLink(e) && this.callbacks.getRowHref(entry.node)) {
+          e.preventDefault();
+        }
+      });
+      rowEl.addEventListener('auxclick', (e) => {
+        if (e.button !== 1 || this.isInLink(e) || this.isInControl(e)) return;
+        if (!this.callbacks.getRowHref(entry.node)) return;
+        e.preventDefault();
+        this.callbacks.onOpenRowInNewTab(entry.node);
       });
 
       cols.forEach((col, localIdx) => {
@@ -3093,7 +3269,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
       }
       const measuredHeights: number[] = [];
       for (const entry of activeEntries) {
-        let maxH = minHeight;
+        let maxH = this.callbacks.getRowHeight(entry.node) ?? minHeight;
         for (const rowEl of entry.linkedRows) {
           const h = Math.ceil(Math.max(rowEl.offsetHeight, rowEl.scrollHeight));
           if (h > maxH) maxH = h;
@@ -3206,9 +3382,10 @@ export class DomRenderer<TData = Record<string, unknown>> {
     for (const rowId of this.renderedRowIds) {
       const entry = this.rowPool.get(rowId);
       if (!entry) continue;
+      const base = this.baseRowHeight(entry.node);
       const measuredRowH = hasAutoHeight
-        ? (this.measuredRowHeights.get(rowId) ?? this.rowHeightPx)
-        : this.rowHeightPx;
+        ? Math.max(base, this.measuredRowHeights.get(rowId) ?? base)
+        : base;
       const measuredDetailH = entry.expanded
         ? (this.measuredDetailHeights.get(rowId) ?? this.getEstimatedDetailHeight())
         : 0;
@@ -3525,7 +3702,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
       }
 
       readValue = () => (instance?.getValue ? instance.getValue() : pending);
-      isChanged = () => !Object.is(readValue(), rawVal);
+      isChanged = () => !sameCellValue(readValue(), rawVal);
       destroyEditor = () => {
         const [h, i] = [handle, instance];
         handle = null;
@@ -4271,8 +4448,18 @@ export class DomRenderer<TData = Record<string, unknown>> {
       return;
     }
 
-    const span = document.createElement('span');
-    span.className = 'ya-cell-value';
+    // getRowHref: the link column's text is a real link (new tab, copy link, screen readers)
+    const href =
+      displayText && col.colId === this.callbacks.getRowLinkColumnId()
+        ? this.callbacks.getRowHref(node)
+        : undefined;
+    const span = document.createElement(href ? 'a' : 'span');
+    span.className = href ? 'ya-cell-value ya-row-link' : 'ya-cell-value';
+    if (href) {
+      (span as HTMLAnchorElement).href = href;
+      // Focus stays on the cell (roving tab stop); Enter on the cell follows the link
+      span.tabIndex = -1;
+    }
     span.textContent = displayText;
     contentTarget.appendChild(span);
 
@@ -4622,7 +4809,43 @@ export class DomRenderer<TData = Record<string, unknown>> {
     return false;
   }
 
+  private isInLink(event: Event): boolean {
+    return event.target instanceof Element && event.target.closest('a[href]') !== null;
+  }
+
+  private isInControl(event: Event): boolean {
+    return (
+      event.target instanceof Element &&
+      event.target.closest('button, input, select, textarea, .ya-cell-editing') !== null
+    );
+  }
+
+  /**
+   * Enter on a cell that shows the row link follows it (Ctrl/Cmd+Enter: in a new tab), unless
+   * the cell is editable, where Enter edits.
+   */
+  private handleRowLinkKeys(event: KeyboardEvent): boolean {
+    if (event.key !== 'Enter' || event.altKey || event.shiftKey) return false;
+    const cell = event.target instanceof HTMLElement ? event.target : null;
+    if (!cell?.classList.contains('ya-cell') || cell.classList.contains('ya-cell-editable')) {
+      return false;
+    }
+    const link = cell.querySelector<HTMLAnchorElement>('a.ya-row-link');
+    if (!link) return false;
+    event.preventDefault();
+    if (event.ctrlKey || event.metaKey) {
+      const rowId = cell.closest<HTMLElement>('.ya-row')?.dataset.yaRowId;
+      const node = rowId ? this.rowPool.get(rowId)?.node : undefined;
+      if (node) this.callbacks.onOpenRowInNewTab(node);
+    } else {
+      // A click, so onCellClicked / onRowClicked can take over (single-page apps)
+      link.click();
+    }
+    return true;
+  }
+
   private handleGridKeyDown(event: KeyboardEvent): void {
+    if (this.handleRowLinkKeys(event)) return;
     if (this.handleActionCellKeys(event)) return;
     if (this.handleCheckboxCellKeys(event)) return;
     const pagination = this.callbacks.getPaginationState();

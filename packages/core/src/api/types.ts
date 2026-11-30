@@ -121,6 +121,41 @@ export interface ValueGetterParams<TData = Record<string, unknown>> {
   api: GridApi<TData>;
 }
 
+/** Params of `ColDef.getQuickFilterText`: the row, plus the cell's value from `field` or `valueGetter`. */
+export interface QuickFilterTextParams<TData = Record<string, unknown>, TValue = unknown>
+  extends ValueGetterParams<TData> {
+  value: TValue;
+}
+
+/**
+ * Where `ensureRowVisible` / `ensureIndexVisible` put the row: `'auto'` scrolls as little as
+ * needed (not at all when the row is already in view), the others align it with the top,
+ * middle or bottom of what the body shows.
+ */
+export type ScrollAlign = 'auto' | 'start' | 'center' | 'end';
+
+/** Params of `GridOptions.getRowHref`. */
+export interface RowHrefParams<TData = Record<string, unknown>> {
+  data: TData;
+  node: RowNode<TData>;
+  api: GridApi<TData>;
+}
+
+/** Params of `GridOptions.getRowHeight`. */
+export interface RowHeightParams<TData = Record<string, unknown>> {
+  data: TData;
+  node: RowNode<TData>;
+  api: GridApi<TData>;
+}
+
+/** Which cells `api.refreshCells` renders again; leave both out for every rendered cell. */
+export interface RefreshCellsParams {
+  /** Column ids. */
+  columns?: string[];
+  /** Row ids (as from `getRowId`). */
+  rowIds?: string[];
+}
+
 export interface ValueFormatterParams<TData = Record<string, unknown>, TValue = unknown> {
   value: TValue;
   data: TData;
@@ -618,6 +653,12 @@ export interface ColDef<TData = Record<string, unknown>, TValue = unknown> {
   /** Where `cellSubtitle` goes: `'inline'` (after the value, default) or `'below'` it. */
   cellSubtitlePosition?: 'inline' | 'below';
   cellRenderer?: CellRenderer<TData, TValue>;
+  /**
+   * Renders this column's cells on screen again every so many ms (at least 1000), for text
+   * that changes with the clock: a relative time, a countdown. Paused while the page is
+   * hidden, and run once when it shows again. `relativeTimeColumn()` sets it.
+   */
+  refreshInterval?: number;
 
   // Inline Editing
   /** Enables inline cell editing via double-click, `Enter`, or `F2`. */
@@ -682,7 +723,7 @@ export interface ColDef<TData = Record<string, unknown>, TValue = unknown> {
 
   // Global search
   searchable?: boolean;
-  getQuickFilterText?: (params: ValueGetterParams<TData>) => string;
+  getQuickFilterText?: (params: QuickFilterTextParams<TData, TValue>) => string;
 
   // Export
   /**
@@ -879,6 +920,11 @@ export interface GridOptions<TData = Record<string, unknown>> {
   columnTypes?: Record<string, ColumnTypeDef<TData>>;
   /** Stable unique row ID extractor. Required for `applyTransaction` and preserving selection/expansion across updates. */
   getRowId?: (params: { data: TData; index: number }) => string;
+  /**
+   * How long `applyTransactionAsync` collects transactions before applying them together, in
+   * ms (default `50`). Longer waits mean fewer renders and less row movement in a sorted grid.
+   */
+  asyncTransactionWaitMillis?: number;
 
   // Row model & Server-side data source
   rowModelType?: RowModelType;
@@ -1008,6 +1054,22 @@ export interface GridOptions<TData = Record<string, unknown>> {
 
   // Appearance & accessibility
   rowHeight?: number;
+  /**
+   * Height in px of one body row, from its data, for rows whose height is known before they
+   * render. Return `undefined` for `rowHeight`. With `autoHeight` columns it is the row's
+   * minimum. Called for every row on each render, so keep it cheap.
+   */
+  getRowHeight?: (params: RowHeightParams<TData>) => number | null | undefined;
+  /**
+   * Makes rows links: the URL of a row, or nothing for no link. The row's first column (the
+   * hierarchy column with tree data or row grouping) shows its text as a real link, so
+   * clicking it, middle-clicking, Ctrl/Cmd-clicking and the browser's "Open in new tab" work
+   * as on any link. Middle-click and Ctrl/Cmd-click elsewhere on the row open it in a new
+   * tab, and Enter on the link cell follows it (Ctrl/Cmd+Enter: new tab) unless the cell is
+   * editable. In a single-page app, call `event.preventDefault()` in `onCellClicked` or
+   * `onRowClicked` and navigate with your router.
+   */
+  getRowHref?: (params: RowHrefParams<TData>) => string | null | undefined;
   headerHeight?: number;
   theme?: GridThemeMode;
   density?: GridDensity;
@@ -1077,6 +1139,19 @@ export interface GridApi<TData = Record<string, unknown>> {
   setRowData: (rowData: TData[]) => void;
   /** Incrementally adds, updates, or removes rows by `getRowId` with surgical in-place DOM patching. */
   applyTransaction: (transaction: RowDataTransaction<TData>) => RowDataTransactionResult<TData>;
+  /**
+   * Queues a transaction and applies the queue together after `asyncTransactionWaitMillis`,
+   * for frequent live updates. With `getRowId`, the queued changes of one row merge into one
+   * (the last update wins). While the page is hidden the queue is held, and applied when it
+   * shows again. `callback` gets the result of the batch the transaction was applied in.
+   * New `rowData` (or `setRowData`) drops queued transactions, as it replaces the data.
+   */
+  applyTransactionAsync: (
+    transaction: RowDataTransaction<TData>,
+    callback?: (result: RowDataTransactionResult<TData>) => void,
+  ) => void;
+  /** Applies queued `applyTransactionAsync` transactions now. */
+  flushAsyncTransactions: () => void;
   setColumnDefs: (columnDefs: ColumnDefItem<TData>[]) => void;
   updateOptions: (partial: Partial<GridOptions<TData>>) => void;
   getRowNode: (id: string) => RowNode<TData> | undefined;
@@ -1096,6 +1171,23 @@ export interface GridApi<TData = Record<string, unknown>> {
   setSortModel: (model: SortModelItem[]) => void;
   getSortModel: () => SortModelItem[];
   toggleColumnSort: (colId: string, multiSort?: boolean) => void;
+
+  // Scrolling
+  /**
+   * Scrolls the body (or the page, in page-scroll mode) to a displayed row, first moving to
+   * its page when paginated. False when the row is not displayed (filtered out, under a
+   * collapsed group, or not loaded).
+   */
+  ensureRowVisible: (rowId: string, align?: ScrollAlign) => boolean;
+  /** `ensureRowVisible` by position among the filtered and sorted rows, over all pages. */
+  ensureIndexVisible: (index: number, align?: ScrollAlign) => boolean;
+  /**
+   * How far the body is scrolled, in px: `top` from the first row (in page-scroll mode, how
+   * far the page has scrolled past the body's top), `left` of the unpinned columns.
+   */
+  getScrollPosition: () => { top: number; left: number };
+  /** Scrolls the body to a position from `getScrollPosition`, e.g. to restore a view. */
+  setScrollPosition: (position: { top?: number; left?: number }) => void;
 
   // Pagination
   goToPage: (pageIndex: number) => void;
@@ -1182,7 +1274,11 @@ export interface GridApi<TData = Record<string, unknown>> {
   setTheme: (theme: GridThemeMode) => void;
   setDensity: (density: GridDensity) => void;
   setLoading: (loading: boolean) => void;
-  refreshCells: () => void;
+  /**
+   * Renders cells again in place from the current row data, for values that change without
+   * a data update (a relative time, data mutated in place). Does not filter or sort again.
+   */
+  refreshCells: (params?: RefreshCellsParams) => void;
   on: <K extends keyof GridEventMap<TData>>(
     event: K,
     listener: (payload: GridEventMap<TData>[K]) => void,
