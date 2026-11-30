@@ -886,6 +886,19 @@ export class DomRenderer<TData = Record<string, unknown>> {
     return Math.floor(this.surfaceEl.clientWidth);
   }
 
+  /**
+   * Width all columns can take without a horizontal scrollbar: the visible width of the
+   * unpinned area plus the pinned zones' columns. Unlike `getViewportWidth`, this leaves out
+   * the pinned zones' borders and a vertical scrollbar.
+   */
+  getColumnFitWidth(): number {
+    const center = this.bodyCenterEl.clientWidth;
+    if (center <= 0) return this.getViewportWidth();
+    const zones = this.callbacks.getColumnsByZone();
+    const pinned = [...zones.left, ...zones.right].reduce((sum, c) => sum + c.width, 0);
+    return Math.floor(center + pinned);
+  }
+
   renderAll(): void {
     this.syncGridRole();
     this.renderToolbar();
