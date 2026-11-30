@@ -10,6 +10,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 - **`fitColumns: true`:** the columns always fill the grid's width exactly, in proportion to their `width`: on first display, when the grid resizes, and when columns are shown, hidden or pinned. A column the user resizes keeps that width and the others fit around it. `getState()` then saves only the widths the user chose, `resetState()` lets every column fit again, and columns never go below their `minWidth` (the grid scrolls sideways instead). Forwarded by all adapters.
 
+- **`theme: 'inherit'`:** the grid follows the `color-scheme` of the page (or a wrapper element) instead of the operating system, for apps with their own light/dark switch.
+- **Docs:** using Stramien with Tailwind CSS (declare the cascade layer order, or preflight resets the grid's buttons and inputs), keeping `columnDefs` and `rowData` stable in React, and following an app's theme.
+
 ### Fixed
 - **`flex` columns fill the width exactly.** They lost up to a pixel per column to rounding down, counted the pinned zones' borders and a vertical scrollbar as space, and didn't pass on the space a column couldn't take because of its `minWidth` or `maxWidth`.
 

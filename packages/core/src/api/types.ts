@@ -820,7 +820,12 @@ export interface RowSelectionConfig<TData = Record<string, unknown>> {
   isRowSelectable?: (node: RowNode<TData>) => boolean;
 }
 
-export type GridThemeMode = 'auto' | 'light' | 'dark';
+/**
+ * `'auto'` follows the operating system, `'light'` and `'dark'` force one, `'inherit'`
+ * follows the `color-scheme` of the page (or a wrapper element), for apps with their own
+ * light/dark switch.
+ */
+export type GridThemeMode = 'auto' | 'light' | 'dark' | 'inherit';
 export type GridDensity = 'default' | 'compact' | 'comfortable';
 
 export interface GridReadyEvent<TData = Record<string, unknown>> {

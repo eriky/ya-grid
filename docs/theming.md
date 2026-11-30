@@ -22,7 +22,7 @@ Because unlayered author CSS always takes precedence over `@layer` rules, any cu
 
 Set `theme` and `density` via options/props/inputs or imperatively via `api.setTheme(...)` and `api.setDensity(...)`:
 
-- **`theme`**: `'auto'` (default — follows OS `prefers-color-scheme`), `'light'`, or `'dark'`
+- **`theme`**: `'auto'` (default — follows OS `prefers-color-scheme`), `'light'`, `'dark'`, or `'inherit'` (follows the `color-scheme` of the page, see below)
 - **`density`**: `'default'` (`40px` rows) or `'compact'` (`30px` rows, tighter padding)
 
 ```html
@@ -36,6 +36,34 @@ Set `theme` and `density` via options/props/inputs or imperatively via `api.setT
 ```
 
 ---
+
+### Following your app's own light/dark switch
+
+Apps with their own theme toggle usually set `color-scheme` on `<html>` (or on a wrapper) when they switch. With `theme: 'inherit'` the grid follows that, not the operating system:
+
+```css
+html[data-theme="dark"] { color-scheme: dark; }
+html[data-theme="light"] { color-scheme: light; }
+```
+
+```tsx
+<StramienGrid rowData={rows} columnDefs={cols} theme="inherit" />
+```
+
+To match your app's colours too, point the tokens at your own variables in unlayered CSS (see below), for example `.st-grid { --st-bg: var(--app-bg); --st-accent: var(--app-accent); }`. Per-profile values work the same way: `[data-theme="ocean"] .st-grid { … }`.
+
+## Using Stramien with Tailwind CSS (or another CSS reset)
+
+Tailwind's preflight resets buttons, inputs and borders inside `@layer base`. Cascade layers rank by the order they are first declared, not by selector specificity, so when that layer is declared after Stramien's, preflight wins and the grid's buttons and inputs lose their borders and padding. Declare the order once, before both stylesheets:
+
+```css
+/* app.css */
+@layer theme, base, stramien, components, utilities;
+@import "tailwindcss";
+@import "@stramien/core/styles.css";
+```
+
+Stramien's layers (`stramien.base`, `stramien.theme`) then sit above Tailwind's reset but below its utilities, so utility classes on your own elements still win. The same applies to any reset or design system that uses cascade layers.
 
 ## CSS Custom Properties
 

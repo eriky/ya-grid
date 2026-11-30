@@ -117,7 +117,7 @@ Group the rows by column values with `ColDef.rowGroup` / `rowGroupIndex` or `api
 | `getRowHref` | `({ data, node, api }) => string \| undefined` | `undefined` | Makes rows links: the first column's text becomes a real link, and middle-click or Ctrl/Cmd-click on the row opens it in a new tab. See [Row links](./guides.md#14-row-links). |
 | `getRowHeight` | `({ data, node, api }) => number \| undefined` | `undefined` | Height of one row from its data, for rows whose height is known before they render. `undefined` means `rowHeight`; with `autoHeight` columns it is the minimum. See [Row heights and scrolling](./guides.md#13-row-heights-and-scrolling). |
 | `headerHeight` | `number` | `42` | Leaf header row height in pixels. |
-| `theme` | `'auto' \| 'light' \| 'dark'` | `'auto'` | Color theme mode. `auto` follows the operating system (`prefers-color-scheme`), so a light app on a computer in dark mode gets a dark grid unless you pass `'light'`. |
+| `theme` | `'auto' \| 'light' \| 'dark' \| 'inherit'` | `'auto'` | Color theme mode. `auto` follows the operating system (`prefers-color-scheme`), so a light app on a computer in dark mode gets a dark grid unless you pass `'light'`. `inherit` follows the `color-scheme` of the page or a wrapper, for apps with their own light/dark switch. |
 | `density` | `'default' \| 'compact' \| 'comfortable'` | `'default'` | Row/padding density preset: 40px rows, 30px (`compact`) or 44px (`comfortable`). |
 | `enableCellChangeFlash` | `boolean` | `false` | Flashes cells green/red when their values change through new `rowData`, `setRowData` or `applyTransaction` (not when an update changes more than 20,000 cells). |
 | `ariaLabel` | `string` | `'Data grid'` | Accessible label applied to `role="grid"`. |

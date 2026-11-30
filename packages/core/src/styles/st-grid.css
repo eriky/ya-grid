@@ -95,7 +95,7 @@
 
   /* Fallback for browsers without light-dark() when theme is auto */
   @media (prefers-color-scheme: dark) {
-    .st-grid:not([data-st-theme="light"]) {
+    .st-grid:not([data-st-theme="light"]):not([data-st-theme="inherit"]) {
       --st-bg: var(--st-bg-dark);
       --st-surface: var(--st-surface-dark);
       --st-surface-elevated: var(--st-surface-elevated-dark);
@@ -157,6 +157,11 @@
         var(--st-scrollbar-thumb-dark)
       );
     }
+  }
+
+  /* theme: 'inherit': the page (or a wrapper) decides through its color-scheme, not the OS */
+  .st-grid[data-st-theme="inherit"] {
+    color-scheme: inherit;
   }
 
   /* Component-level theme overrides: re-specify background + inherited colors so light-dark() re-resolves */

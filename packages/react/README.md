@@ -52,6 +52,31 @@ export function Example({ rows }: { rows: Row[] }) {
   call `api.refreshCells()` to apply it immediately.
 - Get the grid API from `onGridReady={(e) => …e.api}`.
 
+### Keep `columnDefs` (and `rowData`) stable
+
+Because props are compared by identity, an array written inline in JSX is a new value on every render, and the grid applies the column definitions again each time. It keeps the user's widths, order and pinning, but it does needless work and re-renders the header. Define columns outside the component, or memoize them:
+
+```tsx
+const columnDefs: ColumnDefItem<Device>[] = [
+  { field: 'name', filter: 'text' },
+  { field: 'lastSeen', ...relativeTimeColumn({ locale: 'nl' }) },
+];
+
+function Devices({ devices }: { devices: Device[] }) {
+  // Or, when columns depend on props or state:
+  // const columnDefs = useMemo(() => [...], [locale]);
+  return (
+    <StramienGrid rowData={devices} columnDefs={columnDefs} getRowId={({ data }) => data.id} />
+  );
+}
+```
+
+The same goes for `rowData`: pass the array from state, not `items.map(...)` in JSX, so the grid only compares data when it really changed. Callbacks (`getRowId`, `getRowHeight`, `getRowHref`, event handlers) can stay inline: the adapter wraps them.
+
+### React 19 and Tailwind CSS
+
+The adapter works with React 18 and 19, including StrictMode's double mount. With Tailwind, declare the cascade layer order so Tailwind's preflight doesn't reset the grid's buttons and inputs: see [Using Stramien with Tailwind CSS](../../docs/theming.md#using-stramien-with-tailwind-css-or-another-css-reset). The grid has no Tailwind dependency; style it through the `--st-*` tokens or with utilities on a wrapper element.
+
 ### Custom cell renderers
 
 `cellRenderer` and `detailCellRenderer` accept React components (function components,
