@@ -121,6 +121,34 @@ export interface ValueGetterParams<TData = Record<string, unknown>> {
   api: GridApi<TData>;
 }
 
+/** Params of `ColDef.getQuickFilterText`: the row, plus the cell's value from `field` or `valueGetter`. */
+export interface QuickFilterTextParams<TData = Record<string, unknown>, TValue = unknown>
+  extends ValueGetterParams<TData> {
+  value: TValue;
+}
+
+/**
+ * Where `ensureRowVisible` / `ensureIndexVisible` put the row: `'auto'` scrolls as little as
+ * needed (not at all when the row is already in view), the others align it with the top,
+ * middle or bottom of what the body shows.
+ */
+export type ScrollAlign = 'auto' | 'start' | 'center' | 'end';
+
+/** Params of `GridOptions.getRowHeight`. */
+export interface RowHeightParams<TData = Record<string, unknown>> {
+  data: TData;
+  node: RowNode<TData>;
+  api: GridApi<TData>;
+}
+
+/** Which cells `api.refreshCells` renders again; leave both out for every rendered cell. */
+export interface RefreshCellsParams {
+  /** Column ids. */
+  columns?: string[];
+  /** Row ids (as from `getRowId`). */
+  rowIds?: string[];
+}
+
 export interface ValueFormatterParams<TData = Record<string, unknown>, TValue = unknown> {
   value: TValue;
   data: TData;
@@ -682,7 +710,7 @@ export interface ColDef<TData = Record<string, unknown>, TValue = unknown> {
 
   // Global search
   searchable?: boolean;
-  getQuickFilterText?: (params: ValueGetterParams<TData>) => string;
+  getQuickFilterText?: (params: QuickFilterTextParams<TData, TValue>) => string;
 
   // Export
   /**
@@ -1008,6 +1036,12 @@ export interface GridOptions<TData = Record<string, unknown>> {
 
   // Appearance & accessibility
   rowHeight?: number;
+  /**
+   * Height in px of one body row, from its data, for rows whose height is known before they
+   * render. Return `undefined` for `rowHeight`. With `autoHeight` columns it is the row's
+   * minimum. Called for every row on each render, so keep it cheap.
+   */
+  getRowHeight?: (params: RowHeightParams<TData>) => number | null | undefined;
   headerHeight?: number;
   theme?: GridThemeMode;
   density?: GridDensity;
@@ -1097,6 +1131,23 @@ export interface GridApi<TData = Record<string, unknown>> {
   getSortModel: () => SortModelItem[];
   toggleColumnSort: (colId: string, multiSort?: boolean) => void;
 
+  // Scrolling
+  /**
+   * Scrolls the body (or the page, in page-scroll mode) to a displayed row, first moving to
+   * its page when paginated. False when the row is not displayed (filtered out, under a
+   * collapsed group, or not loaded).
+   */
+  ensureRowVisible: (rowId: string, align?: ScrollAlign) => boolean;
+  /** `ensureRowVisible` by position among the filtered and sorted rows, over all pages. */
+  ensureIndexVisible: (index: number, align?: ScrollAlign) => boolean;
+  /**
+   * How far the body is scrolled, in px: `top` from the first row (in page-scroll mode, how
+   * far the page has scrolled past the body's top), `left` of the unpinned columns.
+   */
+  getScrollPosition: () => { top: number; left: number };
+  /** Scrolls the body to a position from `getScrollPosition`, e.g. to restore a view. */
+  setScrollPosition: (position: { top?: number; left?: number }) => void;
+
   // Pagination
   goToPage: (pageIndex: number) => void;
   goToNextPage: () => void;
@@ -1182,7 +1233,11 @@ export interface GridApi<TData = Record<string, unknown>> {
   setTheme: (theme: GridThemeMode) => void;
   setDensity: (density: GridDensity) => void;
   setLoading: (loading: boolean) => void;
-  refreshCells: () => void;
+  /**
+   * Renders cells again in place from the current row data, for values that change without
+   * a data update (a relative time, data mutated in place). Does not filter or sort again.
+   */
+  refreshCells: (params?: RefreshCellsParams) => void;
   on: <K extends keyof GridEventMap<TData>>(
     event: K,
     listener: (payload: GridEventMap<TData>[K]) => void,

@@ -157,7 +157,20 @@ When an update changes more than 20,000 cells, the grid stops listing them and r
 
 Without `getRowId`, a row is matched by its object, or by its position when it is a new object. Replacing the data with new objects in another order then looks like every row changed.
 
+A cell counts as changed when its raw value (from `field` or `valueGetter`) is a different value by `Object.is`. Two `Date` objects for the same moment, or two equal arrays, are different values. A `valueGetter` that builds a new `Date` or object on every call therefore makes its cells change, and flash, on every update. Return a primitive instead, such as `date.getTime()` with `dataType: 'date'`, and leave the display to a `valueFormatter` or cell renderer. Sorting and filtering use the same value.
+
 When any field of a row changes (or the row is replaced by a new object), cells that can depend on other fields are rendered again too, even if their own value did not change: columns without a `field`, and columns with a `valueGetter`, `valueFormatter`, `cellRenderer`, or a function `cellClass` / `editable`. An open detail panel of that row is rendered again as well. React and Angular cell components and detail panels receive the new params in place and keep their local state; adapters can support this through the optional `update(params)` method of the handle their `mount` returns.
+
+### Values that change without new data
+
+Some cells change while their data does not: a "5 minutes ago" label, or data you changed in place. `api.refreshCells()` renders the cells on screen again from the current row data, in place, keeping cell components and an open editor. Pass `columns` and/or `rowIds` to limit it:
+
+```ts
+// A relative time, kept current once a minute
+setInterval(() => api.refreshCells({ columns: ['lastSeen'] }), 60_000);
+```
+
+`refreshCells` does not filter or sort again. When the values that rows are sorted or filtered by change, pass new data (`setRowData`, `rowData`) or use `applyTransaction`.
 
 ---
 
@@ -323,6 +336,8 @@ const columnDefs: ColumnDefItem<Employee>[] = [
 ];
 ```
 
+Wrapped text keeps its line breaks: a value of `'1\n2\n3'` shows three lines, and with `autoHeight` the row grows to fit them. Runs of spaces still collapse to one.
+
 > **Tip:** Always set a sensible `minWidth` (e.g. `200`–`240`) on `flex` columns with `wrapText: true` so they don't collapse on narrower viewports. Variable-height virtualization works automatically with both `autoHeight` columns and expanded Master–Detail rows, even on 10k+ row datasets.
 
 ---
@@ -348,6 +363,8 @@ const initialState = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? 'null') ?? 
 
 Reset back to defaults at any time with `api.resetState()`, or trigger programmatic CSV exports with `api.exportDataAsCsv({ onlySelected: true })`.
 
+`initialState` is applied while the grid is created, before `gridReady`, and does not fire `stateChanged`. Neither do new `columnDefs` or `rowData`, nor columns resizing with the grid. `stateChanged` fires when the user changes the state (sorting, filtering, searching, resizing or moving a column, changing page) and when you call an API method that changes it, `applyState` and `resetState` included. Saving the state in `onStateChanged` from the start is therefore safe: it never writes back the state the grid was restored from.
+
 ---
 
 ## 8. Content-Height Layout & Sticky Header
@@ -370,6 +387,13 @@ createGrid(el, {
 - Add `maxHeight: '70vh'` (any CSS length) to grow only up to that height and scroll inside from there; the header then stays at the top of the grid by itself.
 
 Make sure no ancestor between the grid and the scrolling element has `overflow: hidden`, which would stop the header from sticking (`overflow: clip` is fine).
+
+A sticky `top` counts from inside the scrolling element's top padding. With `padding-top: 40px` on that element, `top: 0` pins the header 40px below its top edge, and rows scroll through the band above it. Subtract the padding to pin the header to the edge:
+
+```ts
+// The scrolling element has padding-top: var(--content-padding-top)
+stickyHeader: { top: 'calc(-1 * var(--content-padding-top))' },
+```
 
 ## 9. Tree Data Details
 
@@ -467,3 +491,27 @@ The rows are now grouped by department, then team. Group rows are built on the t
 - **Group rows have no data row of their own:** they get no master–detail toggle, and `actionsColumn()` leaves them empty (`showOnGroupRows: true` shows the buttons there too). Pasting skips them.
 - **Limits:** grouping needs the client-side row model and is ignored while `treeData` is on. In both cases the grid logs one console warning and leaves the columns visible.
 
+## 13. Row Heights and Scrolling
+
+`rowHeight` sets one height for all rows. When a row's height follows from its data, `getRowHeight` returns it, and the grid lays the rows out before they are drawn, without measuring:
+
+```ts
+getRowHeight: ({ data }) => (data.slots > 1 ? data.slots * 28 + 12 : undefined),
+```
+
+Return `undefined` (or nothing) for the default height. With `autoHeight` columns the result is the row's minimum, and rows still grow to fit their content. Group rows the grid builds (row grouping, and tree data paths without a row of their own) use `rowHeight`. The function runs for every row on each render, so keep it to simple arithmetic.
+
+To scroll from code, for a deep link or "jump to" action, or to restore a view:
+
+```ts
+api.ensureRowVisible('device-42');            // as little scrolling as needed
+api.ensureRowVisible('device-42', 'center');  // or 'start' / 'end'
+api.ensureIndexVisible(250);                  // the 251st row after filtering and sorting
+
+const position = api.getScrollPosition();     // { top, left } in px
+api.setScrollPosition(position);
+```
+
+These move to the row's page first when the grid is paginated, and return `false` when the row is not displayed: filtered out, inside a collapsed group, or (server-side) not on the loaded page. In page-scroll mode (`heightMode: 'content'`) they scroll the page or the scrolling ancestor, and keep the row clear of the sticky header. `top` is then how far the page has scrolled past the top of the grid's rows.
+
+For your own event handling, body rows carry `data-ya-row-id` (the row id, for `api.getRowNode(id)`) and `data-ya-row-index` (the displayed position on the page, from 0). Cells carry `data-ya-row-index`, `data-ya-col-id` and `data-ya-col-index`.

@@ -115,12 +115,12 @@ export function buildQuickFilterHaystack<TData>(
   const parts: string[] = [];
   for (const col of columns) {
     if (!col.searchable || col.isSelectionColumn || col.isDetailColumn) continue;
+    const raw = getRawCellValue(node, col, api);
     if (col.getQuickFilterText) {
-      const text = col.getQuickFilterText({ data: node.data, node, colDef: col, api });
+      const text = col.getQuickFilterText({ data: node.data, node, colDef: col, api, value: raw });
       if (text) parts.push(text);
       continue;
     }
-    const raw = getRawCellValue(node, col, api);
     const formatted = getFormattedCellValue(node, col, raw, api);
     if (formatted) {
       parts.push(formatted);

@@ -140,6 +140,8 @@ export class EmployeesComponent {
 }
 ```
 
+`<ya-grid>` fills its parent's height by default. Give it a height of your own (for example `.grid { height: 60vh }` on `<ya-grid class="grid">`) and that height wins, or use `heightMode="content"` to make it as tall as its rows.
+
 ### React (18 / 19)
 
 ```tsx
@@ -231,11 +233,12 @@ const grid = createGrid(document.getElementById('grid')!, {
 | --- | --- |
 | [API Reference](./docs/api.md) | `GridOptions`, `ColDef` / `ColGroupDef`, `GridApi` methods, and events |
 | [Feature Guides](./docs/guides.md) | Inline editing, live `applyTransaction`, server-side datasource, Master–Detail, pinned summary, text wrap, and state persistence |
+| [Migrating from AG Grid](./docs/migrating-from-ag-grid.md) | Option, filter model and API names that differ |
 | [Theming & Accessibility](./docs/theming.md) | `--ya-*` CSS custom properties, `@layer` overrides, dark/compact modes, and keyboard shortcuts |
 
 ## Theming
 
-Import `@ya-grid/core/styles.css` (wrapped in `@layer ya-grid.base, ya-grid.theme`) and customize any `--ya-*` CSS custom property or toggle `theme="auto" | "light" | "dark"` and `density="default" | "compact"`. See [docs/theming.md](./docs/theming.md) for the full token reference.
+Import `@ya-grid/core/styles.css` (wrapped in `@layer ya-grid.base, ya-grid.theme`) and customize any `--ya-*` CSS custom property or toggle `theme="auto" | "light" | "dark"` and `density="default" | "compact"`. The default, `auto`, follows the operating system's light or dark mode; pass `theme="light"` in an app that is always light. See [docs/theming.md](./docs/theming.md) for the full token reference.
 
 ## Contributing
 

@@ -1036,8 +1036,9 @@
     padding-bottom: 8px;
   }
 
+  /* pre-line: wrapped text keeps its line breaks ("1\n2" shows two lines) */
   .ya-cell.ya-cell-wrap .ya-cell-value {
-    white-space: normal;
+    white-space: pre-line;
     overflow: visible;
     text-overflow: clip;
     word-break: break-word;

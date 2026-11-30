@@ -68,19 +68,23 @@ import { YaEditorDirective, type YaEditorTemplateContext } from './ya-editor.dir
   template: `<div #gridHost class="ya-grid-angular-host"></div>`,
   // Content height: the host follows the grid instead of filling its container
   host: { '[class.ya-grid-content-height]': "heightMode() === 'content'" },
+  // In a cascade layer, so a height the app gives <ya-grid> (unlayered CSS) always wins,
+  // although component styles are added after the app's
   styles: `
-    :host {
-      display: block;
-      width: 100%;
-      height: 100%;
-    }
-    .ya-grid-angular-host {
-      width: 100%;
-      height: 100%;
-    }
-    :host(.ya-grid-content-height),
-    :host(.ya-grid-content-height) .ya-grid-angular-host {
-      height: auto;
+    @layer ya-grid.base {
+      :host {
+        display: block;
+        width: 100%;
+        height: 100%;
+      }
+      .ya-grid-angular-host {
+        width: 100%;
+        height: 100%;
+      }
+      :host(.ya-grid-content-height),
+      :host(.ya-grid-content-height) .ya-grid-angular-host {
+        height: auto;
+      }
     }
   `,
 })
@@ -147,6 +151,7 @@ export class YaGridComponent<TData = Record<string, unknown>> {
   readonly maxHeight = input<string | undefined>(undefined);
   readonly stickyHeader = input<boolean | { top?: string } | undefined>(undefined);
   readonly rowHeight = input<number | undefined>(undefined);
+  readonly getRowHeight = input<GridOptions<TData>['getRowHeight']>(undefined);
   readonly headerHeight = input<number | undefined>(undefined);
   // Unbound inputs stay undefined so the grid's own defaults (and values set through the
   // API, e.g. api.setTheme) are not overwritten when another input changes
@@ -336,6 +341,7 @@ export class YaGridComponent<TData = Record<string, unknown>> {
       maxHeight: this.maxHeight(),
       stickyHeader: this.stickyHeader(),
       rowHeight: this.rowHeight(),
+      getRowHeight: this.getRowHeight(),
       headerHeight: this.headerHeight(),
       theme: this.theme(),
       density: this.density(),

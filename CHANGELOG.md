@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **`getRowHeight({ data, node, api })`:** a height per row from its data, laid out before the rows render. `undefined` means `rowHeight`; with `autoHeight` columns it is the row's minimum. Forwarded by all adapters.
+- **Scroll API:** `api.ensureRowVisible(rowId, align?)` and `api.ensureIndexVisible(index, align?)` scroll a row into view (`'auto'`, `'start'`, `'center'` or `'end'`), moving to its page first, and keep it clear of the sticky header in page-scroll mode. `api.getScrollPosition()` / `api.setScrollPosition({ top, left })` read and restore the position.
+- **`refreshCells({ columns, rowIds })`:** limits a refresh to some columns and rows, for values that change without new data such as relative times.
+- **`getQuickFilterText` receives `value`**, the cell's value from `field` or `valueGetter` (new `QuickFilterTextParams` type).
+- **`data-ya-row-index` on body rows**, the displayed position on the page, as on their cells.
+- **Docs:** a guide for [migrating from AG Grid](./docs/migrating-from-ag-grid.md), and notes on change detection (`Object.is`, return primitives from a `valueGetter`), on when `stateChanged` fires, on the sticky header in a scroll container with top padding, and on the `auto` theme following the operating system.
+
+### Fixed
+- **Angular:** a height the app gives `<ya-grid>` (such as `.grid { height: 60vh }`) is no longer overridden by the component's own `height: 100%`, which is now in a cascade layer.
+- **`wrapText` keeps line breaks:** `'1\n2\n3'` shows three lines, and `autoHeight` rows grow to fit them.
+- **`initialState.pagination.currentPage` is restored** for client-side rows; the grid always opened on the first page.
+- **`refreshCells()` renders cells in place.** It rebuilt every visible row, mounting React, Vue and Angular cell components again and losing their state.
+- In page-scroll mode inside a scroll container with top padding, the grid counted the sticky header as shorter than it is, by the size of that padding, so keyboard navigation could leave the focused row under the header.
+
 ### Changed
 - **Replacing all row data stays fast when most of it changed.** `setRowData`, `updateOptions({ rowData })` (the adapters' `rowData` prop) and `applyTransaction` already updated only the cells whose value changed. An update that changes more than 20,000 cells now stops comparing and renders the visible cells again in place, without change flashes. A refetch that only replaces the row objects and changes a few values still flashes those. Focus, the scroll position, an open editor and open detail panels are kept, as before. Comparing the data also costs less: replacing 100,000 rows × 20 columns where every value changed took about 1 s in tests and now takes under 0.1 s. The live data guide now describes replacing all the data next to `applyTransaction`.
 

@@ -31,6 +31,7 @@ import {
   type ResponsivePinningConfig,
   type RowClickedEvent,
   type RowDetailToggledEvent,
+  type RowHeightParams,
   type RowModelType,
   type RowNode,
   type RowSelectionConfig,
@@ -414,6 +415,7 @@ const OPTION_KEYS = [
   'maxHeight',
   'stickyHeader',
   'rowHeight',
+  'getRowHeight',
   'headerHeight',
   'theme',
   'density',
@@ -533,6 +535,10 @@ export const YaGrid = defineComponent({
       default: undefined,
     },
     rowHeight: { type: Number, default: undefined },
+    getRowHeight: {
+      type: Function as PropType<GridOptions<any>['getRowHeight']>,
+      default: undefined,
+    },
     headerHeight: { type: Number, default: undefined },
     theme: { type: String as PropType<GridThemeMode>, default: undefined },
     density: { type: String as PropType<GridDensity>, default: undefined },
@@ -672,6 +678,7 @@ export const YaGrid = defineComponent({
     const isRowMasterWrapper = (data: any, node: RowNode<any>) =>
       props.isRowMaster ? props.isRowMaster(data, node) : true;
     const getDataPathWrapper = (data: any) => (props.getDataPath ? props.getDataPath(data) : []);
+    const getRowHeightWrapper = (p: RowHeightParams<any>) => props.getRowHeight?.(p);
 
     // detailCellRenderer: an inline function changes identity on every parent render, and
     // sending it would make the grid re-render (and remount) every row. The grid gets a
@@ -732,6 +739,7 @@ export const YaGrid = defineComponent({
       out.getRowId = typeof props.getRowId === 'function' ? getRowIdWrapper : undefined;
       out.isRowMaster = typeof props.isRowMaster === 'function' ? isRowMasterWrapper : undefined;
       out.getDataPath = typeof props.getDataPath === 'function' ? getDataPathWrapper : undefined;
+      out.getRowHeight = typeof props.getRowHeight === 'function' ? getRowHeightWrapper : undefined;
       return out;
     };
 

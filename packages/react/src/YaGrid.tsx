@@ -166,6 +166,7 @@ const OPTIONAL_FN_KEYS = [
   'getRowId',
   'isRowMaster',
   'getDataPath',
+  'getRowHeight',
 ] as const satisfies readonly (keyof GridOptions)[];
 
 const WRAPPED_KEYS = new Set<string>([...EVENT_KEYS, ...OPTIONAL_FN_KEYS, 'detailCellRenderer']);

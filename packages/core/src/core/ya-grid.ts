@@ -17,10 +17,12 @@ import type {
   GridThemeMode,
   PinnedDirection,
   PinnedSummaryConfig,
+  RefreshCellsParams,
   ResolvedColDef,
   RowDataTransaction,
   RowDataTransactionResult,
   RowNode,
+  ScrollAlign,
   ServerSideDatasource,
   SortModelItem,
   TreeExpansionChangedEvent,
@@ -107,6 +109,7 @@ function toAggregatableNumbers(values: unknown[]): number[] {
  * needs a re-render but no data recomputation.
  */
 const RENDER_ONLY_OPTION_KEYS = [
+  'getRowHeight',
   'globalSearch',
   'columnChooser',
   'csvExport',
@@ -219,6 +222,8 @@ export class YaGridCore<TData = Record<string, unknown>> {
   private pinnedTopRows: TData[] = [];
   private pinnedBottomRows: TData[] = [];
   private destroyed = false;
+  /** `initialState.pagination.currentPage` of client-side rows, applied in the first render. */
+  private pendingInitialPage: number | undefined;
 
   readonly api: GridApi<TData>;
 
@@ -269,8 +274,11 @@ export class YaGridCore<TData = Record<string, unknown>> {
       Boolean(options.pagination),
       options.initialState?.pagination?.pageSize ?? options.paginationPageSize ?? 25,
     );
-    if (options.initialState?.pagination?.currentPage) {
-      this.rowModel.setCurrentPage(options.initialState.pagination.currentPage);
+    const initialPage = options.initialState?.pagination?.currentPage;
+    if (initialPage) {
+      // Client-side rows are paged once they are filtered and sorted, in the first render
+      if (this.rowModel.getMode() === 'clientSide') this.pendingInitialPage = initialPage;
+      else this.rowModel.setCurrentPage(initialPage);
     }
     if (this.rowModel.getMode() === 'clientSide') {
       this.rowModel.setRowData(
@@ -323,6 +331,13 @@ export class YaGridCore<TData = Record<string, unknown>> {
       getColumnChooserEnabled: () => Boolean(this.options.columnChooser),
       getCsvExportEnabled: () => Boolean(this.options.csvExport),
       getVirtualizationConfig: () => normalizeVirtualization(this.options.virtualization),
+      getRowHeight: (node) => {
+        const fn = this.options.getRowHeight;
+        if (!fn || node.isGroupRow) return undefined;
+        const h = fn({ data: node.data, node, api: this.api });
+        return typeof h === 'number' && Number.isFinite(h) && h > 0 ? Math.round(h) : undefined;
+      },
+      hasRowHeightCallback: () => Boolean(this.options.getRowHeight),
       getRowHeightPx: () =>
         this.options.rowHeight ??
         (this.density === 'compact' ? 30 : this.density === 'comfortable' ? 44 : 40),
@@ -1241,6 +1256,10 @@ export class YaGridCore<TData = Record<string, unknown>> {
       this.api,
       this.buildTreeConfig(),
     );
+    if (this.pendingInitialPage !== undefined) {
+      this.rowModel.setCurrentPage(this.pendingInitialPage);
+      this.pendingInitialPage = undefined;
+    }
     const selectionPruned = this.syncSelectionAndExpansion();
     // Sorting, filtering or new columns move the cells: drop the selected block
     if (this.cellRange) this.setCellRangeInternal(null, undefined, false);
@@ -2017,6 +2036,33 @@ export class YaGridCore<TData = Record<string, unknown>> {
         this.emitStateChanged();
       },
 
+      ensureRowVisible: (rowId: string, align?: ScrollAlign) => {
+        const node = this.rowModel.getNodeById(String(rowId));
+        const index = node ? this.rowModel.getSortedNodes().indexOf(node) : -1;
+        return index >= 0 && this.api.ensureIndexVisible(index, align);
+      },
+
+      ensureIndexVisible: (index: number, align?: ScrollAlign) => {
+        if (this.destroyed || !Number.isInteger(index) || index < 0) return false;
+        let pageIndex = index;
+        const paging = this.rowModel.getPaginationState();
+        // Client-side pages are slices of the sorted rows; server-side, only the loaded page
+        if (paging.enabled && this.rowModel.getMode() === 'clientSide') {
+          if (index >= this.rowModel.getSortedNodes().length) return false;
+          const page = Math.floor(index / paging.pageSize);
+          if (page !== paging.currentPage) this.api.goToPage(page);
+          pageIndex = index - page * paging.pageSize;
+        }
+        return this.renderer.scrollRowIntoView(pageIndex, align ?? 'auto');
+      },
+
+      getScrollPosition: () => this.renderer.getScrollPosition(),
+
+      setScrollPosition: (position: { top?: number; left?: number }) => {
+        if (this.destroyed) return;
+        this.renderer.setScrollPosition(position);
+      },
+
       goToPage: (pageIndex: number) => {
         if (!this.rowModel.setCurrentPage(pageIndex)) return;
         if (this.cellRange) this.setCellRangeInternal(null, undefined, false);
@@ -2486,8 +2532,12 @@ export class YaGridCore<TData = Record<string, unknown>> {
         this.renderer.setLoadingState(loading);
       },
 
-      refreshCells: () => {
-        this.renderer.renderBody();
+      refreshCells: (params?: RefreshCellsParams) => {
+        if (this.destroyed) return;
+        this.renderer.refreshCells(
+          params?.rowIds ? new Set(params.rowIds.map(String)) : undefined,
+          params?.columns ? new Set(params.columns) : undefined,
+        );
       },
 
       on: (event, listener) => this.eventBus.on(event, listener),
