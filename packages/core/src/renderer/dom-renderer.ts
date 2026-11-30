@@ -33,7 +33,9 @@ import {
   normalizeEditorOptions,
   type ResolvedCellEditor,
 } from '../editing/cell-editors.js';
+import type { LocaleTextKey, LocaleTextParams, Translate } from '../i18n/locale-text.js';
 import {
+  BLANK_SET_KEY,
   formatLocalDate,
   getCellSubtitle,
   getFormattedCellValue,
@@ -64,6 +66,8 @@ export interface PinnedRenderRow<TData> {
 
 export interface RendererCallbacks<TData> {
   getApi: () => GridApi<TData>;
+  /** Built-in text, with the grid's `localeText` overrides. */
+  translate: Translate;
   getColumnsByZone: () => ColumnZones<TData>;
   getHeaderGroupRows: () => HeaderGroupRowZones[];
   getDisplayedColumnsFlat: () => ResolvedColDef<TData, unknown>[];
@@ -272,9 +276,6 @@ export function dependsOnRowData<TData>(col: ResolvedColDef<TData, unknown>): bo
 
 /** Grids at most this wide (px) get the compact `.ya-narrow` toolbar and pagination layout. */
 const NARROW_GRID_WIDTH = 600;
-
-/** Value shown for empty cells in set filters; never a real editor option. */
-const BLANK_SET_VALUE = '(Blank)';
 
 /** Value of the floating set filter's "N selected" placeholder option. */
 const FLOATING_MULTI_VALUE = '\u0001ya-multi';
@@ -708,7 +709,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
       this.rootEl.style.removeProperty('--ya-header-height');
     }
 
-    this.surfaceEl.setAttribute('aria-label', options.ariaLabel ?? 'Data Grid');
+    this.surfaceEl.setAttribute('aria-label', options.ariaLabel ?? this.t('gridLabel'));
   }
 
   /** Height mode, max height and sticky header (see the GridOptions of the same names). */
@@ -749,6 +750,26 @@ export class DomRenderer<TData = Record<string, unknown>> {
     window.removeEventListener('scroll', this.pageScrollHandler, { capture: true });
     window.removeEventListener('resize', this.pageScrollHandler);
     this.pageScrollHandler = null;
+  }
+
+  /** Built-in text (see `localeText`). */
+  private t(key: LocaleTextKey, params?: LocaleTextParams): string {
+    return this.callbacks.translate(key, params);
+  }
+
+  /** Display label of a set filter key: the empty-value key gets the translated label. */
+  private setValueLabel(key: string): string {
+    return key === BLANK_SET_KEY ? this.t('blankValue') : key;
+  }
+
+  /**
+   * Rebuilds the parts built once (toolbar, pagination) on the next render, e.g. after the
+   * `localeText` changed.
+   */
+  resetStaticChrome(): void {
+    this.toolbarBuilt = false;
+    this.paginationBuilt = false;
+    this.paginationSizesKey = '';
   }
 
   announce(message: string): void {
@@ -1473,7 +1494,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
       const clearBtn = document.createElement('button');
       clearBtn.type = 'button';
       clearBtn.className = 'ya-search-clear';
-      clearBtn.setAttribute('aria-label', 'Clear search');
+      clearBtn.setAttribute('aria-label', this.t('clearSearch'));
       clearBtn.textContent = '×';
       clearBtn.hidden = true;
       clearBtn.addEventListener('click', () => {
@@ -1495,7 +1516,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
       const clearFiltersBtn = document.createElement('button');
       clearFiltersBtn.type = 'button';
       clearFiltersBtn.className = 'ya-clear-filters-btn';
-      clearFiltersBtn.textContent = 'Clear filters';
+      clearFiltersBtn.textContent = this.t('clearFilters');
       clearFiltersBtn.hidden = true;
       clearFiltersBtn.addEventListener('click', () => {
         this.callbacks.onClearAllFilters();
@@ -1504,7 +1525,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
       const chooserBtn = document.createElement('button');
       chooserBtn.type = 'button';
       chooserBtn.className = 'ya-toolbar-btn ya-column-chooser-btn';
-      chooserBtn.textContent = 'Columns';
+      chooserBtn.textContent = this.t('columns');
       chooserBtn.addEventListener('click', (e) => {
         e.stopPropagation();
         this.openColumnChooserPopover(chooserBtn);
@@ -1513,7 +1534,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
       const exportBtn = document.createElement('button');
       exportBtn.type = 'button';
       exportBtn.className = 'ya-toolbar-btn ya-export-csv-btn';
-      exportBtn.textContent = 'Export CSV';
+      exportBtn.textContent = this.t('exportCsv');
       exportBtn.addEventListener('click', () => {
         this.callbacks.onExportCsv();
       });
@@ -1521,13 +1542,13 @@ export class DomRenderer<TData = Record<string, unknown>> {
       const expandAllBtn = document.createElement('button');
       expandAllBtn.type = 'button';
       expandAllBtn.className = 'ya-toolbar-btn ya-expand-all-btn';
-      expandAllBtn.textContent = 'Expand all';
+      expandAllBtn.textContent = this.t('expandAll');
       expandAllBtn.addEventListener('click', () => this.callbacks.onExpandAllTreeNodes());
 
       const collapseAllBtn = document.createElement('button');
       collapseAllBtn.type = 'button';
       collapseAllBtn.className = 'ya-toolbar-btn ya-collapse-all-btn';
-      collapseAllBtn.textContent = 'Collapse all';
+      collapseAllBtn.textContent = this.t('collapseAll');
       collapseAllBtn.addEventListener('click', () => this.callbacks.onCollapseAllTreeNodes());
 
       meta.append(countSpan, clearFiltersBtn, expandAllBtn, collapseAllBtn, chooserBtn, exportBtn);
@@ -1574,8 +1595,11 @@ export class DomRenderer<TData = Record<string, unknown>> {
       this.resultCountEl.hidden = !(config ? config.showResultCount : true);
       this.resultCountEl.textContent =
         hasColumnFilters || hasSearch
-          ? `Showing ${filtered.toLocaleString()} of ${total.toLocaleString()} rows`
-          : `${total.toLocaleString()} rows`;
+          ? this.t('rowCountFiltered', {
+              filtered: filtered.toLocaleString(),
+              total: total.toLocaleString(),
+            })
+          : this.t('rowCount', { count: total.toLocaleString() });
     }
 
     if (this.clearFiltersBtn) {
@@ -1658,7 +1682,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
         const cb = document.createElement('input');
         cb.type = 'checkbox';
         cb.className = 'ya-checkbox';
-        cb.setAttribute('aria-label', 'Select all rows');
+        cb.setAttribute('aria-label', this.t('selectAllRows'));
         const state = this.callbacks.getHeaderCheckboxState();
         cb.checked = state === 'checked';
         cb.indeterminate = state === 'indeterminate';
@@ -1738,7 +1762,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
       const filterBtn = document.createElement('button');
       filterBtn.type = 'button';
       filterBtn.className = 'ya-header-icon-btn ya-filter-btn';
-      filterBtn.setAttribute('aria-label', `Filter ${col.headerName}`);
+      filterBtn.setAttribute('aria-label', this.t('filterColumn', { column: col.headerName }));
       filterBtn.innerHTML = FILTER_ICON_SVG;
       if (filterModel[col.colId]) {
         filterBtn.classList.add('ya-active');
@@ -1753,7 +1777,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
     const menuBtn = document.createElement('button');
     menuBtn.type = 'button';
     menuBtn.className = 'ya-header-icon-btn ya-menu-btn';
-    menuBtn.setAttribute('aria-label', `Column actions for ${col.headerName}`);
+    menuBtn.setAttribute('aria-label', this.t('columnActions', { column: col.headerName }));
     menuBtn.innerHTML = MENU_ICON_SVG;
     menuBtn.addEventListener('click', (e) => {
       e.stopPropagation();
@@ -1937,7 +1961,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
         if (filterType === 'set') {
           const select = document.createElement('select');
           select.className = 'ya-floating-select';
-          select.setAttribute('aria-label', `Filter ${col.headerName}`);
+          select.setAttribute('aria-label', this.t('filterColumn', { column: col.headerName }));
           select.addEventListener('change', () => {
             if (select.value === FLOATING_MULTI_VALUE) return;
             this.callbacks.onColumnFilterChange(
@@ -1954,10 +1978,10 @@ export class DomRenderer<TData = Record<string, unknown>> {
           input.type = filterType === 'date' ? 'date' : 'text';
           if (filterType === 'number') {
             input.inputMode = 'decimal';
-            input.title = 'A number, a comparison (<20, <=20, >50, >=50, !=0) or a range (10-20)';
+            input.title = this.t('floatingNumberFilterHint');
           }
-          input.placeholder = `Filter ${col.headerName}…`;
-          input.setAttribute('aria-label', `Filter ${col.headerName}`);
+          input.placeholder = this.t('floatingFilterPlaceholder', { column: col.headerName });
+          input.setAttribute('aria-label', this.t('filterColumn', { column: col.headerName }));
           input.addEventListener('input', () => {
             const existingTimer = this.floatingDebounceTimers.get(col.colId);
             if (existingTimer) clearTimeout(existingTimer);
@@ -2050,7 +2074,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
 
     for (const [colId, cell] of this.floatingSummaryCells.entries()) {
       const model = filterModel[colId];
-      const text = model ? describeFilterModel(model) : '';
+      const text = model ? describeFilterModel(model, this.callbacks.translate) : '';
       const existing = cell.querySelector<HTMLElement>(':scope > .ya-floating-summary');
       if (!model) {
         existing?.remove();
@@ -2070,7 +2094,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
       const clear = document.createElement('button');
       clear.type = 'button';
       clear.className = 'ya-floating-summary-clear';
-      clear.setAttribute('aria-label', `Clear filter on ${header}`);
+      clear.setAttribute('aria-label', this.t('clearColumnFilter', { column: header }));
       clear.textContent = '×';
       clear.addEventListener('click', () => this.callbacks.onColumnFilterChange(colId, null));
       chip.append(label, clear);
@@ -2086,7 +2110,10 @@ export class DomRenderer<TData = Record<string, unknown>> {
   ): void {
     const distinct = this.callbacks.getDistinctValues(colId);
     const setValues = current?.filterType === 'set' ? current.values : null;
-    const multi = setValues && setValues.length !== 1 ? `${setValues.length} selected` : null;
+    const multi =
+      setValues && setValues.length !== 1
+        ? this.t('selectedCount', { count: setValues.length })
+        : null;
     const single = setValues?.length === 1 ? setValues[0]! : null;
     const values = single !== null && !distinct.includes(single) ? [single, ...distinct] : distinct;
     const optionKeys = ['', ...(multi ? [FLOATING_MULTI_VALUE] : []), ...values];
@@ -2101,10 +2128,10 @@ export class DomRenderer<TData = Record<string, unknown>> {
         opt.hidden = hidden;
         select.appendChild(opt);
       };
-      add('', 'All');
+      add('', this.t('floatingSetAll'));
       // Several values chosen in the column menu: shown, but not offered as a choice
       if (multi) add(FLOATING_MULTI_VALUE, multi, true);
-      for (const v of values) add(v, v);
+      for (const v of values) add(v, this.setValueLabel(v));
     }
     select.value = multi ? FLOATING_MULTI_VALUE : (single ?? '');
     select.classList.toggle('ya-floating-active', Boolean(setValues));
@@ -2133,7 +2160,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
         edit.value,
         edit.textEditorType,
       );
-      if (!res.ok) this.announce(`Edit not saved: ${res.error}`);
+      if (!res.ok) this.announce(this.t('editNotSaved', { error: res.error ?? '' }));
     });
   }
 
@@ -2309,7 +2336,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
       const retryBtn = document.createElement('button');
       retryBtn.type = 'button';
       retryBtn.className = 'ya-btn ya-btn-primary';
-      retryBtn.textContent = 'Retry';
+      retryBtn.textContent = this.t('retry');
       retryBtn.addEventListener('click', () => this.callbacks.onRetryServerSide());
       this.overlayEl.append(msg, retryBtn);
       return suspended;
@@ -2320,7 +2347,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
       this.overlayEl.hidden = false;
       this.overlayEl.innerHTML = '';
       const msg = document.createElement('span');
-      msg.textContent = 'Loading…';
+      msg.textContent = this.t('loading');
       this.overlayEl.appendChild(msg);
       return suspended;
     }
@@ -2340,7 +2367,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
         const clearBtn = document.createElement('button');
         clearBtn.type = 'button';
         clearBtn.className = 'ya-btn';
-        clearBtn.textContent = 'Clear filters';
+        clearBtn.textContent = this.t('clearFilters');
         clearBtn.addEventListener('click', () => this.callbacks.onClearAllFilters());
         this.overlayEl.appendChild(clearBtn);
       }
@@ -2464,14 +2491,14 @@ export class DomRenderer<TData = Record<string, unknown>> {
           const cb = rowEl.querySelector<HTMLInputElement>('.ya-checkbox');
           if (cb) {
             if (cb.checked !== node.selected) cb.checked = node.selected;
-            cb.setAttribute('aria-label', `Select row ${rowIdx + 1}`);
+            cb.setAttribute('aria-label', this.t('selectRow', { index: rowIdx + 1 }));
           }
           const toggleBtn = rowEl.querySelector<HTMLButtonElement>('.ya-detail-toggle-btn');
           if (toggleBtn) {
             toggleBtn.setAttribute('aria-expanded', shouldBeExpanded ? 'true' : 'false');
             toggleBtn.setAttribute(
               'aria-label',
-              shouldBeExpanded ? 'Collapse row details' : 'Expand row details',
+              this.t(shouldBeExpanded ? 'collapseRowDetails' : 'expandRowDetails'),
             );
           }
         }
@@ -2792,7 +2819,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
     if (custom) {
       return custom({ node, data: node.data, label, expanded: Boolean(node.expanded), api });
     }
-    return `Toggle ${label}`;
+    return this.t('treeToggle', { label });
   }
 
   /**
@@ -2819,7 +2846,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
 
   private syncTreeExpandAllButton(btn: HTMLButtonElement): void {
     const { expandable, allExpanded } = this.callbacks.getTreeExpandAllState();
-    const label = allExpanded ? 'Collapse all' : 'Expand all';
+    const label = this.t(allExpanded ? 'collapseAll' : 'expandAll');
     btn.setAttribute('aria-expanded', allExpanded ? 'true' : 'false');
     btn.setAttribute('aria-label', label);
     btn.title = label;
@@ -2896,7 +2923,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
     detailEl.className = 'ya-detail-row';
     detailEl.dataset.yaDetailFor = node.id;
     detailEl.setAttribute('role', 'region');
-    detailEl.setAttribute('aria-label', `Details for row ${node.id}`);
+    detailEl.setAttribute('aria-label', this.t('rowDetails', { id: node.id }));
 
     const fixedHeight = this.callbacks.getDetailRowHeight();
     if (fixedHeight && fixedHeight > 0) {
@@ -3169,7 +3196,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
         cb.type = 'checkbox';
         cb.className = 'ya-checkbox';
         cb.checked = node.selected;
-        cb.setAttribute('aria-label', `Select row ${rowIndex + 1}`);
+        cb.setAttribute('aria-label', this.t('selectRow', { index: rowIndex + 1 }));
         cb.addEventListener('click', (e) => {
           e.stopPropagation();
           this.callbacks.onToggleRowSelection(entry.node, e.shiftKey);
@@ -3186,7 +3213,10 @@ export class DomRenderer<TData = Record<string, unknown>> {
         btn.className = 'ya-detail-toggle-btn';
         const expanded = this.callbacks.isRowExpanded(node.id);
         btn.setAttribute('aria-expanded', expanded ? 'true' : 'false');
-        btn.setAttribute('aria-label', expanded ? 'Collapse row details' : 'Expand row details');
+        btn.setAttribute(
+          'aria-label',
+          this.t(expanded ? 'collapseRowDetails' : 'expandRowDetails'),
+        );
         btn.innerHTML = CHEVRON_ICON_SVG;
         btn.addEventListener('click', (e) => {
           e.stopPropagation();
@@ -3261,7 +3291,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
     if (!node || !col || !this.isCheckboxCell(node, col)) return false;
     const next = !isCheckedValue(getRawCellValue(node, col, api));
     const res = this.callbacks.onCommitCellEdit(rowId, colId, next);
-    if (!res.ok) this.announce(`Edit not saved: ${res.error}`);
+    if (!res.ok) this.announce(this.t('editNotSaved', { error: res.error ?? '' }));
     const cell = this.findBodyCell(rowId, colId);
     if (cell) {
       this.focusGridCell({
@@ -3334,7 +3364,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
     }
 
     const rawVal = getRawCellValue(node, col, api);
-    const ariaLabel = editorParams.ariaLabel ?? `Edit ${col.headerName}`;
+    const ariaLabel = editorParams.ariaLabel ?? this.t('editCell', { column: col.headerName });
     const listeners = new AbortController();
 
     cellEl.classList.add('ya-cell-editing');
@@ -3477,7 +3507,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
           ? normalizeEditorOptions(editorParams.values)
           : this.callbacks
               .getDistinctValues(col.colId)
-              .filter((v) => v !== BLANK_SET_VALUE)
+              .filter((v) => v !== BLANK_SET_KEY)
               .map((v) => ({ value: v as unknown, label: v }));
         const currentStr = rawVal == null ? '' : String(rawVal);
         let selectedIdx = options.findIndex((o) => Object.is(o.value, rawVal));
@@ -3954,11 +3984,11 @@ export class DomRenderer<TData = Record<string, unknown>> {
         label.style.display = 'inline-flex';
         label.style.alignItems = 'center';
         label.style.gap = '6px';
-        label.textContent = 'Page size:';
+        label.textContent = this.t('pageSize');
 
         selectEl = document.createElement('select');
         selectEl.className = 'ya-page-size-select';
-        selectEl.setAttribute('aria-label', 'Rows per page');
+        selectEl.setAttribute('aria-label', this.t('rowsPerPage'));
         selectEl.addEventListener('change', () => {
           this.callbacks.onSetPageSize(Number(selectEl!.value));
         });
@@ -3979,15 +4009,15 @@ export class DomRenderer<TData = Record<string, unknown>> {
         return btn;
       };
 
-      const first = makeBtn('«', 'First page', () => this.callbacks.onGoToPage(0));
-      const prev = makeBtn('‹', 'Previous page', () =>
+      const first = makeBtn('«', this.t('firstPage'), () => this.callbacks.onGoToPage(0));
+      const prev = makeBtn('‹', this.t('previousPage'), () =>
         this.callbacks.onGoToPage(this.callbacks.getPaginationState().currentPage - 1),
       );
       const pageText = document.createElement('span');
-      const next = makeBtn('›', 'Next page', () =>
+      const next = makeBtn('›', this.t('nextPage'), () =>
         this.callbacks.onGoToPage(this.callbacks.getPaginationState().currentPage + 1),
       );
-      const last = makeBtn('»', 'Last page', () => {
+      const last = makeBtn('»', this.t('lastPage'), () => {
         const st = this.callbacks.getPaginationState();
         this.callbacks.onGoToPage(Math.max(0, st.totalPages - 1));
       });
@@ -4006,8 +4036,12 @@ export class DomRenderer<TData = Record<string, unknown>> {
     if (this.paginationRangeEl) {
       this.paginationRangeEl.textContent =
         state.totalRows === 0
-          ? '0 rows'
-          : `${state.startRow.toLocaleString()}–${state.endRow.toLocaleString()} of ${state.totalRows.toLocaleString()}`;
+          ? this.t('rowCount', { count: 0 })
+          : this.t('pageRange', {
+              start: state.startRow.toLocaleString(),
+              end: state.endRow.toLocaleString(),
+              total: state.totalRows.toLocaleString(),
+            });
     }
 
     if (this.paginationSelectEl && sizesKey !== this.paginationSizesKey) {
@@ -4030,8 +4064,8 @@ export class DomRenderer<TData = Record<string, unknown>> {
     if (this.paginationPageTextEl) {
       this.paginationPageTextEl.textContent =
         state.totalPages === 0
-          ? 'Page 0 of 0'
-          : `Page ${state.currentPage + 1} of ${state.totalPages}`;
+          ? this.t('pageOf', { page: 0, total: 0 })
+          : this.t('pageOf', { page: state.currentPage + 1, total: state.totalPages });
     }
 
     if (this.paginationBtns) {
@@ -4410,13 +4444,13 @@ export class DomRenderer<TData = Record<string, unknown>> {
 
     const title = document.createElement('div');
     title.className = 'ya-popover-title';
-    title.textContent = 'Columns';
+    title.textContent = this.t('columns');
     wrap.appendChild(title);
 
     const searchInput = document.createElement('input');
     searchInput.type = 'search';
     searchInput.className = 'ya-popover-input';
-    searchInput.placeholder = 'Find column…';
+    searchInput.placeholder = this.t('findColumn');
 
     const listEl = document.createElement('div');
     listEl.className = 'ya-set-list';
@@ -4453,7 +4487,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
     const showAllBtn = document.createElement('button');
     showAllBtn.type = 'button';
     showAllBtn.className = 'ya-btn';
-    showAllBtn.textContent = 'Show all';
+    showAllBtn.textContent = this.t('showAllColumns');
     showAllBtn.addEventListener('click', () => {
       for (const col of this.callbacks.getAllColumns()) {
         if (!col.isSelectionColumn && col.hide) {
@@ -4466,7 +4500,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
     const resetBtn = document.createElement('button');
     resetBtn.type = 'button';
     resetBtn.className = 'ya-btn ya-btn-primary';
-    resetBtn.textContent = 'Reset layout';
+    resetBtn.textContent = this.t('resetLayout');
     resetBtn.addEventListener('click', () => {
       this.callbacks.onResetState();
       this.closePopover();
@@ -4518,23 +4552,21 @@ export class DomRenderer<TData = Record<string, unknown>> {
     };
 
     // Pinning has no visible effect while the grid is too narrow to show pinned zones
-    const pinBlocked = this.callbacks.isPinningCollapsed()
-      ? 'The grid is too narrow to pin columns'
-      : undefined;
+    const pinBlocked = this.callbacks.isPinningCollapsed() ? this.t('pinTooNarrow') : undefined;
     addItem(
-      'Pin Left',
+      this.t('pinLeft'),
       () => this.callbacks.onPinColumn(col.colId, 'left'),
       col.pinned === 'left',
       pinBlocked,
     );
     addItem(
-      'Pin Right',
+      this.t('pinRight'),
       () => this.callbacks.onPinColumn(col.colId, 'right'),
       col.pinned === 'right',
       pinBlocked,
     );
     addItem(
-      'No Pin',
+      this.t('noPin'),
       () => this.callbacks.onPinColumn(col.colId, null),
       col.pinned === null,
       pinBlocked,
@@ -4542,12 +4574,12 @@ export class DomRenderer<TData = Record<string, unknown>> {
 
     addDivider();
 
-    addItem('Auto-size Column', () => this.callbacks.onAutoSizeColumn(col.colId));
-    addItem('Fit All Columns', () => this.callbacks.onSizeColumnsToFit());
+    addItem(this.t('autoSizeColumn'), () => this.callbacks.onAutoSizeColumn(col.colId));
+    addItem(this.t('fitAllColumns'), () => this.callbacks.onSizeColumnsToFit());
 
     addDivider();
 
-    addItem('Hide Column', () => this.callbacks.onSetColumnVisible(col.colId, false));
+    addItem(this.t('hideColumn'), () => this.callbacks.onSetColumnVisible(col.colId, false));
 
     const hiddenCols = this.callbacks
       .getAllColumns()
@@ -4557,10 +4589,10 @@ export class DomRenderer<TData = Record<string, unknown>> {
       const showTitle = document.createElement('div');
       showTitle.className = 'ya-popover-title';
       showTitle.style.marginTop = '4px';
-      showTitle.textContent = 'Show Hidden Columns';
+      showTitle.textContent = this.t('showHiddenColumns');
       wrap.appendChild(showTitle);
       for (const hidden of hiddenCols) {
-        addItem(`Show "${hidden.headerName}"`, () =>
+        addItem(this.t('showColumn', { column: hidden.headerName }), () =>
           this.callbacks.onSetColumnVisible(hidden.colId, true),
         );
       }
@@ -4579,21 +4611,21 @@ export class DomRenderer<TData = Record<string, unknown>> {
 
     const title = document.createElement('div');
     title.className = 'ya-popover-title';
-    title.textContent = `Filter: ${col.headerName}`;
+    title.textContent = this.t('filterTitle', { column: col.headerName });
     form.appendChild(title);
 
     let buildModel: () => ColumnFilterModel | null = () => null;
 
     if (filterType === 'text') {
       const operators: Array<[TextFilterOperator, string]> = [
-        ['contains', 'Contains'],
-        ['notContains', 'Does not contain'],
-        ['equals', 'Equals'],
-        ['notEqual', 'Does not equal'],
-        ['startsWith', 'Starts with'],
-        ['endsWith', 'Ends with'],
-        ['blank', 'Blank'],
-        ['notBlank', 'Not blank'],
+        ['contains', this.t('filterContains')],
+        ['notContains', this.t('filterNotContains')],
+        ['equals', this.t('filterEquals')],
+        ['notEqual', this.t('filterTextNotEqual')],
+        ['startsWith', this.t('filterStartsWith')],
+        ['endsWith', this.t('filterEndsWith')],
+        ['blank', this.t('filterBlank')],
+        ['notBlank', this.t('filterNotBlank')],
       ];
       const select = document.createElement('select');
       select.className = 'ya-popover-select';
@@ -4608,7 +4640,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
       const input = document.createElement('input');
       input.type = 'text';
       input.className = 'ya-popover-input';
-      input.placeholder = 'Filter value…';
+      input.placeholder = this.t('filterValuePlaceholder');
       input.value = current?.filterType === 'text' ? (current.value ?? '') : '';
 
       const syncInputVisibility = () => {
@@ -4628,15 +4660,15 @@ export class DomRenderer<TData = Record<string, unknown>> {
       };
     } else if (filterType === 'number') {
       const operators: Array<[NumberFilterOperator, string]> = [
-        ['equals', 'Equals'],
-        ['notEqual', 'Not equal'],
-        ['lessThan', 'Less than'],
-        ['lessThanOrEqual', 'Less than or equal'],
-        ['greaterThan', 'Greater than'],
-        ['greaterThanOrEqual', 'Greater than or equal'],
-        ['inRange', 'In range'],
-        ['blank', 'Blank'],
-        ['notBlank', 'Not blank'],
+        ['equals', this.t('filterEquals')],
+        ['notEqual', this.t('filterNotEqual')],
+        ['lessThan', this.t('filterLessThan')],
+        ['lessThanOrEqual', this.t('filterLessThanOrEqual')],
+        ['greaterThan', this.t('filterGreaterThan')],
+        ['greaterThanOrEqual', this.t('filterGreaterThanOrEqual')],
+        ['inRange', this.t('filterInRange')],
+        ['blank', this.t('filterBlank')],
+        ['notBlank', this.t('filterNotBlank')],
       ];
       const select = document.createElement('select');
       select.className = 'ya-popover-select';
@@ -4652,7 +4684,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
       input1.type = 'number';
       input1.step = 'any';
       input1.className = 'ya-popover-input';
-      input1.placeholder = 'Value…';
+      input1.placeholder = this.t('filterFromPlaceholder');
       if (current?.filterType === 'number' && current.value != null) {
         input1.value = String(current.value);
       }
@@ -4661,7 +4693,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
       input2.type = 'number';
       input2.step = 'any';
       input2.className = 'ya-popover-input';
-      input2.placeholder = 'To value…';
+      input2.placeholder = this.t('filterToPlaceholder');
       if (current?.filterType === 'number' && current.valueTo != null) {
         input2.value = String(current.valueTo);
       }
@@ -4688,12 +4720,12 @@ export class DomRenderer<TData = Record<string, unknown>> {
       };
     } else if (filterType === 'date') {
       const operators: Array<[DateFilterOperator, string]> = [
-        ['equals', 'Equals'],
-        ['before', 'Before'],
-        ['after', 'After'],
-        ['inRange', 'In range'],
-        ['blank', 'Blank'],
-        ['notBlank', 'Not blank'],
+        ['equals', this.t('filterEquals')],
+        ['before', this.t('filterBefore')],
+        ['after', this.t('filterAfter')],
+        ['inRange', this.t('filterInRange')],
+        ['blank', this.t('filterBlank')],
+        ['notBlank', this.t('filterNotBlank')],
       ];
       const select = document.createElement('select');
       select.className = 'ya-popover-select';
@@ -4753,7 +4785,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
       const searchInput = document.createElement('input');
       searchInput.type = 'search';
       searchInput.className = 'ya-popover-input';
-      searchInput.placeholder = 'Search values…';
+      searchInput.placeholder = this.t('searchValues');
 
       const selectAllLabel = document.createElement('label');
       selectAllLabel.className = 'ya-set-option';
@@ -4762,7 +4794,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
       selectAllCb.checked = allSelected();
       selectAllCb.indeterminate = !selectAllCb.checked && selectedSet.size > 0;
       const selectAllText = document.createElement('span');
-      selectAllText.textContent = '(Select All)';
+      selectAllText.textContent = this.t('selectAll');
       selectAllLabel.append(selectAllCb, selectAllText);
 
       const listEl = document.createElement('div');
@@ -4785,7 +4817,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
             selectAllCb.indeterminate = !selectAllCb.checked && selectedSet.size > 0;
           });
           const txt = document.createElement('span');
-          txt.textContent = val;
+          txt.textContent = this.setValueLabel(val);
           lbl.append(cb, txt);
           listEl.appendChild(lbl);
         }
@@ -4816,7 +4848,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
     const clearBtn = document.createElement('button');
     clearBtn.type = 'button';
     clearBtn.className = 'ya-btn';
-    clearBtn.textContent = 'Clear';
+    clearBtn.textContent = this.t('clearFilter');
     clearBtn.addEventListener('click', () => {
       this.callbacks.onColumnFilterChange(col.colId, null);
       this.closePopover();
@@ -4825,7 +4857,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
     const applyBtn = document.createElement('button');
     applyBtn.type = 'submit';
     applyBtn.className = 'ya-btn ya-btn-primary';
-    applyBtn.textContent = 'Apply';
+    applyBtn.textContent = this.t('applyFilter');
 
     actions.append(clearBtn, applyBtn);
     form.appendChild(actions);

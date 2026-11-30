@@ -419,6 +419,7 @@ const OPTION_KEYS = [
   'ariaLabel',
   'noRowsMessage',
   'noMatchingRowsMessage',
+  'localeText',
   'loading',
 ] as const;
 
@@ -532,6 +533,7 @@ export const YaGrid = defineComponent({
     ariaLabel: { type: String, default: undefined },
     noRowsMessage: { type: String, default: undefined },
     noMatchingRowsMessage: { type: String, default: undefined },
+    localeText: { type: Object as PropType<GridOptions<any>['localeText']>, default: undefined },
     loading: { type: Boolean as PropType<boolean | undefined>, default: undefined },
   },
   emits: {

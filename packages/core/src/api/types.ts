@@ -1,3 +1,5 @@
+import type { LocaleText } from '../i18n/locale-text.js';
+
 export type PinnedDirection = 'left' | 'right' | null;
 
 export type SortDirection = 'asc' | 'desc';
@@ -920,6 +922,14 @@ export interface GridOptions<TData = Record<string, unknown>> {
   noRowsMessage?: string;
   noMatchingRowsMessage?: string;
   loading?: boolean;
+  /**
+   * Overrides for the grid's built-in text: labels, placeholders, menus, filter operators and
+   * screen reader announcements. Keys and English defaults are in `DEFAULT_LOCALE_TEXT`;
+   * values are strings with `{name}` placeholders or functions of those values. Options that
+   * set a text themselves (`noRowsMessage`, `ariaLabel`, `globalSearch.placeholder`,
+   * `treeToggleLabel`, …) take precedence.
+   */
+  localeText?: LocaleText;
 
   // Framework adapter hook
   componentMountAdapter?: ComponentMountAdapter;

@@ -5,6 +5,11 @@ All notable changes to **YA-Grid** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+- **`localeText`:** overrides for every built-in text (toolbar, header and column menu labels, filter operators and placeholders, set filter labels, pagination, active filter summaries and screen reader announcements). Values are strings with `{name}` placeholders or functions of those values; the English defaults are exported as `DEFAULT_LOCALE_TEXT`. Changing it at runtime rebuilds the toolbar and pagination. Forwarded by all adapters.
+
 ## [0.9.0] - 2026-11-29
 
 ### Added

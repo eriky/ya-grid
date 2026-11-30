@@ -1,4 +1,8 @@
 import type { ColumnFilterModel, NumberFilterModel, NumberFilterOperator } from '../api/types.js';
+import { DEFAULT_LOCALE_TEXT, formatLocaleText, type Translate } from '../i18n/locale-text.js';
+import { BLANK_SET_KEY } from './filter-engine.js';
+
+const englishText: Translate = (key, params) => formatLocaleText(DEFAULT_LOCALE_TEXT[key], params);
 
 const NUM = String.raw`[-+]?(?:\d+(?:[.,]\d*)?|[.,]\d+)`;
 const COMPARISON = new RegExp(String.raw`^(<=|>=|!=|<>|≠|≤|≥|<|>|=)?\s*(${NUM})$`);
@@ -75,14 +79,17 @@ export function formatNumberFilterText(model: NumberFilterModel): string {
 }
 
 /** A short, human-readable summary of an active column filter, e.g. `< 20` or `3 selected`. */
-export function describeFilterModel(model: ColumnFilterModel): string {
+export function describeFilterModel(model: ColumnFilterModel, t: Translate = englishText): string {
   if ('operator' in model) {
-    if (model.operator === 'blank') return 'Blank';
-    if (model.operator === 'notBlank') return 'Not blank';
+    if (model.operator === 'blank') return t('filterBlank');
+    if (model.operator === 'notBlank') return t('filterNotBlank');
   }
   switch (model.filterType) {
-    case 'set':
-      return model.values.length === 1 ? model.values[0]! : `${model.values.length} selected`;
+    case 'set': {
+      if (model.values.length !== 1) return t('selectedCount', { count: model.values.length });
+      const only = model.values[0]!;
+      return only === BLANK_SET_KEY ? t('blankValue') : only;
+    }
     case 'number': {
       if (model.operator === 'inRange') return `${model.value ?? ''}–${model.valueTo ?? ''}`;
       const symbol =
@@ -100,8 +107,8 @@ export function describeFilterModel(model: ColumnFilterModel): string {
     case 'date': {
       const v = model.value ?? '';
       if (model.operator === 'inRange') return `${v}–${model.valueTo ?? ''}`;
-      if (model.operator === 'before') return `before ${v}`;
-      if (model.operator === 'after') return `after ${v}`;
+      if (model.operator === 'before') return t('summaryBefore', { value: v });
+      if (model.operator === 'after') return t('summaryAfter', { value: v });
       return v;
     }
     case 'text': {
@@ -112,7 +119,7 @@ export function describeFilterModel(model: ColumnFilterModel): string {
         case 'notEqual':
           return `≠ ${v}`;
         case 'notContains':
-          return `not “${v}”`;
+          return t('summaryNotContains', { value: v });
         case 'startsWith':
           return `${v}…`;
         case 'endsWith':
@@ -122,6 +129,6 @@ export function describeFilterModel(model: ColumnFilterModel): string {
       }
     }
     default:
-      return 'Filtered';
+      return t('summaryFiltered');
   }
 }

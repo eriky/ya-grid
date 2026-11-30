@@ -28,6 +28,7 @@ import { ColumnController } from '../columns/column-controller.js';
 import { resolveCellEditor } from '../editing/cell-editors.js';
 import { UndoRedoStack } from '../editing/undo-redo-stack.js';
 import { buildCsvString, buildTsvString, downloadCsvFile } from '../export/csv-exporter.js';
+import { createTranslator, type Translate } from '../i18n/locale-text.js';
 import {
   getFormattedCellValue,
   getRawCellValue,
@@ -113,6 +114,7 @@ const RENDER_ONLY_OPTION_KEYS = [
   'treeShowChildCount',
   'treeIndentPx',
   'treeExpandAllControl',
+  'localeText',
 ] as const satisfies readonly (keyof GridOptions)[];
 
 /** Cell values and the data object of one row, captured before a data update. */
@@ -144,30 +146,25 @@ import {
 import { EventBus } from '../state/event-bus.js';
 
 function normalizeGlobalSearch(
-  input?: boolean | GlobalSearchConfig,
+  input: boolean | GlobalSearchConfig | undefined,
+  t: Translate,
 ): Required<GlobalSearchConfig> | null {
   if (!input) return null;
-  if (input === true) {
-    return {
-      enabled: true,
-      placeholder: 'Search all columns…',
-      debounceMs: 150,
-      showResultCount: true,
-      ariaLabel: 'Search all columns',
-    };
-  }
+  const config = input === true ? {} : input;
   return {
-    enabled: input.enabled ?? true,
-    placeholder: input.placeholder ?? 'Search all columns…',
-    debounceMs: input.debounceMs ?? 150,
-    showResultCount: input.showResultCount ?? true,
-    ariaLabel: input.ariaLabel ?? 'Search all columns',
+    enabled: config.enabled ?? true,
+    placeholder: config.placeholder ?? t('searchPlaceholder'),
+    debounceMs: config.debounceMs ?? 150,
+    showResultCount: config.showResultCount ?? true,
+    ariaLabel: config.ariaLabel ?? t('searchLabel'),
   };
 }
 
 export class YaGridCore<TData = Record<string, unknown>> {
   private options: GridOptions<TData>;
   private readonly eventBus = new EventBus<GridEventMap<TData>>();
+  /** Built-in text, with the `localeText` overrides. */
+  private readonly t: Translate = createTranslator(() => this.options.localeText);
   private readonly columnController = new ColumnController<TData>();
   private readonly rowModel = new RowModel<TData>();
   private readonly selectionController = new SelectionController<TData>();
@@ -249,6 +246,7 @@ export class YaGridCore<TData = Record<string, unknown>> {
 
     this.renderer = new DomRenderer<TData>(container, {
       getApi: () => this.api,
+      translate: this.t,
       getColumnsByZone: () => this.columnController.getDisplayedColumnsByZone(),
       getHeaderGroupRows: () => this.columnController.getHeaderGroupRows(),
       getDisplayedColumnsFlat: () => this.columnController.getDisplayedColumnsFlat(),
@@ -275,7 +273,7 @@ export class YaGridCore<TData = Record<string, unknown>> {
       getSortModel: () => this.sortModel,
       getFilterModel: () => this.filterModel,
       getQuickFilterText: () => this.quickFilterText,
-      getGlobalSearchConfig: () => normalizeGlobalSearch(this.options.globalSearch),
+      getGlobalSearchConfig: () => normalizeGlobalSearch(this.options.globalSearch, this.t),
       getColumnChooserEnabled: () => Boolean(this.options.columnChooser),
       getCsvExportEnabled: () => Boolean(this.options.csvExport),
       getVirtualizationConfig: () => normalizeVirtualization(this.options.virtualization),
@@ -313,9 +311,9 @@ export class YaGridCore<TData = Record<string, unknown>> {
       getMountAdapter: () => this.options.componentMountAdapter,
       getLoading: () => this.loading,
       getErrorMessage: () => this.errorMessage,
-      getNoRowsMessage: () => this.options.noRowsMessage ?? 'No rows to display',
+      getNoRowsMessage: () => this.options.noRowsMessage ?? this.t('noRows'),
       getNoMatchingRowsMessage: () =>
-        this.options.noMatchingRowsMessage ?? 'No matching rows found',
+        this.options.noMatchingRowsMessage ?? this.t('noMatchingRows'),
       isCellEditable: (node, colDef) => this.isCellEditable(node, colDef),
       onQuickFilterInput: (text) => this.api.setQuickFilter(text),
       onToggleSort: (colId, multiSort) => this.api.toggleColumnSort(colId, multiSort),
@@ -511,12 +509,12 @@ export class YaGridCore<TData = Record<string, unknown>> {
   ): Required<PinnedSummaryConfig> | null {
     if (!input) return null;
     if (input === true) {
-      return { enabled: true, label: 'Summary', labelColId: '', scope: 'filtered' };
+      return { enabled: true, label: this.t('summaryLabel'), labelColId: '', scope: 'filtered' };
     }
     if (input.enabled === false) return null;
     return {
       enabled: true,
-      label: input.label ?? 'Summary',
+      label: input.label ?? this.t('summaryLabel'),
       labelColId: input.labelColId ?? '',
       scope: input.scope ?? 'filtered',
     };
@@ -752,8 +750,8 @@ export class YaGridCore<TData = Record<string, unknown>> {
 
     if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
       navigator.clipboard.writeText(text).then(
-        () => this.renderer.announce('Copied to clipboard'),
-        () => this.renderer.announce('Copy to clipboard failed'),
+        () => this.renderer.announce(this.t('copied')),
+        () => this.renderer.announce(this.t('copyFailed')),
       );
     }
   }
@@ -815,7 +813,7 @@ export class YaGridCore<TData = Record<string, unknown>> {
         return;
       }
       this.loading = false;
-      this.errorMessage = err instanceof Error ? err.message : 'Failed to load rows from server';
+      this.errorMessage = err instanceof Error ? err.message : this.t('loadError');
       this.renderer.renderBody();
     }
   }
@@ -1377,6 +1375,15 @@ export class YaGridCore<TData = Record<string, unknown>> {
           (key, i) => key in partial && !shallowEqual(this.options[key], prevRenderOnly[i]),
         );
 
+        const localeChanged =
+          'localeText' in partial &&
+          !shallowEqual(
+            this.options.localeText,
+            prevRenderOnly[RENDER_ONLY_OPTION_KEYS.indexOf('localeText')],
+          );
+        // The toolbar and pagination are built once; rebuild them with the new text
+        if (localeChanged) this.renderer.resetStaticChrome();
+
         const rowSizingChanged =
           this.density !== prevDensity ||
           ('rowHeight' in partial && partial.rowHeight !== prevRowHeight);
@@ -1389,7 +1396,8 @@ export class YaGridCore<TData = Record<string, unknown>> {
           rowSizingChanged ||
           layoutChanged ||
           partial.headerHeight !== undefined ||
-          partial.ariaLabel !== undefined
+          partial.ariaLabel !== undefined ||
+          localeChanged
         ) {
           this.applyAppearance();
         }
@@ -1437,8 +1445,8 @@ export class YaGridCore<TData = Record<string, unknown>> {
           const count = this.rowModel.getFilteredCount();
           this.renderer.announce(
             text.trim()
-              ? `Search "${text.trim()}" matched ${count} rows`
-              : `Search cleared, showing ${count} rows`,
+              ? this.t('searchMatched', { query: text.trim(), count })
+              : this.t('searchCleared', { count }),
           );
         }
         this.emitFilterChanged();
@@ -1481,7 +1489,7 @@ export class YaGridCore<TData = Record<string, unknown>> {
         } else {
           this.recomputeAndRender();
           this.renderer.announce(
-            `Filter updated, ${this.rowModel.getFilteredCount()} matching rows`,
+            this.t('filterUpdated', { count: this.rowModel.getFilteredCount() }),
           );
         }
         this.emitFilterChanged();
@@ -1502,7 +1510,7 @@ export class YaGridCore<TData = Record<string, unknown>> {
         } else {
           this.recomputeAndRender();
           this.renderer.announce(
-            `All filters cleared, showing ${this.rowModel.getFilteredCount()} rows`,
+            this.t('filtersCleared', { count: this.rowModel.getFilteredCount() }),
           );
         }
         this.emitFilterChanged();
@@ -1562,8 +1570,12 @@ export class YaGridCore<TData = Record<string, unknown>> {
           const rowCount = this.rowModel.getFilteredCount();
           this.renderer.announce(
             nextSort
-              ? `Sorted by ${col.headerName}, ${nextSort === 'asc' ? 'ascending' : 'descending'}, ${rowCount} rows`
-              : `Cleared sort on ${col.headerName}`,
+              ? this.t('sortedBy', {
+                  column: col.headerName,
+                  direction: this.t(nextSort === 'asc' ? 'sortAscending' : 'sortDescending'),
+                  count: rowCount,
+                })
+              : this.t('sortCleared', { column: col.headerName }),
           );
         }
         const payload = { api: this.api, sortModel: [...this.sortModel] };
@@ -1583,7 +1595,9 @@ export class YaGridCore<TData = Record<string, unknown>> {
           this.renderer.renderPagination();
         }
         const state = this.rowModel.getPaginationState();
-        this.renderer.announce(`Page ${state.currentPage + 1} of ${state.totalPages}`);
+        this.renderer.announce(
+          this.t('pageOf', { page: state.currentPage + 1, total: state.totalPages }),
+        );
         this.emitPaginationChanged();
         this.emitStateChanged();
       },
@@ -1925,7 +1939,7 @@ export class YaGridCore<TData = Record<string, unknown>> {
         this.recomputeDataOnly(undefined, 'expand');
         const updated = this.rowModel.getNodeById(rowId) ?? node;
         const label = updated.treeGroupKey ?? updated.id;
-        this.renderer.announce(expanded ? `${label} expanded` : `${label} collapsed`);
+        this.renderer.announce(this.t(expanded ? 'nodeExpanded' : 'nodeCollapsed', { label }));
         const payload = { api: this.api, node: updated, data: updated.data, expanded };
         this.options.onTreeNodeToggled?.(payload);
         this.eventBus.emit('treeNodeToggled', payload);
@@ -1945,7 +1959,7 @@ export class YaGridCore<TData = Record<string, unknown>> {
         this.treeExpandedOverrides.clear();
         this.treeFilterCollapsedIds.clear();
         this.recomputeDataOnly(undefined, 'expand');
-        this.renderer.announce('Expanded all tree branches');
+        this.renderer.announce(this.t('expandedAll'));
         this.emitTreeExpansionChanged('expandAll', true);
       },
 
@@ -1960,7 +1974,7 @@ export class YaGridCore<TData = Record<string, unknown>> {
           }
         }
         this.recomputeDataOnly(undefined, 'expand');
-        this.renderer.announce('Collapsed all tree branches');
+        this.renderer.announce(this.t('collapsedAll'));
         this.emitTreeExpansionChanged('collapseAll', false);
       },
 
