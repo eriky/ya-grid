@@ -40,6 +40,7 @@ Try all four identical interactive playgrounds directly on GitHub Pages:
 - **Inline Cell Editing & Undo/Redo:** Double-click / `Enter` / `F2` inline editing (`text`, `number`, `select`, `date`, `checkbox`), custom `valueParser`/`valueSetter`/`validator`, `Tab`/`Shift+Tab` traversal, and `Cmd/Ctrl+Z` undo / `Cmd/Ctrl+Shift+Z` redo.
 - **Live Data Updates:** `api.applyTransaction({ add, update, remove })`, surgical in-place cell patching without stealing focus, and directional cell change flashing (`enableCellChangeFlash: true`).
 - **Grid State Persistence & Column Chooser:** `api.getState()` / `api.applyState()` / `api.resetState()` + `onStateChanged` + built-in toolbar **Columns** chooser popover.
+- **Cell Range Selection & Paste:** `cellSelection: true` selects blocks of cells by drag, Shift+click or Shift+arrows, copies them as tab-separated text and pastes spreadsheet blocks into editable cells as one undo step.
 - **CSV Export & Clipboard Copy:** RFC-4180 `api.exportDataAsCsv()` / `api.getDataAsCsv()`, toolbar **Export CSV** button, and `Cmd/Ctrl+C` TSV clipboard copy.
 - **Server-Side / Async Data Source:** `rowModelType: 'serverSide'` + `serverSideDatasource` with `AbortSignal` cancellation, non-disruptive loading bar, and retryable error overlay.
 - **Sorting, Column Filtering, Pagination, Column Interactions & Row Selection:** Multi-sort, `text`/`number`/`date`/`set` filters + floating filters, pagination bar, drag resize/reorder/pinning, single/multi/Shift-range selection, Light/Dark/Compact themes, and WAI-ARIA keyboard navigation.

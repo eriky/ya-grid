@@ -2,6 +2,7 @@ import {
   type CellClickedEvent,
   type CellEditorComponentParams,
   type CellRendererParams,
+  type CellSelectionChangedEvent,
   type CellValueChangedEvent,
   type ColDef,
   type ColumnDefItem,
@@ -420,6 +421,7 @@ const OPTION_KEYS = [
   'noRowsMessage',
   'noMatchingRowsMessage',
   'localeText',
+  'cellSelection',
   'loading',
 ] as const;
 
@@ -534,6 +536,10 @@ export const YaGrid = defineComponent({
     noRowsMessage: { type: String, default: undefined },
     noMatchingRowsMessage: { type: String, default: undefined },
     localeText: { type: Object as PropType<GridOptions<any>['localeText']>, default: undefined },
+    cellSelection: {
+      type: [Boolean, Object] as PropType<GridOptions<any>['cellSelection']>,
+      default: undefined,
+    },
     loading: { type: Boolean as PropType<boolean | undefined>, default: undefined },
   },
   emits: {
@@ -553,6 +559,7 @@ export const YaGrid = defineComponent({
     rowDetailToggled: (_e: RowDetailToggledEvent<any>) => true,
     treeNodeToggled: (_e: TreeNodeToggledEvent<any>) => true,
     treeExpansionChanged: (_e: TreeExpansionChangedEvent<any>) => true,
+    cellSelectionChanged: (_e: CellSelectionChangedEvent<any>) => true,
   },
   setup(props, { emit, slots, expose, attrs }) {
     const hostRef = ref<HTMLDivElement | null>(null);
@@ -702,6 +709,7 @@ export const YaGrid = defineComponent({
       onRowDetailToggled: (e) => emit('rowDetailToggled', e),
       onTreeNodeToggled: (e) => emit('treeNodeToggled', e),
       onTreeExpansionChanged: (e) => emit('treeExpansionChanged', e),
+      onCellSelectionChanged: (e) => emit('cellSelectionChanged', e),
     };
 
     /** Grid options for the current props. Reads props shallowly (tracked by the watcher). */

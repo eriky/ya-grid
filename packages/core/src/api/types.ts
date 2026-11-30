@@ -227,6 +227,38 @@ export interface TreeExpansionChangedEvent<TData = Record<string, unknown>> {
  */
 export type TreeExpandAllControl = 'header' | 'toolbar' | 'both' | boolean;
 
+/** A rectangular block of body cells: displayed row indices and the columns, left to right. */
+export interface CellRange {
+  /** First displayed row (0-based, on the current page). */
+  startRowIndex: number;
+  /** Last displayed row, inclusive. */
+  endRowIndex: number;
+  /** Ids of the columns in the range, in display order. */
+  colIds: string[];
+}
+
+/** Input of `api.setCellRange()`: the corner cells, in any order. */
+export interface CellRangeParams {
+  startRowIndex: number;
+  endRowIndex: number;
+  startColId: string;
+  endColId: string;
+}
+
+export interface CellSelectionConfig {
+  /**
+   * Paste clipboard text (e.g. a block copied from a spreadsheet) into the editable cells
+   * from the top-left cell of the range. Defaults to `true`.
+   */
+  paste?: boolean;
+}
+
+export interface CellSelectionChangedEvent<TData = Record<string, unknown>> {
+  api: GridApi<TData>;
+  /** The selected block, or `null` when it was cleared. */
+  range: CellRange | null;
+}
+
 export type BuiltInAggFunc = 'sum' | 'avg' | 'min' | 'max' | 'count';
 
 export interface AggFuncParams<TData = Record<string, unknown>> {
@@ -447,7 +479,7 @@ export interface CellValueChangedEvent<TData = Record<string, unknown>, TValue =
   colId: string;
   oldValue: TValue;
   newValue: TValue;
-  source: 'edit' | 'undo' | 'redo';
+  source: 'edit' | 'undo' | 'redo' | 'paste';
 }
 
 export interface ColumnStateItem {
@@ -792,6 +824,7 @@ export interface GridEventMap<TData = Record<string, unknown>> {
   stateChanged: StateChangedEvent<TData>;
   rowDetailToggled: RowDetailToggledEvent<TData>;
   treeNodeToggled: TreeNodeToggledEvent<TData>;
+  cellSelectionChanged: CellSelectionChangedEvent<TData>;
   treeExpansionChanged: TreeExpansionChangedEvent<TData>;
 }
 
@@ -891,6 +924,13 @@ export interface GridOptions<TData = Record<string, unknown>> {
   cellEditors?: Record<string, unknown>;
   undoRedoCellEditing?: boolean;
   undoRedoCellEditingLimit?: number;
+  /**
+   * Select a block of cells by dragging, Shift+click or Shift+arrow keys. Ctrl/Cmd+C copies
+   * it as tab-separated text; with `paste` (default on), Ctrl/Cmd+V pastes clipboard text
+   * into the editable cells from its top-left cell, as one undo step. A single copied value
+   * fills the whole block. Defaults to `false`.
+   */
+  cellSelection?: boolean | CellSelectionConfig;
 
   // Initial state
   initialState?: Partial<GridState>;
@@ -957,6 +997,7 @@ export interface GridOptions<TData = Record<string, unknown>> {
   onRowDetailToggled?: (event: RowDetailToggledEvent<TData>) => void;
   onTreeNodeToggled?: (event: TreeNodeToggledEvent<TData>) => void;
   onTreeExpansionChanged?: (event: TreeExpansionChangedEvent<TData>) => void;
+  onCellSelectionChanged?: (event: CellSelectionChangedEvent<TData>) => void;
 }
 
 export interface PaginationState {
@@ -1041,6 +1082,12 @@ export interface GridApi<TData = Record<string, unknown>> {
   redoCellEditing: () => boolean;
   canUndo: () => boolean;
   canRedo: () => boolean;
+
+  // Cell selection
+  /** The selected block of cells (with `cellSelection`), or `null`. */
+  getCellRange: () => CellRange | null;
+  /** Selects a block of cells, or clears the selection with `null`. */
+  setCellRange: (range: CellRangeParams | null) => void;
 
   // State Persistence
   getState: () => GridState;

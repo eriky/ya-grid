@@ -5,9 +5,12 @@ export interface CellEditRecord {
   newValue: unknown;
 }
 
+/** One undo step: the cells changed together (one edit, or a whole paste). */
+export type CellEditStep = CellEditRecord[];
+
 export class UndoRedoStack {
-  private undoStack: CellEditRecord[] = [];
-  private redoStack: CellEditRecord[] = [];
+  private undoStack: CellEditStep[] = [];
+  private redoStack: CellEditStep[] = [];
   private limit: number;
 
   constructor(limit = 50) {
@@ -21,15 +24,17 @@ export class UndoRedoStack {
     }
   }
 
-  push(record: CellEditRecord): void {
-    this.undoStack.push(record);
+  push(record: CellEditRecord | CellEditStep): void {
+    const step = Array.isArray(record) ? record : [record];
+    if (step.length === 0) return;
+    this.undoStack.push(step);
     if (this.undoStack.length > this.limit) {
       this.undoStack.shift();
     }
     this.redoStack = [];
   }
 
-  popUndo(): CellEditRecord | undefined {
+  popUndo(): CellEditStep | undefined {
     const rec = this.undoStack.pop();
     if (rec) {
       this.redoStack.push(rec);
@@ -37,7 +42,7 @@ export class UndoRedoStack {
     return rec;
   }
 
-  popRedo(): CellEditRecord | undefined {
+  popRedo(): CellEditStep | undefined {
     const rec = this.redoStack.pop();
     if (rec) {
       this.undoStack.push(rec);

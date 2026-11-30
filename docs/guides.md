@@ -390,3 +390,24 @@ createGrid(el, { localeText: nl /* ... */ });
 - `blankValue` only changes the label of the empty-value choice in set filters. The filter model keeps `(Blank)`, so saved filters keep working in every language.
 - Options that set a text themselves still win: `noRowsMessage`, `noMatchingRowsMessage`, `ariaLabel`, `globalSearch.placeholder` / `ariaLabel`, `pinnedBottomSummary.label`, `treeToggleLabel`.
 - `api.updateOptions({ localeText })` (or the `localeText` input/prop in the adapters) switches language at runtime.
+
+## 11. Selecting, Copying and Pasting Cell Blocks
+
+```ts
+createGrid(el, {
+  cellSelection: true, // or { paste: false } to select and copy only
+  onCellSelectionChanged: ({ range }) => console.log(range), // { startRowIndex, endRowIndex, colIds }
+  // ...
+});
+```
+
+- **Select:** drag across cells, Shift+click to extend from the first cell, or Shift+arrow keys. A plain click or arrow key starts over; Escape clears. Sorting, filtering, changing page or changing columns clears the block too.
+- **Copy:** Ctrl/Cmd+C copies the block as tab-separated text (displayed values), ready for a spreadsheet. Without a block it copies the selected rows or the focused cell, as before.
+- **Paste:** Ctrl/Cmd+V pastes a block copied from a spreadsheet (or the grid) from the top-left cell of the block, or the focused cell. A single value fills the whole selected block.
+  - Only editable cells change. Group rows, read-only cells, values the column's `validator` rejects and text that does not fit the column (e.g. `lots` in a number column) are skipped; the screen reader announcement says how many.
+  - Values are parsed like the column's editor: numbers also when formatted (`$1,250.50`, `(1,250)`, `1.250,75`), checkboxes from `true`/`yes`/`1`/`x`, select columns by option value or label, and a column's `valueParser` when it has one.
+  - The whole paste is one undo step, and `cellValueChanged` fires for each cell with `source: 'paste'`.
+  - The pasted area stays selected.
+- A drag across cells does not also select or expand the row it ends on; Shift+click extends the cell block instead of selecting a range of rows (use the row checkboxes for that).
+- Style the block with `--ya-range-bg` and `--ya-range-border` (default: the accent colours).
+

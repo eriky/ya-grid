@@ -146,6 +146,12 @@ export const DEFAULT_LOCALE_TEXT = {
   nodeExpanded: '{label} expanded',
   /** Placeholders: `{label}`. */
   nodeCollapsed: '{label} collapsed',
+  /** Placeholders: `{count}`. */
+  pastedCells: 'Pasted {count} cells',
+  /** Placeholders: `{count}`, `{skipped}`. */
+  pastedCellsSkipped: 'Pasted {count} cells, skipped {skipped}',
+  /** Placeholders: `{rows}`, `{columns}`. */
+  cellsSelected: '{rows} by {columns} cells selected',
   expandedAll: 'Expanded all tree branches',
   collapsedAll: 'Collapsed all tree branches',
 } as const;
