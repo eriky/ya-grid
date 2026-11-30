@@ -1,8 +1,8 @@
-import type { CellEditorComponentParams, CellRendererParams, GridApi } from '@ya-grid/core';
+import type { CellEditorComponentParams, CellRendererParams, GridApi } from '@stramien/core';
 import { act, type ReactNode, StrictMode, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { YaGrid, type YaGridProps } from '../src/index.js';
+import { StramienGrid, type StramienGridProps } from '../src/index.js';
 
 interface Row {
   id: number;
@@ -79,13 +79,13 @@ function Boom(): ReactNode {
   throw new Error('boom');
 }
 
-const cols: YaGridProps<Row>['columnDefs'] = [
+const cols: StramienGridProps<Row>['columnDefs'] = [
   { field: 'id' },
   { field: 'v', cellRenderer: ValueCell, editable: true },
 ];
 const getRowId = ({ data }: { data: Row }) => String(data.id);
 const stableRows: Row[] = [{ id: 1, v: 1 }];
-const idColumn: YaGridProps<Row>['columnDefs'] = [{ field: 'id' }];
+const idColumn: StramienGridProps<Row>['columnDefs'] = [{ field: 'id' }];
 
 function LiveApp() {
   const [rows, setRows] = useState<Row[]>([
@@ -94,7 +94,7 @@ function LiveApp() {
   ]);
   probe.setRows = setRows;
   return (
-    <YaGrid<Row>
+    <StramienGrid<Row>
       rowData={rows}
       columnDefs={cols}
       getRowId={getRowId}
@@ -109,7 +109,7 @@ function CounterApp() {
   probe.bump = () => setN((x) => x + 1);
   // Stable data props: only the callback changes between renders
   return (
-    <YaGrid<Row>
+    <StramienGrid<Row>
       rowData={stableRows}
       columnDefs={idColumn}
       onCellClicked={() => probe.seen.push(n)}
@@ -121,7 +121,7 @@ function ThemeApp() {
   const [theme, setTheme] = useState<'light' | 'dark'>('light');
   probe.setTheme = setTheme;
   return (
-    <YaGrid<Row>
+    <StramienGrid<Row>
       rowData={stableRows}
       columnDefs={idColumn}
       getRowId={({ data }) => String(data.id)}
@@ -136,7 +136,7 @@ function DetailApp() {
   const [n, setN] = useState(0);
   probe.bump = () => setN((x) => x + 1);
   return (
-    <YaGrid<Row>
+    <StramienGrid<Row>
       rowData={stableRows}
       columnDefs={idColumn}
       masterDetail
@@ -164,17 +164,17 @@ describe('React cell renderers', () => {
     expect(texts(el)).toEqual(['11', '20']);
 
     await act(async () => probe.api?.startEditingCell({ rowId: '1', colId: 'v' }));
-    expect(el.querySelector('.ya-cell-editor-input')).not.toBeNull();
+    expect(el.querySelector('.st-cell-editor-input')).not.toBeNull();
     await act(async () => probe.api?.stopEditing(true));
 
     expect(errors).toEqual([]);
-    expect(el.querySelector('.ya-grid')).not.toBeNull();
+    expect(el.querySelector('.st-grid')).not.toBeNull();
     expect(texts(el)).toEqual(['11', '20']);
   });
 
   it('mounts an unbranded function that returns a DOM element as DOM', async () => {
     const el = mount(
-      <YaGrid<Row>
+      <StramienGrid<Row>
         rowData={[{ id: 1, v: 5 }]}
         columnDefs={[{ field: 'v', cellRenderer: domRenderer }]}
       />,
@@ -189,7 +189,7 @@ describe('React cell renderers', () => {
     const el = mount(
       <div>
         <p className="outside">still here</p>
-        <YaGrid<Row>
+        <StramienGrid<Row>
           rowData={[{ id: 1, v: 5 }]}
           columnDefs={[{ field: 'v', cellRenderer: Boom }]}
         />
@@ -197,7 +197,7 @@ describe('React cell renderers', () => {
     );
     await act(async () => {});
     expect(el.querySelector('.outside')).not.toBeNull();
-    expect(el.querySelector('.ya-grid')).not.toBeNull();
+    expect(el.querySelector('.st-grid')).not.toBeNull();
     spy.mockRestore();
   });
 });
@@ -208,7 +208,7 @@ describe('prop updates', () => {
     const el = mount(<CounterApp />);
     await act(async () => probe.bump?.());
     await act(async () => probe.bump?.());
-    (el.querySelector('.ya-body-viewport .ya-cell') as HTMLElement).click();
+    (el.querySelector('.st-body-viewport .st-cell') as HTMLElement).click();
     expect(probe.seen).toEqual([2]);
   });
 
@@ -227,7 +227,11 @@ describe('prop updates', () => {
 
   it('keeps default row ids when getRowId is not passed', async () => {
     mount(
-      <YaGrid<Row> rowData={[{ id: 7, v: 1 }]} columnDefs={idColumn} onGridReady={onGridReady} />,
+      <StramienGrid<Row>
+        rowData={[{ id: 7, v: 1 }]}
+        columnDefs={idColumn}
+        onGridReady={onGridReady}
+      />,
     );
     await act(async () => {});
     expect(probe.api?.getRowNode('0')?.data.id).toBe(7);
@@ -236,23 +240,23 @@ describe('prop updates', () => {
   it('an inline detailCellRenderer does not re-render the grid on every parent render', async () => {
     const el = mount(<DetailApp />);
     await act(async () => probe.api?.setRowExpanded('0', true));
-    const detailRow = el.querySelector('.ya-detail-row');
-    const bodyRow = el.querySelector('.ya-body-viewport [role="row"]');
+    const detailRow = el.querySelector('.st-detail-row');
+    const bodyRow = el.querySelector('.st-body-viewport [role="row"]');
     expect(el.querySelector('.detail')?.textContent).toBe('detail 1 0');
     await act(async () => probe.bump?.());
     await act(async () => probe.bump?.());
-    expect(el.querySelector('.ya-detail-row')).toBe(detailRow);
-    expect(el.querySelector('.ya-body-viewport [role="row"]')).toBe(bodyRow);
+    expect(el.querySelector('.st-detail-row')).toBe(detailRow);
+    expect(el.querySelector('.st-body-viewport [role="row"]')).toBe(bodyRow);
     expect(errors).toEqual([]);
   });
 
   it('keeps React cell state when another field of the row changes', async () => {
-    const statefulCols: YaGridProps<Row>['columnDefs'] = [
+    const statefulCols: StramienGridProps<Row>['columnDefs'] = [
       { field: 'v', cellRenderer: StatefulCell },
       { colId: 'label', valueGetter: ({ data }) => `#${data.id}` },
     ];
     const el = mount(
-      <YaGrid<Row>
+      <StramienGrid<Row>
         rowData={[{ id: 1, v: 1 }]}
         columnDefs={statefulCols}
         getRowId={getRowId}
@@ -274,24 +278,24 @@ describe('prop updates', () => {
   it('works under StrictMode double mounting', async () => {
     const el = mount(
       <StrictMode>
-        <YaGrid<Row> rowData={[{ id: 1, v: 3 }]} columnDefs={cols} getRowId={getRowId} />
+        <StramienGrid<Row> rowData={[{ id: 1, v: 3 }]} columnDefs={cols} getRowId={getRowId} />
       </StrictMode>,
     );
     await act(async () => {});
-    expect(el.querySelectorAll('.ya-grid')).toHaveLength(1);
+    expect(el.querySelectorAll('.st-grid')).toHaveLength(1);
     expect(el.querySelector('.rc')?.textContent).toBe('3');
     expect(errors).toEqual([]);
   });
 
   it('preserves React cell useState across virtual scroll steps while row stays in window (#2)', async () => {
     const manyRows: Row[] = Array.from({ length: 500 }, (_, i) => ({ id: i, v: i }));
-    const statefulCols: YaGridProps<Row>['columnDefs'] = [
+    const statefulCols: StramienGridProps<Row>['columnDefs'] = [
       { field: 'id', width: 80 },
       { field: 'v', width: 120, cellRenderer: StatefulCell },
     ];
 
     const el = mount(
-      <YaGrid<Row>
+      <StramienGrid<Row>
         rowData={manyRows}
         columnDefs={statefulCols}
         getRowId={getRowId}
@@ -302,7 +306,7 @@ describe('prop updates', () => {
     );
     await act(async () => {});
 
-    const viewport = el.querySelector('.ya-body-viewport') as HTMLDivElement;
+    const viewport = el.querySelector('.st-body-viewport') as HTMLDivElement;
     Object.defineProperty(viewport, 'clientHeight', { value: 400, configurable: true });
     await act(async () => probe.api?.refreshCells());
 
@@ -355,7 +359,7 @@ describe('React custom cell editors', () => {
   it('mounts a React component editor by name, focuses it and commits its typed value', async () => {
     const changed: unknown[] = [];
     const el = mount(
-      <YaGrid<Row>
+      <StramienGrid<Row>
         rowData={[{ id: 1, v: 1 }]}
         columnDefs={[{ field: 'v', editable: true, cellEditor: () => 'step' }]}
         cellEditors={{ step: ReactStepEditor }}
@@ -375,7 +379,7 @@ describe('React custom cell editors', () => {
     await act(async () => probe.api?.stopEditing());
     expect(changed).toEqual([6]);
     expect(el.querySelector('.step-editor')).toBeNull();
-    expect(el.querySelector('.ya-cell[data-ya-col-id="v"]')?.textContent).toBe('6');
+    expect(el.querySelector('.st-cell[data-st-col-id="v"]')?.textContent).toBe('6');
     expect(errors).toEqual([]);
   });
 });

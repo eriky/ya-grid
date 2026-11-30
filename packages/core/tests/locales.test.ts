@@ -115,16 +115,16 @@ describe('in a grid', () => {
       globalSearch: true,
       localeText: nl,
     });
-    expect(el.querySelector('.ya-column-chooser-btn')!.textContent).toBe('Kolommen');
-    expect(el.querySelector('.ya-result-count')!.textContent).toBe('1 rij');
-    expect(el.querySelector<HTMLInputElement>('.ya-search-input')!.placeholder).toBe(
+    expect(el.querySelector('.st-column-chooser-btn')!.textContent).toBe('Kolommen');
+    expect(el.querySelector('.st-result-count')!.textContent).toBe('1 rij');
+    expect(el.querySelector<HTMLInputElement>('.st-search-input')!.placeholder).toBe(
       'Zoeken in alle kolommen…',
     );
     api.updateOptions({ rowData: [{ a: 1 }, { a: 2 }] });
-    expect(el.querySelector('.ya-result-count')!.textContent).toBe('2 rijen');
+    expect(el.querySelector('.st-result-count')!.textContent).toBe('2 rijen');
     api.updateOptions({ localeText: { ...de, columns: 'Felder' } });
-    expect(el.querySelector('.ya-column-chooser-btn')!.textContent).toBe('Felder');
-    expect(el.querySelector('.ya-result-count')!.textContent).toBe('2 Zeilen');
+    expect(el.querySelector('.st-column-chooser-btn')!.textContent).toBe('Felder');
+    expect(el.querySelector('.st-result-count')!.textContent).toBe('2 Zeilen');
   });
 
   it('shows English with the right plural by default', () => {
@@ -136,14 +136,14 @@ describe('in a grid', () => {
       columnDefs: [{ field: 'a' }],
       globalSearch: true,
     });
-    expect(el.querySelector('.ya-result-count')!.textContent).toBe('2 rows');
+    expect(el.querySelector('.st-result-count')!.textContent).toBe('2 rows');
     api.setQuickFilter('x');
-    expect(el.querySelector('.ya-result-count')!.textContent).toBe('Showing 1 of 2 rows');
-    expect(el.querySelector('.ya-sr-only[role="status"]')!.textContent).toBe(
+    expect(el.querySelector('.st-result-count')!.textContent).toBe('Showing 1 of 2 rows');
+    expect(el.querySelector('.st-sr-only[role="status"]')!.textContent).toBe(
       'Search "x" matched 1 row',
     );
     api.updateOptions({ rowData: [{ a: 'x' }] });
     api.setQuickFilter('');
-    expect(el.querySelector('.ya-result-count')!.textContent).toBe('1 row');
+    expect(el.querySelector('.st-result-count')!.textContent).toBe('1 row');
   });
 });

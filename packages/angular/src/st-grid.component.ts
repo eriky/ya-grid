@@ -55,48 +55,48 @@ import {
   type TreeExpansionChangedEvent,
   type TreeNodeToggledEvent,
   type VirtualizationConfig,
-} from '@ya-grid/core';
+} from '@stramien/core';
 import { AngularMountAdapter } from './angular-mount-adapter';
-import { YaCellDirective, type YaCellTemplateContext } from './ya-cell.directive';
-import { YaDetailDirective } from './ya-detail.directive';
-import { YaEditorDirective, type YaEditorTemplateContext } from './ya-editor.directive';
+import { StCellDirective, type StCellTemplateContext } from './st-cell.directive';
+import { StDetailDirective } from './st-detail.directive';
+import { StEditorDirective, type StEditorTemplateContext } from './st-editor.directive';
 
 @Component({
-  selector: 'ya-grid',
+  selector: 'stramien-grid',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  template: `<div #gridHost class="ya-grid-angular-host"></div>`,
+  template: `<div #gridHost class="st-grid-angular-host"></div>`,
   // Content height: the host follows the grid instead of filling its container
-  host: { '[class.ya-grid-content-height]': "heightMode() === 'content'" },
-  // In a cascade layer, so a height the app gives <ya-grid> (unlayered CSS) always wins,
+  host: { '[class.st-grid-content-height]': "heightMode() === 'content'" },
+  // In a cascade layer, so a height the app gives <stramien-grid> (unlayered CSS) always wins,
   // although component styles are added after the app's
   styles: `
-    @layer ya-grid.base {
+    @layer stramien.base {
       :host {
         display: block;
         width: 100%;
         height: 100%;
       }
-      .ya-grid-angular-host {
+      .st-grid-angular-host {
         width: 100%;
         height: 100%;
       }
-      :host(.ya-grid-content-height),
-      :host(.ya-grid-content-height) .ya-grid-angular-host {
+      :host(.st-grid-content-height),
+      :host(.st-grid-content-height) .st-grid-angular-host {
         height: auto;
       }
     }
   `,
 })
-export class YaGridComponent<TData = Record<string, unknown>> {
+export class StramienGridComponent<TData = Record<string, unknown>> {
   private readonly appRef = inject(ApplicationRef);
   private readonly envInjector = inject(EnvironmentInjector);
   private readonly destroyRef = inject(DestroyRef);
 
   private readonly gridHost = viewChild.required<ElementRef<HTMLElement>>('gridHost');
-  private readonly cellTemplates = contentChildren(YaCellDirective);
-  private readonly editorTemplates = contentChildren(YaEditorDirective);
-  private readonly detailTemplate = contentChild(YaDetailDirective);
+  private readonly cellTemplates = contentChildren(StCellDirective);
+  private readonly editorTemplates = contentChildren(StEditorDirective);
+  private readonly detailTemplate = contentChild(StDetailDirective);
 
   // Inputs
   readonly rowData = input<TData[]>([]);
@@ -139,7 +139,7 @@ export class YaGridComponent<TData = Record<string, unknown>> {
   readonly paginationPageSizeSelector = input<number[] | false | undefined>(undefined);
   readonly virtualization = input<boolean | VirtualizationConfig | undefined>(undefined);
   readonly responsivePinning = input<boolean | ResponsivePinningConfig | undefined>(undefined);
-  /** Custom cell editors by name (Angular components); see also `<ng-template yaEditor>`. */
+  /** Custom cell editors by name (Angular components); see also `<ng-template stEditor>`. */
   readonly cellEditors = input<Record<string, unknown> | undefined>(undefined);
   readonly singleClickEdit = input<boolean | undefined>(undefined);
   readonly undoRedoCellEditing = input<boolean | undefined>(undefined);
@@ -272,14 +272,14 @@ export class YaGridComponent<TData = Record<string, unknown>> {
 
   /** Updates the adapter's templates. Returns true when they differ from the last call. */
   private syncTemplateMap(): boolean {
-    const map = new Map<string, TemplateRef<YaCellTemplateContext<any, any>>>();
+    const map = new Map<string, TemplateRef<StCellTemplateContext<any, any>>>();
     const signature: unknown[] = [];
     for (const dir of this.cellTemplates()) {
       const colId = dir.colId();
       map.set(colId, dir.templateRef);
       signature.push(colId, dir.templateRef);
     }
-    const editorMap = new Map<string, TemplateRef<YaEditorTemplateContext<any, any>>>();
+    const editorMap = new Map<string, TemplateRef<StEditorTemplateContext<any, any>>>();
     for (const dir of this.editorTemplates()) {
       editorMap.set(dir.name(), dir.templateRef);
       signature.push(`editor:${dir.name()}`, dir.templateRef);

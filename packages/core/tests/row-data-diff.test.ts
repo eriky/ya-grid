@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { MAX_DIFFED_CHANGES } from '../src/core/ya-grid.js';
+import { MAX_DIFFED_CHANGES } from '../src/core/st-grid.js';
 import { createGrid, type GridApi, type GridOptions } from '../src/index.js';
 
 type Row = Record<string, string | number>;
@@ -39,7 +39,7 @@ function setup(rowCount: number, extra: Partial<GridOptions<Row>> = {}) {
     virtualization: { enabled: true, overscan: 4, threshold: 50 },
     ...extra,
   });
-  const viewport = el.querySelector('.ya-body-viewport') as HTMLDivElement;
+  const viewport = el.querySelector('.st-body-viewport') as HTMLDivElement;
   Object.defineProperty(viewport, 'clientHeight', { value: 400, configurable: true });
   const scrollTo = (top: number) => {
     // Run the frame the scroll schedules once the handler has stored its id
@@ -55,18 +55,18 @@ function setup(rowCount: number, extra: Partial<GridOptions<Row>> = {}) {
   };
   scrollTo(0);
   const cell = (rowId: number, c: number) =>
-    el.querySelector<HTMLElement>(`.ya-row[data-ya-row-id="${rowId}"] [data-ya-col-id="c${c}"]`);
+    el.querySelector<HTMLElement>(`.st-row[data-st-row-id="${rowId}"] [data-st-col-id="c${c}"]`);
   /** Every rendered data cell shows the value of this version. */
   const expectRendered = (version: number) => {
-    const cells = el.querySelectorAll<HTMLElement>('.ya-row[data-ya-row-id] [data-ya-col-id]');
+    const cells = el.querySelectorAll<HTMLElement>('.st-row[data-st-row-id] [data-st-col-id]');
     expect(cells.length).toBeGreaterThan(0);
     for (const c of cells) {
-      const rowId = Number(c.closest<HTMLElement>('.ya-row')!.dataset.yaRowId);
-      const col = Number(c.dataset.yaColId!.slice(1));
+      const rowId = Number(c.closest<HTMLElement>('.st-row')!.dataset.stRowId);
+      const col = Number(c.dataset.stColId!.slice(1));
       expect(c.textContent).toBe(value(rowId, col, version));
     }
   };
-  const flashing = () => el.querySelectorAll('[class*="ya-cell-flash"]').length;
+  const flashing = () => el.querySelectorAll('[class*="st-cell-flash"]').length;
   return { el, api, viewport, scrollTo, cell, expectRendered, flashing };
 }
 
@@ -121,10 +121,10 @@ describe('replacing all row data', () => {
       defaultColDef: { editable: true },
     });
     api.startEditingCell({ rowId: '3', colId: 'c1' });
-    const input = el.querySelector('.ya-cell-editor-input') as HTMLInputElement;
+    const input = el.querySelector('.st-cell-editor-input') as HTMLInputElement;
     input.value = 'typed';
     api.setRowData(makeRows(BIG, 1));
-    expect(el.querySelector('.ya-cell-editor-input')).toBe(input);
+    expect(el.querySelector('.st-cell-editor-input')).toBe(input);
     expect(input.value).toBe('typed');
     expect(cell(3, 2)!.textContent).toBe(value(3, 2, 1));
   });
@@ -136,7 +136,7 @@ describe('replacing all row data', () => {
       detailCellRenderer: ({ data }) => `Detail ${data.c0}`,
     });
     api.setRowExpanded('2', true);
-    const detail = () => el.querySelector('.ya-detail-row[data-ya-detail-for="2"]')!.textContent;
+    const detail = () => el.querySelector('.st-detail-row[data-st-detail-for="2"]')!.textContent;
     expect(detail()).toBe(`Detail ${value(2, 0, 0)}`);
     api.setRowData(makeRows(BIG, 1));
     expect(detail()).toBe(`Detail ${value(2, 0, 1)}`);
@@ -155,7 +155,7 @@ describe('replacing all row data', () => {
       ],
     });
     const sums = () =>
-      [...el.querySelectorAll<HTMLElement>('.ya-row [data-ya-col-id="n"]')].map((c) =>
+      [...el.querySelectorAll<HTMLElement>('.st-row [data-st-col-id="n"]')].map((c) =>
         Number(c.textContent!.replace(/\D/g, '')),
       );
     const before = sums();

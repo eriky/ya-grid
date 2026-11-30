@@ -1,11 +1,27 @@
 # Changelog
 
-All notable changes to **YA-Grid** will be documented in this file.
+All notable changes to **Stramien** (formerly YA-Grid) will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+
+### Changed
+- **YA-Grid is now Stramien** (Dutch for the grid canvas you embroider on). The repository moved to [stramien/stramien](https://github.com/stramien/stramien), the demos to [stramien.github.io/stramien](https://stramien.github.io/stramien/), and everything named `ya` was renamed. The API is otherwise unchanged; to upgrade, replace:
+
+  | Before | After |
+  | --- | --- |
+  | `@ya-grid/core`, `@ya-grid/react`, `@ya-grid/vue`, `@ya-grid/angular` | `@stramien/core`, `@stramien/react`, `@stramien/vue`, `@stramien/angular` |
+  | `@ya-grid/core/styles.css`, `@ya-grid/core/locales` | `@stramien/core/styles.css`, `@stramien/core/locales` |
+  | `<ya-grid>`, `YaGridComponent` (Angular) | `<stramien-grid>`, `StramienGridComponent` |
+  | `yaCell`, `yaDetail`, `yaEditor`, `YaCellDirective`, … | `stCell`, `stDetail`, `stEditor`, `StCellDirective`, … |
+  | `<YaGrid>`, `YaGridProps` (React, Vue) | `<StramienGrid>`, `StramienGridProps` |
+  | `YaGridCore` | `StramienGridCore` |
+  | CSS classes `.ya-*`, tokens `--ya-*`, attributes `data-ya-*` | `.st-*`, `--st-*`, `data-st-*` |
+  | Cascade layers `ya-grid.base`, `ya-grid.theme` | `stramien.base`, `stramien.theme` |
+
+  The default CSV file name is now `export.csv`.
 
 ## [0.12.0] - 2026-11-30
 

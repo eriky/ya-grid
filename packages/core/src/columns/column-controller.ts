@@ -10,8 +10,8 @@ import {
   type RowSelectionConfig,
 } from '../api/types.js';
 
-export const SELECTION_COL_ID = '__ya_selection__';
-export const DETAIL_COL_ID = '__ya_detail__';
+export const SELECTION_COL_ID = '__st_selection__';
+export const DETAIL_COL_ID = '__st_detail__';
 
 const DEFAULT_COL_WIDTH = 160;
 const DEFAULT_MIN_WIDTH = 64;

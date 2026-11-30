@@ -78,11 +78,11 @@ function grid(extra: Partial<GridOptions<Device>> = {}) {
   });
   const row = (id: string) =>
     el.querySelector<HTMLElement>(
-      `.ya-body-viewport .ya-body-center .ya-row[data-ya-row-id$="${id}"]`,
+      `.st-body-viewport .st-body-center .st-row[data-st-row-id$="${id}"]`,
     );
   const cell = (id: string, colId: string) =>
     el.querySelector<HTMLElement>(
-      `.ya-body-viewport .ya-row[data-ya-row-id$="${id}"] .ya-cell[data-ya-col-id="${colId}"]`,
+      `.st-body-viewport .st-row[data-st-row-id$="${id}"] .st-cell[data-st-col-id="${colId}"]`,
     );
   return { el, api, row, cell };
 }
@@ -91,10 +91,10 @@ describe('tree toggle accessible name', () => {
   it('uses the displayed value for real rows and the path segment for group rows', () => {
     const { api, cell } = grid();
     expect(
-      cell('o1', 'name')!.querySelector('.ya-tree-toggle-btn')!.getAttribute('aria-label'),
+      cell('o1', 'name')!.querySelector('.st-tree-toggle-btn')!.getAttribute('aria-label'),
     ).toBe('Toggle Anouk Mulder');
     expect(
-      cell(':g', 'name')!.querySelector('.ya-tree-toggle-btn')!.getAttribute('aria-label'),
+      cell(':g', 'name')!.querySelector('.st-tree-toggle-btn')!.getAttribute('aria-label'),
     ).toBe('Toggle g');
     api.destroy();
   });
@@ -104,7 +104,7 @@ describe('tree toggle accessible name', () => {
       treeToggleLabel: ({ label, expanded }) => `${expanded ? 'Collapse' : 'Expand'} ${label}`,
     });
     expect(
-      cell('o1', 'name')!.querySelector('.ya-tree-toggle-btn')!.getAttribute('aria-label'),
+      cell('o1', 'name')!.querySelector('.st-tree-toggle-btn')!.getAttribute('aria-label'),
     ).toBe('Collapse Anouk Mulder');
     api.destroy();
   });
@@ -183,7 +183,7 @@ describe('set filter options', () => {
       rowData: [{ t: 'A' }, { t: '' }, { t: null }],
       columnDefs: [{ field: 't', filter: 'set', floatingFilter: true }],
     });
-    const select = el.querySelector<HTMLSelectElement>('.ya-floating-select')!;
+    const select = el.querySelector<HTMLSelectElement>('.st-floating-select')!;
     expect([...select.options].map((o) => o.value)).toEqual(['', '(Blank)', 'A']);
     api.setColumnFilter('t', { filterType: 'set', values: ['(Blank)'] });
     expect(api.getFilteredRowCount()).toBe(2);
@@ -193,7 +193,7 @@ describe('set filter options', () => {
     const t = grid({
       rowData: devices().map((d) => (d.id === 'd3' ? { ...d, type: 'Rugged' } : d)),
     });
-    const opts = [...t.el.querySelector<HTMLSelectElement>('.ya-floating-select')!.options].map(
+    const opts = [...t.el.querySelector<HTMLSelectElement>('.st-floating-select')!.options].map(
       (o) => o.value,
     );
     expect(opts).toEqual(['', 'Phone', 'Rugged', 'Tablet']);
@@ -218,7 +218,7 @@ describe('set filter options', () => {
         },
       ],
     });
-    const [typeSel, batSel] = el.querySelectorAll<HTMLSelectElement>('.ya-floating-select');
+    const [typeSel, batSel] = el.querySelectorAll<HTMLSelectElement>('.st-floating-select');
     expect([...typeSel!.options].map((o) => o.value)).toEqual(['', 'Tablet', 'Phone', 'Watch']);
     expect([...batSel!.options].map((o) => o.value)).toEqual(['', '80', '55', '15', '0']);
     api.destroy();
@@ -227,7 +227,7 @@ describe('set filter options', () => {
   it('show "N selected" in the floating dropdown for several values', () => {
     const { el, api } = grid();
     api.setColumnFilter('type', { filterType: 'set', values: ['Phone', 'Tablet'] });
-    const select = el.querySelector<HTMLSelectElement>('.ya-floating-select')!;
+    const select = el.querySelector<HTMLSelectElement>('.st-floating-select')!;
     expect(select.options[select.selectedIndex]!.textContent).toBe('2 selected');
     expect(select.options[select.selectedIndex]!.hidden).toBe(true);
     // Choosing All still clears it
@@ -278,7 +278,7 @@ describe('floating number filter', () => {
   it('applies typed comparisons and leaves the filter alone on incomplete text', () => {
     vi.useFakeTimers();
     const { el, api } = grid();
-    const input = el.querySelector<HTMLInputElement>('.ya-floating-input')!;
+    const input = el.querySelector<HTMLInputElement>('.st-floating-input')!;
     expect(input.type).toBe('text');
     input.value = '<20';
     input.dispatchEvent(new Event('input'));
@@ -300,11 +300,11 @@ describe('active filter summaries in the floating row', () => {
   it('show a filter set in the column menu and clear it', () => {
     const { el, api } = grid();
     api.setColumnFilter('drift', { filterType: 'number', operator: 'lessThan', value: 1 });
-    const chip = el.querySelector('.ya-floating-cell .ya-floating-summary')!;
-    expect(chip.querySelector('.ya-floating-summary-text')!.textContent).toBe('< 1');
-    chip.querySelector<HTMLButtonElement>('.ya-floating-summary-clear')!.click();
+    const chip = el.querySelector('.st-floating-cell .st-floating-summary')!;
+    expect(chip.querySelector('.st-floating-summary-text')!.textContent).toBe('< 1');
+    chip.querySelector<HTMLButtonElement>('.st-floating-summary-clear')!.click();
     expect(api.getFilterModel().drift).toBeUndefined();
-    expect(el.querySelector('.ya-floating-summary')).toBeNull();
+    expect(el.querySelector('.st-floating-summary')).toBeNull();
     api.destroy();
   });
 
@@ -328,9 +328,9 @@ describe('cellSubtitle', () => {
   it('renders muted next to the value with a full-text tooltip', () => {
     const { api, cell } = grid();
     const c = cell('d1', 'name')!;
-    expect(c.querySelector('.ya-cell-value')!.textContent).toBe('Pixel 8a');
-    expect(c.querySelector('.ya-cell-subtitle')!.textContent).toBe('mdm:pixel-01');
-    expect(c.querySelector<HTMLElement>('.ya-cell-text')!.title).toBe('Pixel 8a · mdm:pixel-01');
+    expect(c.querySelector('.st-cell-value')!.textContent).toBe('Pixel 8a');
+    expect(c.querySelector('.st-cell-subtitle')!.textContent).toBe('mdm:pixel-01');
+    expect(c.querySelector<HTMLElement>('.st-cell-text')!.title).toBe('Pixel 8a · mdm:pixel-01');
     api.destroy();
   });
 
@@ -376,7 +376,7 @@ describe('cellSubtitle', () => {
         { field: 'name', cellSubtitle: ({ data }) => data.devId, cellSubtitlePosition: 'below' },
       ],
     });
-    expect(cell('d1', 'name')!.querySelector('.ya-cell-text-stacked')).not.toBeNull();
+    expect(cell('d1', 'name')!.querySelector('.st-cell-text-stacked')).not.toBeNull();
     api.destroy();
   });
 });
@@ -384,23 +384,23 @@ describe('cellSubtitle', () => {
 describe('layout options', () => {
   it('set the content-height, page-scroll and sticky attributes', () => {
     const { el, api } = grid({ heightMode: 'content', stickyHeader: { top: '48px' } });
-    const root = el.querySelector<HTMLElement>('.ya-grid')!;
-    expect(root.dataset.yaHeight).toBe('content');
-    expect(root.hasAttribute('data-ya-page-scroll')).toBe(true);
-    expect(root.hasAttribute('data-ya-sticky')).toBe(true);
-    expect(root.style.getPropertyValue('--ya-sticky-top')).toBe('48px');
+    const root = el.querySelector<HTMLElement>('.st-grid')!;
+    expect(root.dataset.stHeight).toBe('content');
+    expect(root.hasAttribute('data-st-page-scroll')).toBe(true);
+    expect(root.hasAttribute('data-st-sticky')).toBe(true);
+    expect(root.style.getPropertyValue('--st-sticky-top')).toBe('48px');
     // The header rows sit in one sticky block
-    const stack = root.querySelector('.ya-header-stack')!;
-    expect(stack.querySelector('.ya-header-root')).not.toBeNull();
-    expect(stack.querySelector('.ya-floating-root')).not.toBeNull();
+    const stack = root.querySelector('.st-header-stack')!;
+    expect(stack.querySelector('.st-header-root')).not.toBeNull();
+    expect(stack.querySelector('.st-floating-root')).not.toBeNull();
 
     api.updateOptions({ maxHeight: '400px' });
     expect(root.style.maxHeight).toBe('400px');
-    expect(root.hasAttribute('data-ya-page-scroll')).toBe(false);
-    expect(root.hasAttribute('data-ya-sticky')).toBe(false);
+    expect(root.hasAttribute('data-st-page-scroll')).toBe(false);
+    expect(root.hasAttribute('data-st-sticky')).toBe(false);
 
     api.updateOptions({ heightMode: 'fill', maxHeight: undefined });
-    expect(root.dataset.yaHeight).toBeUndefined();
+    expect(root.dataset.stHeight).toBeUndefined();
     expect(root.style.maxHeight).toBe('');
     api.destroy();
   });
@@ -418,7 +418,7 @@ describe('layout options', () => {
 
   it('supports the comfortable density', () => {
     const { el, api } = grid({ density: 'comfortable' });
-    expect(el.querySelector<HTMLElement>('.ya-grid')!.dataset.yaDensity).toBe('comfortable');
+    expect(el.querySelector<HTMLElement>('.st-grid')!.dataset.stDensity).toBe('comfortable');
     api.destroy();
   });
 });
@@ -434,10 +434,10 @@ describe('singleClickEdit', () => {
       ],
     });
     cell('d1', 'name')!.click();
-    expect(cell('d1', 'name')!.classList.contains('ya-cell-editing')).toBe(true);
+    expect(cell('d1', 'name')!.classList.contains('st-cell-editing')).toBe(true);
     api.stopEditing(true);
     cell('d1', 'type')!.click();
-    expect(cell('d1', 'type')!.classList.contains('ya-cell-editing')).toBe(false);
+    expect(cell('d1', 'type')!.classList.contains('st-cell-editing')).toBe(false);
     api.destroy();
   });
 });

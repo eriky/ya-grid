@@ -42,7 +42,7 @@ function createHost(): HTMLDivElement {
   return container;
 }
 
-describe('YaGrid DOM integration', () => {
+describe('StramienGrid DOM integration', () => {
   it('renders 3 pinned zones, ARIA semantics, and built-in global search toolbar', () => {
     const host = createHost();
     const api = createGrid<Item>(host, {
@@ -58,21 +58,21 @@ describe('YaGrid DOM integration', () => {
     expect(gridEl.getAttribute('aria-rowcount')).toBe('6'); // 1 header + 5 rows
 
     // 3 zones rendered
-    expect(host.querySelectorAll('.ya-header-root .ya-zone-left .ya-header-cell')).toHaveLength(1);
-    expect(host.querySelectorAll('.ya-header-root .ya-zone-center .ya-header-cell')).toHaveLength(
+    expect(host.querySelectorAll('.st-header-root .st-zone-left .st-header-cell')).toHaveLength(1);
+    expect(host.querySelectorAll('.st-header-root .st-zone-center .st-header-cell')).toHaveLength(
       2,
     );
-    expect(host.querySelectorAll('.ya-header-root .ya-zone-right .ya-header-cell')).toHaveLength(1);
+    expect(host.querySelectorAll('.st-header-root .st-zone-right .st-header-cell')).toHaveLength(1);
 
     // Built-in global search filters across all fields immediately when debounceMs = 0
-    const searchInput = host.querySelector<HTMLInputElement>('.ya-search-input')!;
+    const searchInput = host.querySelector<HTMLInputElement>('.st-search-input')!;
     expect(searchInput).toBeTruthy();
     searchInput.value = 'software beta';
     searchInput.dispatchEvent(new Event('input', { bubbles: true }));
 
     expect(api.getFilteredRowCount()).toBe(1);
     expect(api.getDisplayedRows()[0]?.data.name).toBe('Beta Suite');
-    expect(host.querySelector('.ya-result-count')?.textContent).toContain('Showing 1 of 5 rows');
+    expect(host.querySelector('.st-result-count')?.textContent).toContain('Showing 1 of 5 rows');
 
     // Escape clears search
     searchInput.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
@@ -89,9 +89,9 @@ describe('YaGrid DOM integration', () => {
     });
 
     const getNameHeader = () =>
-      host.querySelector<HTMLElement>('.ya-header-cell[data-ya-col-id="name"]')!;
+      host.querySelector<HTMLElement>('.st-header-cell[data-st-col-id="name"]')!;
     const getNameBtn = () =>
-      getNameHeader().querySelector<HTMLButtonElement>('.ya-header-sort-btn')!;
+      getNameHeader().querySelector<HTMLButtonElement>('.st-header-sort-btn')!;
 
     expect(getNameHeader().hasAttribute('aria-sort')).toBe(false);
 
@@ -122,7 +122,7 @@ describe('YaGrid DOM integration', () => {
       { colId: 'category', sort: 'asc' },
       { colId: 'price', sort: 'asc' },
     ]);
-    expect(host.querySelectorAll('.ya-sort-order')).toHaveLength(2);
+    expect(host.querySelectorAll('.st-sort-order')).toHaveLength(2);
 
     api.destroy();
   });
@@ -171,11 +171,11 @@ describe('YaGrid DOM integration', () => {
 
     // Pin 'category' to left
     api.setColumnPinned('category', 'left');
-    expect(host.querySelectorAll('.ya-header-root .ya-zone-left .ya-header-cell')).toHaveLength(2);
+    expect(host.querySelectorAll('.st-header-root .st-zone-left .st-header-cell')).toHaveLength(2);
 
     // Hide 'category'
     api.setColumnVisible('category', false);
-    expect(host.querySelectorAll('.ya-header-root .ya-zone-left .ya-header-cell')).toHaveLength(1);
+    expect(host.querySelectorAll('.st-header-root .st-zone-left .st-header-cell')).toHaveLength(1);
 
     // Reorder 'price' into center
     api.moveColumn('price', 1, null);
@@ -198,12 +198,12 @@ describe('YaGrid DOM integration', () => {
     api.selectRow('1', true);
     expect(api.getSelectedRows().map((r) => r.id)).toEqual([1]);
 
-    const headerCb = host.querySelector<HTMLInputElement>('.ya-header-root .ya-checkbox')!;
+    const headerCb = host.querySelector<HTMLInputElement>('.st-header-root .st-checkbox')!;
     expect(headerCb.indeterminate).toBe(true);
 
     api.selectAll();
     expect(api.getSelectedRows()).toHaveLength(5);
-    expect(host.querySelector<HTMLInputElement>('.ya-header-root .ya-checkbox')!.checked).toBe(
+    expect(host.querySelector<HTMLInputElement>('.st-header-root .st-checkbox')!.checked).toBe(
       true,
     );
 
@@ -256,14 +256,14 @@ describe('YaGrid DOM integration', () => {
       density: 'compact',
     });
 
-    const root = host.querySelector<HTMLElement>('.ya-grid')!;
-    expect(root.dataset.yaTheme).toBe('dark');
-    expect(root.dataset.yaDensity).toBe('compact');
+    const root = host.querySelector<HTMLElement>('.st-grid')!;
+    expect(root.dataset.stTheme).toBe('dark');
+    expect(root.dataset.stDensity).toBe('compact');
 
     api.setTheme('light');
     api.setDensity('default');
-    expect(root.dataset.yaTheme).toBe('light');
-    expect(root.dataset.yaDensity).toBeUndefined();
+    expect(root.dataset.stTheme).toBe('light');
+    expect(root.dataset.stDensity).toBeUndefined();
 
     api.destroy();
   });
@@ -275,7 +275,7 @@ describe('YaGrid DOM integration', () => {
       columnDefs: COLS.map((c) => (c.field === 'name' ? { ...c, floatingFilter: true } : c)),
     });
 
-    const floatingInput = host.querySelector<HTMLInputElement>('.ya-floating-input')!;
+    const floatingInput = host.querySelector<HTMLInputElement>('.st-floating-input')!;
     expect(floatingInput).toBeTruthy();
     floatingInput.focus();
     floatingInput.value = 'does-not-exist-xyz';
@@ -285,13 +285,13 @@ describe('YaGrid DOM integration', () => {
     await new Promise((r) => setTimeout(r, 200));
 
     expect(api.getDisplayedRows()).toHaveLength(0);
-    // Overlay is inside .ya-body-viewport (not covering header or floating filters)
-    const overlay = host.querySelector<HTMLElement>('.ya-body-viewport > .ya-overlay')!;
+    // Overlay is inside .st-body-viewport (not covering header or floating filters)
+    const overlay = host.querySelector<HTMLElement>('.st-body-viewport > .st-overlay')!;
     expect(overlay).toBeTruthy();
     expect(overlay.hidden).toBe(false);
     // Floating input remained mounted and kept focus
     expect(document.activeElement).toBe(floatingInput);
-    expect(host.querySelector('.ya-floating-input')).toBe(floatingInput);
+    expect(host.querySelector('.st-floating-input')).toBe(floatingInput);
 
     // Clear filters button inside overlay works
     const clearBtn = overlay.querySelector<HTMLButtonElement>('button')!;
@@ -313,7 +313,7 @@ describe('YaGrid DOM integration', () => {
     });
 
     api.selectRow('1', true);
-    const headerBefore = host.querySelector('.ya-header-cell[data-ya-col-id="price"]');
+    const headerBefore = host.querySelector('.st-header-cell[data-st-col-id="price"]');
     expect(headerBefore).toBeTruthy();
 
     // Update row 1 (price up: 25 -> 40), update row 2 (price down: 100 -> 80, category changed), add row 6, remove row 5
@@ -332,30 +332,30 @@ describe('YaGrid DOM integration', () => {
     expect(api.getTotalRowCount()).toBe(5);
 
     // Header DOM node identity is preserved (no disruption to hover/focus/popovers/drag)
-    expect(host.querySelector('.ya-header-cell[data-ya-col-id="price"]')).toBe(headerBefore);
+    expect(host.querySelector('.st-header-cell[data-st-col-id="price"]')).toBe(headerBefore);
 
     // Row 1 remains selected by ID
     expect(api.getSelectedRows().map((r) => r.id)).toEqual([1]);
 
     // Directional cell change flash classes applied only to changed cells
     const row1Price = host.querySelector(
-      '.ya-row[data-ya-row-id="1"] .ya-cell[data-ya-col-id="price"]',
+      '.st-row[data-st-row-id="1"] .st-cell[data-st-col-id="price"]',
     )!;
     const row1Name = host.querySelector(
-      '.ya-row[data-ya-row-id="1"] .ya-cell[data-ya-col-id="name"]',
+      '.st-row[data-st-row-id="1"] .st-cell[data-st-col-id="name"]',
     )!;
     const row2Price = host.querySelector(
-      '.ya-row[data-ya-row-id="2"] .ya-cell[data-ya-col-id="price"]',
+      '.st-row[data-st-row-id="2"] .st-cell[data-st-col-id="price"]',
     )!;
     const row2Cat = host.querySelector(
-      '.ya-row[data-ya-row-id="2"] .ya-cell[data-ya-col-id="category"]',
+      '.st-row[data-st-row-id="2"] .st-cell[data-st-col-id="category"]',
     )!;
 
-    expect(row1Price.classList.contains('ya-cell-flash-up')).toBe(true);
-    expect(row1Name.classList.contains('ya-cell-flash-up')).toBe(false);
-    expect(row1Name.classList.contains('ya-cell-flash-change')).toBe(false);
-    expect(row2Price.classList.contains('ya-cell-flash-down')).toBe(true);
-    expect(row2Cat.classList.contains('ya-cell-flash-change')).toBe(true);
+    expect(row1Price.classList.contains('st-cell-flash-up')).toBe(true);
+    expect(row1Name.classList.contains('st-cell-flash-up')).toBe(false);
+    expect(row1Name.classList.contains('st-cell-flash-change')).toBe(false);
+    expect(row2Price.classList.contains('st-cell-flash-down')).toBe(true);
+    expect(row2Cat.classList.contains('st-cell-flash-change')).toBe(true);
 
     api.destroy();
   });
@@ -375,13 +375,13 @@ describe('YaGrid DOM integration', () => {
     });
 
     const unchangedCellBefore = host.querySelector(
-      '.ya-row[data-ya-row-id="1"] .ya-cell[data-ya-col-id="name"]',
+      '.st-row[data-st-row-id="1"] .st-cell[data-st-col-id="name"]',
     );
-    const floatingInput = host.querySelector<HTMLInputElement>('.ya-floating-input')!;
+    const floatingInput = host.querySelector<HTMLInputElement>('.st-floating-input')!;
     const nextPageBtn = host.querySelector<HTMLButtonElement>(
-      '.ya-page-btn[aria-label="Next page"]',
+      '.st-page-btn[aria-label="Next page"]',
     )!;
-    const searchInput = host.querySelector<HTMLInputElement>('.ya-search-input')!;
+    const searchInput = host.querySelector<HTMLInputElement>('.st-search-input')!;
 
     // 1. Focus inside floating filter survives a live update that changes distinct set values
     floatingInput.focus();
@@ -389,7 +389,7 @@ describe('YaGrid DOM integration', () => {
     api.setRowData([{ ...ITEMS[0]!, price: 99, category: 'BrandNewCategory' }, ...ITEMS.slice(1)]);
     expect(document.activeElement).toBe(floatingInput);
     // Unchanged cell kept exact DOM identity (in-place patch, no full row teardown!)
-    expect(host.querySelector('.ya-row[data-ya-row-id="1"] .ya-cell[data-ya-col-id="name"]')).toBe(
+    expect(host.querySelector('.st-row[data-st-row-id="1"] .st-cell[data-st-col-id="name"]')).toBe(
       unchangedCellBefore,
     );
 

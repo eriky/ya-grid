@@ -1,20 +1,20 @@
-# @ya-grid/vue
+# @stramien/vue
 
-Vue 3 adapter for [YA-Grid](https://github.com/eriky/ya-grid) with `<Teleport>`-based scoped slots (`#cell-<colId>`, `#detail`) and Vue component cell/detail renderers.
+Vue 3 adapter for [Stramien](https://github.com/stramien/stramien) with `<Teleport>`-based scoped slots (`#cell-<colId>`, `#detail`) and Vue component cell/detail renderers.
 
 ## Install
 
 ```bash
-pnpm add @ya-grid/vue @ya-grid/core
+pnpm add @stramien/vue @stramien/core
 ```
 
 ## Usage
 
 ```vue
 <script setup lang="ts">
-import '@ya-grid/core/styles.css';
+import '@stramien/core/styles.css';
 import { ref } from 'vue';
-import { YaGrid, type ColumnDefItem } from '@ya-grid/vue';
+import { StramienGrid, type ColumnDefItem } from '@stramien/vue';
 
 interface Employee {
   id: number;
@@ -38,7 +38,7 @@ const columnDefs: ColumnDefItem<Employee>[] = [
 
 <template>
   <div style="height: 640px">
-    <YaGrid
+    <StramienGrid
       :row-data="employees"
       :column-defs="columnDefs"
       :get-row-id="({ data }) => String(data.id)"
@@ -55,7 +55,7 @@ const columnDefs: ColumnDefItem<Employee>[] = [
       <template #detail="{ data }">
         <div><strong>{{ data.name }}</strong> — {{ data.notes }}</div>
       </template>
-    </YaGrid>
+    </StramienGrid>
   </div>
 </template>
 ```
@@ -69,10 +69,10 @@ const columnDefs: ColumnDefItem<Employee>[] = [
 - **Error isolation:** If a slot, function or component throws, only that cell (or detail panel) renders empty; the error is logged with `console.error` and the other cells keep rendering.
 - **Changed-prop diffing:** After mount, only props whose value changed (`Object.is`) are sent to `updateOptions`, so unrelated updates never overwrite `applyTransaction` rows, active search text, or imperative `api.setTheme(...)`.
 - **Reactive data:** `rowData`, `pinnedTopRowData` and `pinnedBottomRowData` may be reactive (`ref`, `reactive`). The grid stores the raw objects (`toRaw`), because row identity relies on object identity; `params.data`, `node.data` and `api.getSelectedRows()` therefore return raw objects. Mutating a row in place or pushing onto the array is not picked up: assign a new array or use `api.applyTransaction(...)`. `applyTransaction`, `setRowData` and `setPinned*RowData` accept both raw objects and reactive proxies.
-- **Attributes:** `class`, `style`, `id`, `data-*` and other attributes go on the grid's host `<div>` (which defaults to `width: 100%; height: 100%`), e.g. `<YaGrid class="my-grid" style="height: 480px" />`.
+- **Attributes:** `class`, `style`, `id`, `data-*` and other attributes go on the grid's host `<div>` (which defaults to `width: 100%; height: 100%`), e.g. `<StramienGrid class="my-grid" style="height: 480px" />`.
 - **Grid API:** Access the API via `@grid-ready="({ api }) => ..."` or `gridRef.value?.getApi()`.
 
-See the [YA-Grid documentation](https://github.com/eriky/ya-grid#readme) for full API details.
+See the [Stramien documentation](https://github.com/stramien/stramien#readme) for full API details.
 
 ## License
 

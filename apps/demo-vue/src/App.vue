@@ -13,9 +13,9 @@ import {
   type GridDensity,
   type SelectionChangedEvent,
   type StateChangedEvent,
+  StramienGrid,
   sparklineColumn,
-  YaGrid,
-} from '@ya-grid/vue';
+} from '@stramien/vue';
 import { computed, onBeforeUnmount, ref } from 'vue';
 import {
   applyRandomLiveTick,
@@ -44,7 +44,7 @@ import {
 } from './demo-data';
 import SalaryBar from './SalaryBar.vue';
 
-const STATE_KEY = 'ya-grid-demo-state-v6';
+const STATE_KEY = 'st-grid-demo-state-v6';
 
 const DEFAULT_COL_DEF: Partial<ColDef<Employee>> = {
   sortable: true,
@@ -87,7 +87,7 @@ const GLOBAL_SEARCH_CONFIG = {
   showResultCount: true,
 };
 
-const CSV_EXPORT_CONFIG = { fileName: 'ya-grid-employees.csv' };
+const CSV_EXPORT_CONFIG = { fileName: 'st-grid-employees.csv' };
 const PAGE_SIZE_SELECTOR = [10, 25, 50, 100];
 const PINNED_SUMMARY_CONFIG = {
   enabled: true,
@@ -519,7 +519,7 @@ onBeforeUnmount(() => {
   <main class="page">
     <header class="header">
       <div>
-        <h1>YA-Grid — Vue Playground</h1>
+        <h1>Stramien — Vue Playground</h1>
         <p>
           24 columns · Org Tree · Sparklines · Bars · Accounting currency · Row actions · 500–50k
           rows · Server-side 100k
@@ -585,7 +585,7 @@ onBeforeUnmount(() => {
     </header>
 
     <section class="grid-container" :class="themeClass">
-      <YaGrid
+      <StramienGrid
         :row-data="employees"
         :column-defs="columnDefs"
         :default-col-def="DEFAULT_COL_DEF"
@@ -671,7 +671,7 @@ onBeforeUnmount(() => {
             </div>
           </div>
         </template>
-      </YaGrid>
+      </StramienGrid>
     </section>
   </main>
 </template>
@@ -851,13 +851,13 @@ onBeforeUnmount(() => {
   gap: 12px;
 }
 .detail-sub {
-  color: var(--ya-text-secondary);
+  color: var(--st-text-secondary);
   font-size: 12.5px;
 }
 .detail-notes {
   margin: 0;
   font-size: 13px;
-  color: var(--ya-text-secondary);
+  color: var(--st-text-secondary);
   line-height: 1.5;
 }
 .detail-metrics {
@@ -865,14 +865,14 @@ onBeforeUnmount(() => {
   flex-wrap: wrap;
   gap: 20px;
   padding-top: 8px;
-  border-top: 1px solid var(--ya-border-color);
+  border-top: 1px solid var(--st-border-color);
 }
 .metric-label {
   display: block;
   font-size: 11px;
   text-transform: uppercase;
   letter-spacing: 0.04em;
-  color: var(--ya-text-secondary);
+  color: var(--st-text-secondary);
 }
 .metric-val {
   font-weight: 600;

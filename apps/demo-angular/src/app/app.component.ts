@@ -21,11 +21,11 @@ import {
   type GridState,
   type SelectionChangedEvent,
   type StateChangedEvent,
+  StCellDirective,
+  StDetailDirective,
+  StramienGridComponent,
   sparklineColumn,
-  YaCellDirective,
-  YaDetailDirective,
-  YaGridComponent,
-} from '@ya-grid/angular';
+} from '@stramien/angular';
 import {
   applyRandomLiveTick,
   createMockServerDatasource,
@@ -53,7 +53,7 @@ import {
 } from './demo-data';
 import { SalaryBarComponent } from './salary-bar.component';
 
-const STATE_KEY = 'ya-grid-demo-state-v6';
+const STATE_KEY = 'st-grid-demo-state-v6';
 
 const COLUMN_TYPES: Record<string, ColumnTypeDef<Employee>> = {
   ...createBuiltInColumnTypes<Employee>(),
@@ -87,13 +87,13 @@ const COLUMN_TYPES: Record<string, ColumnTypeDef<Employee>> = {
 @Component({
   selector: 'app-root',
   standalone: true,
-  imports: [YaGridComponent, YaCellDirective, YaDetailDirective],
+  imports: [StramienGridComponent, StCellDirective, StDetailDirective],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <main class="page">
       <header class="header">
         <div>
-          <h1>YA-Grid — Angular Playground</h1>
+          <h1>Stramien — Angular Playground</h1>
           <p>
             24 columns · Org Tree · Sparklines · Bars · Accounting currency · Row actions · 500–50k
             rows · Server-side 100k
@@ -157,7 +157,7 @@ const COLUMN_TYPES: Record<string, ColumnTypeDef<Employee>> = {
       </header>
 
       <section [class]="'grid-container ' + themeClass()">
-        <ya-grid
+        <stramien-grid
           [rowData]="employees()"
           [columnDefs]="columnDefs()"
           [defaultColDef]="defaultColDef"
@@ -187,11 +187,11 @@ const COLUMN_TYPES: Record<string, ColumnTypeDef<Employee>> = {
           (selectionChanged)="onSelectionChanged($event)"
           (stateChanged)="onStateChanged($event)"
         >
-          <ng-template yaCell="status" let-status>
+          <ng-template stCell="status" let-status>
             <span class="status-pill" [attr.data-status]="status">{{ status }}</span>
           </ng-template>
 
-          <ng-template [yaDetail]="employees()" let-emp>
+          <ng-template [stDetail]="employees()" let-emp>
             <div class="detail-card">
               <div class="detail-header">
                 <div>
@@ -243,7 +243,7 @@ const COLUMN_TYPES: Record<string, ColumnTypeDef<Employee>> = {
               </div>
             </div>
           </ng-template>
-        </ya-grid>
+        </stramien-grid>
       </section>
     </main>
   `,
@@ -422,20 +422,20 @@ const COLUMN_TYPES: Record<string, ColumnTypeDef<Employee>> = {
       gap: 12px;
     }
     .detail-sub {
-      color: var(--ya-text-secondary, #64748b);
+      color: var(--st-text-secondary, #64748b);
       font-size: 13px;
     }
     .detail-notes {
       margin: 0;
       font-size: 13px;
-      color: var(--ya-text-secondary, #475569);
+      color: var(--st-text-secondary, #475569);
     }
     .detail-metrics {
       display: flex;
       flex-wrap: wrap;
       gap: 20px;
       padding-top: 6px;
-      border-top: 1px solid var(--ya-border-color, #e2e8f0);
+      border-top: 1px solid var(--st-border-color, #e2e8f0);
     }
     .detail-metrics > div {
       display: flex;
@@ -446,7 +446,7 @@ const COLUMN_TYPES: Record<string, ColumnTypeDef<Employee>> = {
       font-size: 11px;
       text-transform: uppercase;
       letter-spacing: 0.03em;
-      color: var(--ya-text-secondary, #64748b);
+      color: var(--st-text-secondary, #64748b);
     }
     .metric-val {
       font-size: 13.5px;
@@ -481,7 +481,7 @@ export class AppComponent {
   readonly globalSearchConfig = {
     placeholder: 'Search name, team, role, manager, office, department, notes…',
   };
-  readonly csvExportConfig = { fileName: 'ya-grid-employees.csv' };
+  readonly csvExportConfig = { fileName: 'st-grid-employees.csv' };
   readonly pinnedSummaryConfig = { label: 'Summary', labelColId: 'name' };
   readonly pageSizeSelector = [10, 25, 50, 100];
 

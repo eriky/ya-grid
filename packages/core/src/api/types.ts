@@ -209,7 +209,7 @@ export type VanillaCellRendererFn<TData = Record<string, unknown>, TValue = unkn
 
 export type CellRenderer<TData = Record<string, unknown>, TValue = unknown> =
   | VanillaCellRendererFn<TData, TValue>
-  | (object & { readonly __yaFrameworkComponent?: unknown })
+  | (object & { readonly __stFrameworkComponent?: unknown })
   | (abstract new (
       ...args: any[]
     ) => any)
@@ -228,7 +228,7 @@ export type VanillaDetailCellRendererFn<TData = Record<string, unknown>> = (
 
 export type DetailCellRenderer<TData = Record<string, unknown>> =
   | VanillaDetailCellRendererFn<TData>
-  | (object & { readonly __yaFrameworkComponent?: unknown })
+  | (object & { readonly __stFrameworkComponent?: unknown })
   | (abstract new (
       ...args: any[]
     ) => any)
@@ -363,7 +363,7 @@ export interface ComponentMountAdapter {
   /**
    * Whether the adapter mounts this custom editor. `editor` is the component (from
    * `{ component }` or `GridOptions.cellEditors`), or `undefined` for a name that is only
-   * known to the adapter (e.g. an Angular `yaEditor` template).
+   * known to the adapter (e.g. an Angular `stEditor` template).
    */
   canMountEditor?: (editor: unknown, name: string | undefined) => boolean;
   mountEditor?: (
@@ -390,7 +390,7 @@ export type CellEditorType = 'text' | 'number' | 'select' | 'date' | 'checkbox';
  * Which editor a cell uses:
  * - a built-in {@link CellEditorType};
  * - the name of a custom editor registered in `GridOptions.cellEditors` (or, in
- *   `@ya-grid/angular`, an `<ng-template yaEditor="name">`; in `@ya-grid/vue`, an
+ *   `@stramien/angular`, an `<ng-template stEditor="name">`; in `@stramien/vue`, an
  *   `#editor-name` slot);
  * - `{ component }`: a custom editor given directly (a framework component, or in vanilla
  *   TypeScript a {@link VanillaCellEditorFn}).
@@ -477,7 +477,7 @@ export interface VanillaCellEditorInstance {
 }
 
 /**
- * A plain DOM custom editor. In `@ya-grid/react` and `@ya-grid/vue`, wrap it in
+ * A plain DOM custom editor. In `@stramien/react` and `@stramien/vue`, wrap it in
  * `vanillaRenderer()` (or `markVanillaRenderer()`) so it is not mounted as a component.
  */
 export type VanillaCellEditorFn<TData = Record<string, unknown>, TValue = unknown> = (
@@ -908,7 +908,7 @@ export interface GridEventMap<TData = Record<string, unknown>> {
   treeExpansionChanged: TreeExpansionChangedEvent<TData>;
 }
 
-/** Top-level configuration options for `createGrid()`, `<ya-grid>`, and `<YaGrid>`. */
+/** Top-level configuration options for `createGrid()`, `<stramien-grid>`, and `<StramienGrid>`. */
 export interface GridOptions<TData = Record<string, unknown>> {
   rowData: TData[];
   columnDefs: ColumnDefItem<TData>[];

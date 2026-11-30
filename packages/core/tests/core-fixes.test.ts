@@ -26,7 +26,7 @@ afterEach(() => {
 
 function summaryText(el: HTMLElement, colId: string): string | null {
   const cell = el.querySelector(
-    `.ya-pinned-bottom-root .ya-row-pinned-summary [data-ya-col-id="${colId}"]`,
+    `.st-pinned-bottom-root .st-row-pinned-summary [data-st-col-id="${colId}"]`,
   );
   return cell?.textContent ?? null;
 }
@@ -200,16 +200,16 @@ describe('updateOptions', () => {
   it('re-renders the toolbar when toolbar options change after creation', () => {
     const el = host();
     const api = createGrid(el, { columnDefs: [{ field: 'n' }], rowData: [{ n: 'a' }] });
-    const toolbar = el.querySelector('.ya-toolbar') as HTMLElement;
+    const toolbar = el.querySelector('.st-toolbar') as HTMLElement;
     expect(toolbar.hidden).toBe(true);
     api.updateOptions({ globalSearch: true });
     expect(toolbar.hidden).toBe(false);
-    const searchBox = () => toolbar.querySelector('.ya-search-box') as HTMLElement;
+    const searchBox = () => toolbar.querySelector('.st-search-box') as HTMLElement;
     expect(searchBox().hidden).toBe(false);
     api.updateOptions({ globalSearch: false, columnChooser: true });
     expect(toolbar.hidden).toBe(false);
     expect(searchBox().hidden).toBe(true);
-    expect((toolbar.querySelector('.ya-column-chooser-btn') as HTMLElement).hidden).toBe(false);
+    expect((toolbar.querySelector('.st-column-chooser-btn') as HTMLElement).hidden).toBe(false);
     api.destroy();
   });
 
@@ -294,7 +294,7 @@ describe('copy to clipboard', () => {
     process.on('unhandledRejection', unhandled);
     const el = host();
     const api = createGrid(el, { columnDefs: [{ field: 'n' }], rowData: [{ n: 'a' }] });
-    const cell = el.querySelector('[data-ya-row-index="0"][data-ya-col-id="n"]') as HTMLElement;
+    const cell = el.querySelector('[data-st-row-index="0"][data-st-col-id="n"]') as HTMLElement;
     cell.focus();
     cell.dispatchEvent(new KeyboardEvent('keydown', { key: 'c', ctrlKey: true, bubbles: true }));
     await new Promise((r) => setTimeout(r, 10));
@@ -345,7 +345,7 @@ describe('date editor', () => {
       rowData: [row],
     });
     api.startEditingCell({ rowId: '0', colId: 'd' });
-    const input = el.querySelector('.ya-cell-editor-input') as HTMLInputElement;
+    const input = el.querySelector('.st-cell-editor-input') as HTMLInputElement;
     expect(input.type).toBe('date');
     expect(input.value).toBe('2024-01-15');
     input.value = '2024-02-01';
@@ -380,10 +380,10 @@ describe('row height token in other units', () => {
     const el = host();
     const rows = Array.from({ length: 500 }, (_, i) => ({ id: i }));
     const api = createGrid(el, { columnDefs: [{ field: 'id' }], rowData: rows });
-    (el.querySelector('.ya-grid') as HTMLElement).style.setProperty('--ya-row-height', '2.5rem');
+    (el.querySelector('.st-grid') as HTMLElement).style.setProperty('--st-row-height', '2.5rem');
     api.refreshCells();
-    const center = el.querySelector('.ya-body-center-inner') as HTMLElement;
-    const rendered = center.querySelectorAll('.ya-row').length;
+    const center = el.querySelector('.st-body-center-inner') as HTMLElement;
+    const rendered = center.querySelectorAll('.st-row').length;
     // jsdom has no layout, so the configured 40px is used rather than 2.5px
     expect(center.style.paddingBottom).toBe(`${(500 - rendered) * 40}px`);
     api.destroy();

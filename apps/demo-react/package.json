@@ -9,8 +9,8 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@ya-grid/core": "workspace:*",
-    "@ya-grid/react": "workspace:*",
+    "@stramien/core": "workspace:*",
+    "@stramien/react": "workspace:*",
     "react": "^19.1.0",
     "react-dom": "^19.1.0"
   },

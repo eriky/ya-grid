@@ -28,7 +28,7 @@ function setup(rows: Row[], extra: Parameters<typeof relativeTimeColumn>[0] = {}
     getRowId: ({ data }) => String(data.id),
   });
   const cell = (id: number, col = 'seen') =>
-    el.querySelector<HTMLElement>(`.ya-row[data-ya-row-id="${id}"] [data-ya-col-id="${col}"]`)!;
+    el.querySelector<HTMLElement>(`.st-row[data-st-row-id="${id}"] [data-st-col-id="${col}"]`)!;
   return { el, api, cell };
 }
 
@@ -71,7 +71,7 @@ describe('formatRelativeTime', () => {
 describe('relativeTimeColumn', () => {
   it('shows the relative time, with the exact time as tooltip', () => {
     const { cell } = setup([{ id: 1, name: 'a', seen: NOW - 5 * MIN }], { locale: 'en-US' });
-    const span = cell(1).querySelector<HTMLElement>('.ya-relative-time')!;
+    const span = cell(1).querySelector<HTMLElement>('.st-relative-time')!;
     expect(span.textContent).toBe('5 minutes ago');
     expect(span.title).toBe(
       new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeStyle: 'short' }).format(

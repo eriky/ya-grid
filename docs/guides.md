@@ -1,6 +1,6 @@
 # Feature Guides
 
-Practical recipes for wiring up YA-Grid's core features. Every pattern below works identically across Vanilla TypeScript, Angular, and React.
+Practical recipes for wiring up Stramien's core features. Every pattern below works identically across Vanilla TypeScript, Angular, and React.
 
 ---
 
@@ -77,18 +77,18 @@ The grid keeps the keyboard: `Enter` commits, `Escape` cancels, `Tab` commits an
 Angular, as a template or a component:
 
 ```html
-<ya-grid [rowData]="settings()" [columnDefs]="columnDefs">
-  <ng-template yaEditor="tags" let-p>
+<stramien-grid [rowData]="settings()" [columnDefs]="columnDefs">
+  <ng-template stEditor="tags" let-p>
     <app-tags-input [value]="p.value" (valueChange)="p.setValue($event)" />
   </ng-template>
-</ya-grid>
+</stramien-grid>
 ```
 
 The template context (`let-p`: `value`, `setValue`, `stopEditing`, `data`, `editorParams`, …) is loosely typed, because one template can serve rows of any type. For a fully typed editor, use a component:
 
 ```ts
 // [cellEditors]="{ tags: TagsEditorComponent }", with a `params` input or field
-export class TagsEditorComponent implements YaCellEditorComponent<Setting, string[]> {
+export class TagsEditorComponent implements StCellEditorComponent<Setting, string[]> {
   params?: CellEditorComponentParams<Setting, string[]>;
 }
 ```
@@ -99,7 +99,7 @@ React (props are the params):
 function TagsEditor({ value, setValue }: CellEditorComponentParams<Setting, string[]>) {
   return <TagsInput autoFocus value={value} onChange={setValue} />;
 }
-<YaGrid cellEditors={{ tags: TagsEditor }} /* ... */ />
+<StramienGrid cellEditors={{ tags: TagsEditor }} /* ... */ />
 ```
 
 Vue: a component in `cellEditors` (declare the params you use as props), or an `#editor-tags` scoped slot.
@@ -151,7 +151,7 @@ api.applyTransaction({
 });
 ```
 
-Either way, YA-Grid patches the changed cells in place without stealing focus from active inputs, filters or editors, keeps the scroll position, flashes updated values directionally (green up / red down for numbers) and recomputes `pinnedBottomSummary` and group aggregates.
+Either way, Stramien patches the changed cells in place without stealing focus from active inputs, filters or editors, keeps the scroll position, flashes updated values directionally (green up / red down for numbers) and recomputes `pinnedBottomSummary` and group aggregates.
 
 When an update changes more than 20,000 cells, the grid stops listing them and renders every visible cell again instead, still in place and without flashes. Flashing that many cells tells the user nothing, and listing the changes of a large data set costs more than redrawing the rows on screen.
 
@@ -177,7 +177,7 @@ When any field of a row changes (or the row is replaced by a new object), cells 
 Some cells change while their data does not, such as a "5 minutes ago" label. For relative times, use the `relativeTimeColumn()` preset:
 
 ```ts
-import { relativeTimeColumn } from '@ya-grid/core';
+import { relativeTimeColumn } from '@stramien/core';
 
 { field: 'lastSeen', headerName: 'Laatst gezien', ...relativeTimeColumn({ locale: 'nl' }) }
 ```
@@ -230,25 +230,25 @@ const serverDatasource: ServerSideDatasource<Employee> = {
 
 Enable `masterDetail: true` to add a pinned-left expand chevron column and full-width collapsible detail panels.
 
-### Angular (`<ng-template yaDetail>`)
+### Angular (`<ng-template stDetail>`)
 
-Pass your rows signal/array to `[yaDetail]` for strict Angular template type inference (`let-emp` is automatically typed as `Employee`):
+Pass your rows signal/array to `[stDetail]` for strict Angular template type inference (`let-emp` is automatically typed as `Employee`):
 
 ```html
-<ya-grid [rowData]="employees()" [columnDefs]="columnDefs" [masterDetail]="true">
-  <ng-template [yaDetail]="employees()" let-emp>
+<stramien-grid [rowData]="employees()" [columnDefs]="columnDefs" [masterDetail]="true">
+  <ng-template [stDetail]="employees()" let-emp>
     <div class="detail-card">
       <strong>{{ emp.name }}</strong> — {{ emp.role }}
       <p>{{ emp.notes }}</p>
     </div>
   </ng-template>
-</ya-grid>
+</stramien-grid>
 ```
 
 ### React (Portal renderer — preserves React Context)
 
 ```tsx
-<YaGrid
+<StramienGrid
   rowData={employees}
   columnDefs={columnDefs}
   masterDetail
@@ -264,14 +264,14 @@ Pass your rows signal/array to `[yaDetail]` for strict Angular template type inf
 ### Vue 3 (`#detail` Scoped Slot — preserves Pinia, Router & `provide`/`inject`)
 
 ```vue
-<YaGrid :row-data="employees" :column-defs="columnDefs" :master-detail="true">
+<StramienGrid :row-data="employees" :column-defs="columnDefs" :master-detail="true">
   <template #detail="{ data }">
     <div class="detail-card">
       <strong>{{ data.name }}</strong> — {{ data.role }}
       <p>{{ data.notes }}</p>
     </div>
   </template>
-</YaGrid>
+</StramienGrid>
 ```
 
 ### Vanilla TypeScript
@@ -427,19 +427,19 @@ Every text the grid shows or announces can be replaced with `localeText`. Keys y
 Dutch, German, French and Spanish ship with the core package, in a separate entry point (grids that do not import one do not load it):
 
 ```ts
-import { de, es, fr, nl } from '@ya-grid/core/locales';
+import { de, es, fr, nl } from '@stramien/core/locales';
 
 createGrid(el, { localeText: nl });
 // Change a few texts of a translation:
 createGrid(el, { localeText: { ...nl, columns: 'Velden' } });
 ```
 
-The same import works with the Angular, React and Vue packages (install `@ya-grid/core` next to them, as for the stylesheet), e.g. `<ya-grid [localeText]="nl">`. The translations use singular and plural forms where a count is shown (`1 rij`, `2 rijen`). `plural(singular, plural, countKey?)` from the same entry point builds such a text for your own translations.
+The same import works with the Angular, React and Vue packages (install `@stramien/core` next to them, as for the stylesheet), e.g. `<stramien-grid [localeText]="nl">`. The translations use singular and plural forms where a count is shown (`1 rij`, `2 rijen`). `plural(singular, plural, countKey?)` from the same entry point builds such a text for your own translations.
 
 To write your own:
 
 ```ts
-import { createGrid, DEFAULT_LOCALE_TEXT, type LocaleText } from '@ya-grid/core';
+import { createGrid, DEFAULT_LOCALE_TEXT, type LocaleText } from '@stramien/core';
 
 const pt: LocaleText = {
   columns: 'Colunas',
@@ -478,7 +478,7 @@ createGrid(el, {
   - The whole paste is one undo step, and `cellValueChanged` fires for each cell with `source: 'paste'`.
   - The pasted area stays selected.
 - A drag across cells does not also select or expand the row it ends on; Shift+click extends the cell block instead of selecting a range of rows (use the row checkboxes for that).
-- Style the block with `--ya-range-bg` and `--ya-range-border` (default: the accent colours).
+- Style the block with `--st-range-bg` and `--st-range-border` (default: the accent colours).
 
 ## 12. Row Grouping
 
@@ -531,7 +531,7 @@ api.setScrollPosition(position);
 
 These move to the row's page first when the grid is paginated, and return `false` when the row is not displayed: filtered out, inside a collapsed group, or (server-side) not on the loaded page. In page-scroll mode (`heightMode: 'content'`) they scroll the page or the scrolling ancestor, and keep the row clear of the sticky header. `top` is then how far the page has scrolled past the top of the grid's rows.
 
-For your own event handling, body rows carry `data-ya-row-id` (the row id, for `api.getRowNode(id)`) and `data-ya-row-index` (the displayed position on the page, from 0). Cells carry `data-ya-row-index`, `data-ya-col-id` and `data-ya-col-index`.
+For your own event handling, body rows carry `data-st-row-id` (the row id, for `api.getRowNode(id)`) and `data-st-row-index` (the displayed position on the page, from 0). Cells carry `data-st-row-index`, `data-st-col-id` and `data-st-col-index`.
 
 ## 14. Row Links
 

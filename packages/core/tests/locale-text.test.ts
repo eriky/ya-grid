@@ -68,7 +68,7 @@ function setup(options: Partial<GridOptions<Row>> = {}) {
     ...options,
   });
   const text = (sel: string) => el.querySelector<HTMLElement>(sel)?.textContent ?? null;
-  const live = () => text('.ya-sr-only[role="status"]');
+  const live = () => text('.st-sr-only[role="status"]');
   return { el, api, text, live };
 }
 
@@ -82,56 +82,56 @@ describe('formatLocaleText', () => {
 describe('localeText', () => {
   it('uses English by default', () => {
     const { el, text } = setup();
-    expect(text('.ya-column-chooser-btn')).toBe(DEFAULT_LOCALE_TEXT.columns);
-    expect(text('.ya-result-count')).toBe('3 rows');
-    expect(el.querySelector<HTMLInputElement>('.ya-search-input')!.placeholder).toBe(
+    expect(text('.st-column-chooser-btn')).toBe(DEFAULT_LOCALE_TEXT.columns);
+    expect(text('.st-result-count')).toBe('3 rows');
+    expect(el.querySelector<HTMLInputElement>('.st-search-input')!.placeholder).toBe(
       'Search all columns…',
     );
   });
 
   it('translates the toolbar, header, pagination and announcements', () => {
     const { el, api, text, live } = setup({ localeText: NL });
-    expect(text('.ya-column-chooser-btn')).toBe('Kolommen');
-    expect(text('.ya-export-csv-btn')).toBe('CSV exporteren');
-    expect(text('.ya-result-count')).toBe('3 rijen');
-    expect(el.querySelector<HTMLInputElement>('.ya-search-input')!.placeholder).toBe('Zoeken…');
-    expect(el.querySelector('.ya-menu-btn')!.getAttribute('aria-label')).toBe('Acties voor Naam');
+    expect(text('.st-column-chooser-btn')).toBe('Kolommen');
+    expect(text('.st-export-csv-btn')).toBe('CSV exporteren');
+    expect(text('.st-result-count')).toBe('3 rijen');
+    expect(el.querySelector<HTMLInputElement>('.st-search-input')!.placeholder).toBe('Zoeken…');
+    expect(el.querySelector('.st-menu-btn')!.getAttribute('aria-label')).toBe('Acties voor Naam');
     expect(el.querySelector('[aria-label="Eerste pagina"]')).toBeTruthy();
     expect(el.textContent).toContain('Pagina 1 van 2');
 
-    el.querySelector<HTMLButtonElement>('.ya-header-sort-btn')!.click();
+    el.querySelector<HTMLButtonElement>('.st-header-sort-btn')!.click();
     expect(live()).toBe('Gesorteerd op Naam, oplopend, 3 rijen');
 
     api.setQuickFilter('Anna');
-    expect(text('.ya-result-count')).toBe('1 van 3 rijen');
-    expect(text('.ya-clear-filters-btn')).toBe('Filters wissen');
+    expect(text('.st-result-count')).toBe('1 van 3 rijen');
+    expect(text('.st-clear-filters-btn')).toBe('Filters wissen');
   });
 
   it('accepts function values (e.g. for plurals)', () => {
     const { text } = setup({
       localeText: { rowCount: ({ count }) => (count === '1' ? '1 row' : `${count} rows!`) },
     });
-    expect(text('.ya-result-count')).toBe('3 rows!');
+    expect(text('.st-result-count')).toBe('3 rows!');
   });
 
   it('translates the filter popover and the blank label, keeping the filter model key', () => {
     const { el, api } = setup({ localeText: NL });
-    el.querySelector<HTMLButtonElement>('.ya-filter-btn')!.click();
-    const popover = el.querySelector<HTMLElement>('.ya-popover')!;
+    el.querySelector<HTMLButtonElement>('.st-filter-btn')!.click();
+    const popover = el.querySelector<HTMLElement>('.st-popover')!;
     expect(popover.textContent).toContain('Filter: Naam');
     expect([...popover.querySelectorAll('option')].map((o) => o.textContent)).toContain('Bevat');
     expect(popover.textContent).toContain('Toepassen');
 
     // Set filter on Team: "(Leeg)" is shown, the model keeps "(Blank)"
-    el.querySelectorAll<HTMLButtonElement>('.ya-filter-btn')[1]!.click();
-    const setPopover = el.querySelector<HTMLElement>('.ya-popover')!;
+    el.querySelectorAll<HTMLButtonElement>('.st-filter-btn')[1]!.click();
+    const setPopover = el.querySelector<HTMLElement>('.st-popover')!;
     expect(setPopover.textContent).toContain('(Alles)');
     expect(setPopover.textContent).toContain('(Leeg)');
     expect(setPopover.textContent).not.toContain('(Blank)');
 
     api.setColumnFilter('team', { filterType: 'set', values: ['(Blank)'] });
     expect(api.getFilteredRowCount()).toBe(1);
-    const floating = el.querySelector<HTMLSelectElement>('.ya-floating-select')!;
+    const floating = el.querySelector<HTMLSelectElement>('.st-floating-select')!;
     const labels = [...floating.options].map((o) => o.textContent);
     expect(labels[0]).toBe('Alle');
     expect(labels).toContain('(Leeg)');
@@ -140,19 +140,19 @@ describe('localeText', () => {
 
   it('translates the column menu', () => {
     const { el } = setup({ localeText: NL });
-    el.querySelector<HTMLButtonElement>('.ya-menu-btn')!.click();
-    expect(el.querySelector('.ya-popover')!.textContent).toContain('Kolom verbergen');
+    el.querySelector<HTMLButtonElement>('.st-menu-btn')!.click();
+    expect(el.querySelector('.st-popover')!.textContent).toContain('Kolom verbergen');
   });
 
   it('applies a new localeText at runtime, including the toolbar and pagination', () => {
     const { el, api, text } = setup();
-    expect(text('.ya-column-chooser-btn')).toBe('Columns');
+    expect(text('.st-column-chooser-btn')).toBe('Columns');
     api.updateOptions({ localeText: NL });
-    expect(text('.ya-column-chooser-btn')).toBe('Kolommen');
-    expect(text('.ya-result-count')).toBe('3 rijen');
+    expect(text('.st-column-chooser-btn')).toBe('Kolommen');
+    expect(text('.st-result-count')).toBe('3 rijen');
     expect(el.querySelector('[aria-label="Eerste pagina"]')).toBeTruthy();
-    expect(el.querySelectorAll('.ya-toolbar .ya-search-input')).toHaveLength(1);
-    expect(el.querySelectorAll('.ya-page-btn')).toHaveLength(4);
+    expect(el.querySelectorAll('.st-toolbar .st-search-input')).toHaveLength(1);
+    expect(el.querySelectorAll('.st-page-btn')).toHaveLength(4);
   });
 
   it('translates row grouping: the blank group and the column menu items', () => {
@@ -170,11 +170,11 @@ describe('localeText', () => {
       pagination: false,
     });
     const groupCells = [
-      ...el.querySelectorAll('.ya-row-tree-group [data-ya-col-id="name"] .ya-tree-content'),
+      ...el.querySelectorAll('.st-row-tree-group [data-st-col-id="name"] .st-tree-content'),
     ];
     expect(groupCells.map((c) => c.textContent?.trim())).toContain('(Leeg)');
-    el.querySelectorAll<HTMLButtonElement>('.ya-menu-btn')[1]!.click();
-    const menu = el.querySelector('.ya-popover')!.textContent ?? '';
+    el.querySelectorAll<HTMLButtonElement>('.st-menu-btn')[1]!.click();
+    const menu = el.querySelector('.st-popover')!.textContent ?? '';
     expect(menu).toContain('Groeperen op Score');
     expect(menu).toContain('Niet groeperen op Team');
   });
@@ -186,7 +186,7 @@ describe('localeText', () => {
       ariaLabel: 'Mijn grid',
       rowData: [],
     });
-    expect(el.querySelector<HTMLInputElement>('.ya-search-input')!.placeholder).toBe('Eigen tekst');
+    expect(el.querySelector<HTMLInputElement>('.st-search-input')!.placeholder).toBe('Eigen tekst');
     expect(el.querySelector('[aria-label="Mijn grid"]')).toBeTruthy();
     expect(el.textContent).toContain('Geen rijen');
   });

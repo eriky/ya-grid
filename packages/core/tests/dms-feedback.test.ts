@@ -33,7 +33,7 @@ function setup(options: Partial<GridOptions<Row>> = {}, viewportHeight = 400) {
     virtualization: { enabled: true, overscan: 4, threshold: 50 },
     ...options,
   });
-  const viewport = el.querySelector('.ya-body-viewport') as HTMLDivElement;
+  const viewport = el.querySelector('.st-body-viewport') as HTMLDivElement;
   Object.defineProperty(viewport, 'clientHeight', { value: viewportHeight, configurable: true });
   const scrollTo = (top: number) => {
     // Run the frame the scroll schedules once the handler has stored its id
@@ -49,10 +49,10 @@ function setup(options: Partial<GridOptions<Row>> = {}, viewportHeight = 400) {
   };
   scrollTo(0);
   const cell = (rowId: number | string, colId: string) =>
-    el.querySelector<HTMLElement>(`.ya-row[data-ya-row-id="${rowId}"] [data-ya-col-id="${colId}"]`);
+    el.querySelector<HTMLElement>(`.st-row[data-st-row-id="${rowId}"] [data-st-col-id="${colId}"]`);
   const renderedIds = () =>
-    [...el.querySelectorAll<HTMLElement>('.ya-body-center-inner .ya-row')].map(
-      (r) => r.dataset.yaRowId,
+    [...el.querySelectorAll<HTMLElement>('.st-body-center-inner .st-row')].map(
+      (r) => r.dataset.stRowId,
     );
   return { el, api, viewport, scrollTo, cell, renderedIds };
 }
@@ -141,10 +141,10 @@ describe('refreshCells', () => {
   it('leaves the cell being edited alone', () => {
     const { el, api } = setup({ defaultColDef: { editable: true } });
     api.startEditingCell({ rowId: '1', colId: 'name' });
-    const input = el.querySelector('.ya-cell-editor-input') as HTMLInputElement;
+    const input = el.querySelector('.st-cell-editor-input') as HTMLInputElement;
     input.value = 'typing';
     api.refreshCells();
-    expect(el.querySelector('.ya-cell-editor-input')).toBe(input);
+    expect(el.querySelector('.st-cell-editor-input')).toBe(input);
     expect(input.value).toBe('typing');
   });
 });
@@ -175,8 +175,8 @@ describe('row index attribute', () => {
   it('is on body rows and follows the displayed order', () => {
     const { el, api } = setup({ rowData: makeRows(5) });
     const indexOf = (id: number) =>
-      el.querySelector<HTMLElement>(`.ya-body-center-inner .ya-row[data-ya-row-id="${id}"]`)!
-        .dataset.yaRowIndex;
+      el.querySelector<HTMLElement>(`.st-body-center-inner .st-row[data-st-row-id="${id}"]`)!
+        .dataset.stRowIndex;
     expect(indexOf(0)).toBe('0');
     expect(indexOf(4)).toBe('4');
     api.setSortModel([{ colId: 'n', sort: 'desc' }]);
@@ -191,19 +191,19 @@ describe('getRowHeight', () => {
   it('sizes each row from its data', () => {
     const { el } = setup({ getRowHeight: ({ data }) => tall(data) });
     const row = (id: number) =>
-      el.querySelector<HTMLElement>(`.ya-body-center-inner .ya-row[data-ya-row-id="${id}"]`)!;
-    expect(row(0).style.getPropertyValue('--ya-row-height')).toBe('120px');
-    expect(row(1).style.getPropertyValue('--ya-row-height')).toBe('');
+      el.querySelector<HTMLElement>(`.st-body-center-inner .st-row[data-st-row-id="${id}"]`)!;
+    expect(row(0).style.getPropertyValue('--st-row-height')).toBe('120px');
+    expect(row(1).style.getPropertyValue('--st-row-height')).toBe('');
   });
 
   it('counts the heights in the scroll space and the scroll positions', () => {
     const { el, api, viewport } = setup({ getRowHeight: ({ data }) => tall(data) });
-    const center = el.querySelector('.ya-body-center-inner') as HTMLElement;
-    const rendered = center.querySelectorAll('.ya-row').length;
+    const center = el.querySelector('.st-body-center-inner') as HTMLElement;
+    const rendered = center.querySelectorAll('.st-row').length;
     const pad = Number.parseFloat(center.style.paddingBottom);
     // 100 rows of 120px and 900 of 40px in all; the rendered ones are not in the padding
-    const renderedHeight = [...center.querySelectorAll<HTMLElement>('.ya-row')].reduce(
-      (sum, r) => sum + (Number(r.dataset.yaRowId) % 10 === 0 ? 120 : 40),
+    const renderedHeight = [...center.querySelectorAll<HTMLElement>('.st-row')].reduce(
+      (sum, r) => sum + (Number(r.dataset.stRowId) % 10 === 0 ? 120 : 40),
       0,
     );
     expect(rendered).toBeGreaterThan(0);
@@ -218,8 +218,8 @@ describe('getRowHeight', () => {
       rowData: makeRows(3),
       getRowHeight: ({ data }) => [undefined, 0, Number.NaN][data.id],
     });
-    for (const r of el.querySelectorAll<HTMLElement>('.ya-body-center-inner .ya-row')) {
-      expect(r.style.getPropertyValue('--ya-row-height')).toBe('');
+    for (const r of el.querySelectorAll<HTMLElement>('.st-body-center-inner .st-row')) {
+      expect(r.style.getPropertyValue('--st-row-height')).toBe('');
     }
   });
 });
@@ -293,9 +293,9 @@ describe('sticky header in a padded scroll container', () => {
       rowData: makeRows(5),
       heightMode: 'content',
     });
-    const root = el.querySelector<HTMLElement>('.ya-grid')!;
-    expect(root.style.getPropertyValue('--ya-sticky-inset')).toBe('40px');
+    const root = el.querySelector<HTMLElement>('.st-grid')!;
+    expect(root.style.getPropertyValue('--st-sticky-inset')).toBe('40px');
     api.updateOptions({ stickyHeader: false });
-    expect(root.style.getPropertyValue('--ya-sticky-inset')).toBe('');
+    expect(root.style.getPropertyValue('--st-sticky-inset')).toBe('');
   });
 });

@@ -22,7 +22,7 @@ const key = (target: Element, k: string, init: KeyboardEventInit = {}) =>
 
 function bodyCell(el: HTMLElement, rowId: string, colId: string): HTMLElement {
   return el.querySelector(
-    `.ya-row[data-ya-row-id="${rowId}"] .ya-cell[data-ya-col-id="${colId}"]`,
+    `.st-row[data-st-row-id="${rowId}"] .st-cell[data-st-col-id="${colId}"]`,
   ) as HTMLElement;
 }
 
@@ -52,14 +52,14 @@ describe('computeVirtualRange', () => {
 });
 
 describe('virtualization row height', () => {
-  it('uses --ya-row-height when a theme overrides it', () => {
+  it('uses --st-row-height when a theme overrides it', () => {
     const el = host();
     const rows = Array.from({ length: 500 }, (_, i) => ({ id: i }));
     const api = createGrid(el, { columnDefs: [{ field: 'id' }], rowData: rows });
-    (el.querySelector('.ya-grid') as HTMLElement).style.setProperty('--ya-row-height', '25px');
+    (el.querySelector('.st-grid') as HTMLElement).style.setProperty('--st-row-height', '25px');
     api.refreshCells();
-    const center = el.querySelector('.ya-body-center-inner') as HTMLElement;
-    const rendered = center.querySelectorAll('.ya-row').length;
+    const center = el.querySelector('.st-body-center-inner') as HTMLElement;
+    const rendered = center.querySelectorAll('.st-row').length;
     expect(center.style.paddingBottom).toBe(`${(500 - rendered) * 25}px`);
     api.destroy();
   });
@@ -79,7 +79,7 @@ describe('select editor', () => {
       onCellValueChanged,
     });
     api.startEditingCell({ rowId: '0', colId: 'status' });
-    const select = el.querySelector('.ya-cell-editor-select') as HTMLSelectElement;
+    const select = el.querySelector('.st-cell-editor-select') as HTMLSelectElement;
     expect(select.value).toBe('');
     select.dispatchEvent(new Event('blur'));
     expect(onCellValueChanged).not.toHaveBeenCalled();
@@ -96,7 +96,7 @@ describe('select editor', () => {
       rowData: [{ status: 'Open' }, { status: null }],
     });
     api.startEditingCell({ rowId: '0', colId: 'status' });
-    const select = el.querySelector('.ya-cell-editor-select') as HTMLSelectElement;
+    const select = el.querySelector('.st-cell-editor-select') as HTMLSelectElement;
     expect([...select.options].map((o) => o.value)).toEqual(['Open']);
     api.destroy();
   });
@@ -134,11 +134,11 @@ describe('editing across re-renders', () => {
       onCellValueChanged,
     });
     api.startEditingCell({ rowId: '2', colId: 'name' });
-    const input = el.querySelector('.ya-cell-editor-input') as HTMLInputElement;
+    const input = el.querySelector('.st-cell-editor-input') as HTMLInputElement;
     input.value = 'typed';
     // a row is added above: the row order changes, so the body is rebuilt
     api.applyTransaction({ add: [{ id: 3, name: 'c' }], addIndex: 0 });
-    const resumed = el.querySelector('.ya-cell-editor-input') as HTMLInputElement;
+    const resumed = el.querySelector('.st-cell-editor-input') as HTMLInputElement;
     expect(resumed).not.toBeNull();
     expect(resumed.value).toBe('typed');
     expect(document.activeElement).toBe(resumed);
@@ -156,7 +156,7 @@ describe('editing across re-renders', () => {
       rowData: [{ a: 1, b: 'x' }],
     });
     api.startEditingCell({ rowId: '0', colId: 'b' });
-    const input = el.querySelector('.ya-cell-editor-input') as HTMLInputElement;
+    const input = el.querySelector('.st-cell-editor-input') as HTMLInputElement;
     key(input, 'Tab');
     expect(document.activeElement).toBe(bodyCell(el, '0', 'b'));
     api.destroy();
@@ -172,7 +172,7 @@ describe('editing across re-renders', () => {
       onCellValueChanged,
     });
     api.startEditingCell({ rowId: '0', colId: 'name' });
-    const input = el.querySelector('.ya-cell-editor-input') as HTMLInputElement;
+    const input = el.querySelector('.st-cell-editor-input') as HTMLInputElement;
     input.value = 'changed';
     api.destroy();
     input.dispatchEvent(new Event('blur'));
@@ -186,13 +186,13 @@ describe('keyboard navigation', () => {
     const el = host();
     const rows = Array.from({ length: 1000 }, (_, i) => ({ id: i }));
     const api = createGrid(el, { columnDefs: [{ field: 'id' }], rowData: rows });
-    const first = el.querySelector('[data-ya-row-index="0"][data-ya-col-index="0"]') as HTMLElement;
+    const first = el.querySelector('[data-st-row-index="0"][data-st-col-index="0"]') as HTMLElement;
     first.focus();
     key(first, 'End', { ctrlKey: true });
-    const last = el.querySelector('[data-ya-row-index="999"][data-ya-col-index="0"]');
+    const last = el.querySelector('[data-st-row-index="999"][data-st-col-index="0"]');
     expect(last).not.toBeNull();
     expect(document.activeElement).toBe(last);
-    expect(el.querySelectorAll('.ya-body-viewport [tabindex="0"]').length).toBe(1);
+    expect(el.querySelectorAll('.st-body-viewport [tabindex="0"]').length).toBe(1);
     api.destroy();
   });
 
@@ -200,11 +200,11 @@ describe('keyboard navigation', () => {
     const el = host();
     const rows = Array.from({ length: 200 }, (_, i) => ({ id: i }));
     const api = createGrid(el, { columnDefs: [{ field: 'id' }], rowData: rows, rowHeight: 40 });
-    const first = el.querySelector('[data-ya-row-index="0"][data-ya-col-index="0"]') as HTMLElement;
+    const first = el.querySelector('[data-st-row-index="0"][data-st-col-index="0"]') as HTMLElement;
     first.focus();
     key(first, 'PageDown');
     const focused = document.activeElement as HTMLElement;
-    expect(Number(focused.dataset.yaRowIndex)).toBeGreaterThan(0);
+    expect(Number(focused.dataset.stRowIndex)).toBeGreaterThan(0);
     api.destroy();
   });
 });
@@ -228,7 +228,7 @@ describe('ARIA structure', () => {
     const surface = el.querySelector('[role="grid"]') as HTMLElement;
     // header (1) + pinned top (1) + 30 data rows
     expect(surface.getAttribute('aria-rowcount')).toBe('32');
-    const bodyRows = el.querySelectorAll('.ya-body-viewport [role="row"]');
+    const bodyRows = el.querySelectorAll('.st-body-viewport [role="row"]');
     expect(bodyRows.length).toBe(10);
     // first row of page 3 is data row 21 → after header and pinned row: 23
     expect(bodyRows[0]!.getAttribute('aria-rowindex')).toBe('23');
@@ -237,7 +237,7 @@ describe('ARIA structure', () => {
     for (const id of owned)
       expect(document.getElementById(id)?.getAttribute('role')).toBe('gridcell');
     expect(
-      el.querySelector('.ya-pinned-top-root [role="row"]')?.getAttribute('aria-rowindex'),
+      el.querySelector('.st-pinned-top-root [role="row"]')?.getAttribute('aria-rowindex'),
     ).toBe('2');
     api.destroy();
   });
@@ -254,7 +254,7 @@ describe('master-detail', () => {
       detailCellRenderer: () => 'details',
     });
     api.setRowExpanded('0', true);
-    const spacer = el.querySelector('.ya-detail-spacer') as HTMLElement;
+    const spacer = el.querySelector('.st-detail-spacer') as HTMLElement;
     expect(spacer.style.height).not.toBe('0px');
     api.destroy();
   });
@@ -269,7 +269,7 @@ describe('filters', () => {
       rowData: [{ n: 5 }, { n: 15 }, { n: 25 }],
     });
     api.setColumnFilter('n', { filterType: 'number', operator: 'greaterThan', value: 10 });
-    const input = el.querySelector('.ya-floating-input') as HTMLInputElement;
+    const input = el.querySelector('.st-floating-input') as HTMLInputElement;
     expect(input.value).toBe('>10');
     input.value = '>20';
     input.dispatchEvent(new Event('input'));
@@ -291,8 +291,8 @@ describe('filters', () => {
     });
     // 'Z' disappeared from the data; A and Z selected
     api.setColumnFilter('c', { filterType: 'set', values: ['A', 'Z'] });
-    (el.querySelector('.ya-filter-btn') as HTMLButtonElement).click();
-    const form = el.querySelector('.ya-popover form') as HTMLFormElement;
+    (el.querySelector('.st-filter-btn') as HTMLButtonElement).click();
+    const form = el.querySelector('.st-popover form') as HTMLFormElement;
     form.dispatchEvent(new Event('submit', { cancelable: true }));
     expect(api.getFilterModel().c).toEqual({ filterType: 'set', values: ['A'] });
     expect(api.getFilteredRowCount()).toBe(1);
@@ -304,7 +304,7 @@ describe('column resize', () => {
   it('stops resizing when the pointer is cancelled', () => {
     const el = host();
     const api = createGrid(el, { columnDefs: [{ field: 'a', width: 100 }], rowData: [{ a: 1 }] });
-    const handle = el.querySelector('.ya-resize-handle') as HTMLElement;
+    const handle = el.querySelector('.st-resize-handle') as HTMLElement;
     const ev = (type: string, clientX: number) =>
       new MouseEvent(type, { clientX, bubbles: true, cancelable: true });
     handle.dispatchEvent(ev('pointerdown', 0));
@@ -328,10 +328,10 @@ describe('horizontal scroll sync', () => {
       rowData: [{ a: 1, b: 2, c: 3 }],
     });
 
-    const bodyCenter = el.querySelector('.ya-body-center') as HTMLDivElement;
-    const hScroll = el.querySelector('.ya-hscroll-viewport') as HTMLDivElement;
-    const hScrollRoot = el.querySelector('.ya-hscroll') as HTMLDivElement;
-    const headerCenter = el.querySelector('.ya-header-root .ya-zone-center') as HTMLDivElement;
+    const bodyCenter = el.querySelector('.st-body-center') as HTMLDivElement;
+    const hScroll = el.querySelector('.st-hscroll-viewport') as HTMLDivElement;
+    const hScrollRoot = el.querySelector('.st-hscroll') as HTMLDivElement;
+    const headerCenter = el.querySelector('.st-header-root .st-zone-center') as HTMLDivElement;
     hScrollRoot.hidden = false;
 
     // Frame 1: user swipes bodyCenter to 50px

@@ -82,10 +82,10 @@ describe('Tier 2 Power Features', () => {
       getRowId: ({ data }) => String(data.id),
     });
 
-    const groupRoot = el.querySelector<HTMLElement>('.ya-header-groups-root')!;
+    const groupRoot = el.querySelector<HTMLElement>('.st-header-groups-root')!;
     expect(groupRoot.hidden).toBe(false);
 
-    const groupCells = Array.from(el.querySelectorAll<HTMLElement>('.ya-header-group-cell'));
+    const groupCells = Array.from(el.querySelectorAll<HTMLElement>('.st-header-group-cell'));
     const identityGroup = groupCells.find((c) => c.textContent === 'Identity')!;
     const workGroup = groupCells.find((c) => c.textContent === 'Work')!;
 
@@ -96,14 +96,14 @@ describe('Tier 2 Power Features', () => {
 
     // Resizing a child updates parent group width immediately
     api.setColumnWidth('salary', 180);
-    const updatedWork = Array.from(el.querySelectorAll<HTMLElement>('.ya-header-group-cell')).find(
+    const updatedWork = Array.from(el.querySelectorAll<HTMLElement>('.st-header-group-cell')).find(
       (c) => c.textContent === 'Work',
     )!;
     expect(updatedWork.style.width).toBe('500px'); // 120 + 180 + 200
 
     // Hiding a child shrinks parent group
     api.setColumnVisible('dept', false);
-    const shrunkWork = Array.from(el.querySelectorAll<HTMLElement>('.ya-header-group-cell')).find(
+    const shrunkWork = Array.from(el.querySelectorAll<HTMLElement>('.st-header-group-cell')).find(
       (c) => c.textContent === 'Work',
     )!;
     expect(shrunkWork.style.width).toBe('380px'); // 180 + 200
@@ -119,16 +119,16 @@ describe('Tier 2 Power Features', () => {
       getRowId: ({ data }) => String(data.id),
     });
 
-    const rows = el.querySelectorAll('.ya-body-center .ya-row');
+    const rows = el.querySelectorAll('.st-body-center .st-row');
     expect(rows.length).toBe(3);
     for (const r of rows) {
-      expect(r.classList.contains('ya-row-auto-height')).toBe(true);
+      expect(r.classList.contains('st-row-auto-height')).toBe(true);
     }
 
-    const notesCell = el.querySelector('.ya-cell[data-ya-col-id="notes"]')!;
-    const deptCell = el.querySelector('.ya-cell[data-ya-col-id="dept"]')!;
-    expect(notesCell.classList.contains('ya-cell-wrap')).toBe(true);
-    expect(deptCell.classList.contains('ya-cell-wrap')).toBe(false);
+    const notesCell = el.querySelector('.st-cell[data-st-col-id="notes"]')!;
+    const deptCell = el.querySelector('.st-cell[data-st-col-id="dept"]')!;
+    expect(notesCell.classList.contains('st-cell-wrap')).toBe(true);
+    expect(deptCell.classList.contains('st-cell-wrap')).toBe(false);
 
     api.destroy();
   });
@@ -153,7 +153,7 @@ describe('Tier 2 Power Features', () => {
 
     // Expand toggle button is rendered in the detail chevron column
     const firstToggle = el.querySelector<HTMLButtonElement>(
-      '.ya-row[data-ya-row-id="1"] .ya-detail-toggle-btn',
+      '.st-row[data-st-row-id="1"] .st-detail-toggle-btn',
     )!;
     expect(firstToggle).toBeTruthy();
     expect(firstToggle.getAttribute('aria-expanded')).toBe('false');
@@ -162,17 +162,17 @@ describe('Tier 2 Power Features', () => {
     firstToggle.click();
     expect(api.getExpandedRowIds()).toEqual(['1']);
     expect(onRowDetailToggled).toHaveBeenCalledWith(expect.objectContaining({ expanded: true }));
-    expect(el.querySelector('.ya-detail-row .custom-detail-box')?.textContent).toBe(
+    expect(el.querySelector('.st-detail-row .custom-detail-box')?.textContent).toBe(
       'Detail:Alice:100000',
     );
     // Spacers exist in both left and center zones to keep alignment locked
-    expect(el.querySelectorAll('.ya-detail-spacer[data-ya-detail-for="1"]').length).toBe(2);
+    expect(el.querySelectorAll('.st-detail-spacer[data-st-detail-for="1"]').length).toBe(2);
 
     // Collapse all cleans up detail panel and spacers
     api.collapseAllRows();
     expect(api.getExpandedRowIds()).toEqual([]);
-    expect(el.querySelector('.ya-detail-row')).toBeNull();
-    expect(el.querySelectorAll('.ya-detail-spacer')).toHaveLength(0);
+    expect(el.querySelector('.st-detail-row')).toBeNull();
+    expect(el.querySelectorAll('.st-detail-spacer')).toHaveLength(0);
 
     api.destroy();
   });
@@ -190,7 +190,7 @@ describe('Tier 2 Power Features', () => {
     });
 
     const nameCell = el.querySelector<HTMLElement>(
-      '.ya-row[data-ya-row-id="1"] .ya-cell[data-ya-col-id="name"]',
+      '.st-row[data-st-row-id="1"] .st-cell[data-st-col-id="name"]',
     )!;
     // Clicking the row expands details and does NOT select the row
     nameCell.click();
@@ -199,7 +199,7 @@ describe('Tier 2 Power Features', () => {
 
     // Clicking the selection checkbox selects the row without collapsing the detail panel
     const checkbox = el.querySelector<HTMLInputElement>(
-      '.ya-row[data-ya-row-id="1"] .ya-checkbox',
+      '.st-row[data-st-row-id="1"] .st-checkbox',
     )!;
     checkbox.click();
     expect(api.getSelectedRows()).toHaveLength(1);
@@ -226,34 +226,34 @@ describe('Tier 2 Power Features', () => {
     });
 
     // Pinned top row rendered
-    const topRoot = el.querySelector<HTMLElement>('.ya-pinned-top-root')!;
+    const topRoot = el.querySelector<HTMLElement>('.st-pinned-top-root')!;
     expect(topRoot.hidden).toBe(false);
-    expect(topRoot.querySelector('.ya-cell[data-ya-col-id="name"]')?.textContent).toBe('Target');
-    expect(topRoot.querySelector('.ya-cell[data-ya-col-id="salary"]')?.textContent).toBe(
+    expect(topRoot.querySelector('.st-cell[data-st-col-id="name"]')?.textContent).toBe('Target');
+    expect(topRoot.querySelector('.st-cell[data-st-col-id="salary"]')?.textContent).toBe(
       '$150,000',
     );
 
     // Auto-aggregated pinned bottom summary row: count=3, avg=(100k+80k+120k)/3 = 100k
-    const bottomRoot = el.querySelector<HTMLElement>('.ya-pinned-bottom-root')!;
+    const bottomRoot = el.querySelector<HTMLElement>('.st-pinned-bottom-root')!;
     expect(bottomRoot.hidden).toBe(false);
-    expect(bottomRoot.querySelector('.ya-cell[data-ya-col-id="id"]')?.textContent).toBe('3');
-    expect(bottomRoot.querySelector('.ya-cell[data-ya-col-id="name"]')?.textContent).toBe(
+    expect(bottomRoot.querySelector('.st-cell[data-st-col-id="id"]')?.textContent).toBe('3');
+    expect(bottomRoot.querySelector('.st-cell[data-st-col-id="name"]')?.textContent).toBe(
       'Total/Avg',
     );
-    expect(bottomRoot.querySelector('.ya-cell[data-ya-col-id="salary"]')?.textContent).toBe(
+    expect(bottomRoot.querySelector('.st-cell[data-st-col-id="salary"]')?.textContent).toBe(
       '$100,000',
     );
 
     // Filtering updates pinned bottom summary dynamically: Engineering only -> count=2, avg=$110,000
     api.setQuickFilter('Engineering');
-    expect(bottomRoot.querySelector('.ya-cell[data-ya-col-id="id"]')?.textContent).toBe('2');
-    expect(bottomRoot.querySelector('.ya-cell[data-ya-col-id="salary"]')?.textContent).toBe(
+    expect(bottomRoot.querySelector('.st-cell[data-st-col-id="id"]')?.textContent).toBe('2');
+    expect(bottomRoot.querySelector('.st-cell[data-st-col-id="salary"]')?.textContent).toBe(
       '$110,000',
     );
 
     // Live transaction updates pinned bottom summary dynamically
     api.applyTransaction({ update: [{ ...STAFF[0]!, salary: 140000 }] });
-    expect(bottomRoot.querySelector('.ya-cell[data-ya-col-id="salary"]')?.textContent).toBe(
+    expect(bottomRoot.querySelector('.st-cell[data-st-col-id="salary"]')?.textContent).toBe(
       '$130,000',
     );
 

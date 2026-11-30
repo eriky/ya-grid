@@ -1,4 +1,4 @@
-import '@ya-grid/core/styles.css';
+import '@stramien/core/styles.css';
 import './styles.css';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';

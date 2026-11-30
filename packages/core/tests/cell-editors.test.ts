@@ -98,7 +98,7 @@ function policyGrid(extra: Partial<GridOptions<Setting>> = {}) {
   });
   const cell = (rowId: string, colId = 'desired') =>
     el.querySelector<HTMLElement>(
-      `.ya-body-viewport .ya-row[data-ya-row-id="${rowId}"] .ya-cell[data-ya-col-id="${colId}"]`,
+      `.st-body-viewport .st-row[data-st-row-id="${rowId}"] .st-cell[data-st-col-id="${colId}"]`,
     )!;
   return { el, api, changes, cell };
 }
@@ -139,12 +139,12 @@ describe('per-row cell editors', () => {
   it('keeps group rows non-editable', () => {
     const { api, cell, el } = policyGrid();
     const groupId = el.querySelector<HTMLElement>(
-      '.ya-body-viewport .ya-row[data-ya-row-id^="__ya_tree_group__"]',
-    )!.dataset.yaRowId!;
-    expect(cell(groupId).classList.contains('ya-cell-editable')).toBe(false);
+      '.st-body-viewport .st-row[data-st-row-id^="__st_tree_group__"]',
+    )!.dataset.stRowId!;
+    expect(cell(groupId).classList.contains('st-cell-editable')).toBe(false);
     api.startEditingCell({ rowId: groupId, colId: 'desired' });
     expect(cell(groupId).querySelector('input, select')).toBeNull();
-    expect(cell(groupId).querySelector('.ya-cell-checkbox')).toBeNull();
+    expect(cell(groupId).querySelector('.st-cell-checkbox')).toBeNull();
     api.destroy();
   });
 
@@ -166,7 +166,7 @@ describe('checkbox cells', () => {
   it('show a checkbox that toggles on click without an edit state, with undo/redo', () => {
     const { api, changes, cell } = policyGrid();
     const id = 'security.requireEncryption';
-    const box = cell(id).querySelector<HTMLInputElement>('.ya-cell-checkbox')!;
+    const box = cell(id).querySelector<HTMLInputElement>('.st-cell-checkbox')!;
     expect(box).not.toBeNull();
     expect(box.checked).toBe(true);
     expect(box.getAttribute('aria-label')).toBe('Desired security.requireEncryption');
@@ -174,8 +174,8 @@ describe('checkbox cells', () => {
     box.click();
     expect(dataOf(api, id).desired).toBe(false);
     expect(changes.at(-1)).toEqual({ id, newValue: false, source: 'edit' });
-    expect(cell(id).classList.contains('ya-cell-editing')).toBe(false);
-    expect(cell(id).querySelector<HTMLInputElement>('.ya-cell-checkbox')!.checked).toBe(false);
+    expect(cell(id).classList.contains('st-cell-editing')).toBe(false);
+    expect(cell(id).querySelector<HTMLInputElement>('.st-cell-checkbox')!.checked).toBe(false);
     expect(document.activeElement).toBe(cell(id));
 
     expect(api.undoCellEditing()).toBe(true);
@@ -198,7 +198,7 @@ describe('checkbox cells', () => {
     key(cell(id), 'F2');
     expect(dataOf(api, id).desired).toBe(false);
     expect(onSelectionChanged).not.toHaveBeenCalled();
-    expect(cell(id).classList.contains('ya-cell-editing')).toBe(false);
+    expect(cell(id).classList.contains('st-cell-editing')).toBe(false);
     api.destroy();
   });
 
@@ -207,7 +207,7 @@ describe('checkbox cells', () => {
     const onCellClicked = vi.fn();
     const { api, cell } = policyGrid({ onRowClicked, onCellClicked });
     cell('security.requireEncryption')
-      .querySelector<HTMLInputElement>('.ya-cell-checkbox')!
+      .querySelector<HTMLInputElement>('.st-cell-checkbox')!
       .click();
     expect(onRowClicked).not.toHaveBeenCalled();
     expect(onCellClicked).not.toHaveBeenCalled();
@@ -221,9 +221,9 @@ describe('checkbox cells', () => {
       ],
     });
     const id = 'security.requireEncryption';
-    cell(id).querySelector<HTMLInputElement>('.ya-cell-checkbox')!.click();
+    cell(id).querySelector<HTMLInputElement>('.st-cell-checkbox')!.click();
     expect(dataOf(api, id).desired).toBe(true);
-    expect(cell(id).querySelector<HTMLInputElement>('.ya-cell-checkbox')!.checked).toBe(true);
+    expect(cell(id).querySelector<HTMLInputElement>('.st-cell-checkbox')!.checked).toBe(true);
     expect(el.querySelector('[aria-live]')?.textContent).toContain('Required');
     api.destroy();
   });
@@ -243,11 +243,11 @@ describe('checkbox cells', () => {
         },
       ],
     });
-    const c = el.querySelector<HTMLElement>('.ya-body-viewport .ya-cell[data-ya-col-id="on"]')!;
+    const c = el.querySelector<HTMLElement>('.st-body-viewport .st-cell[data-st-col-id="on"]')!;
     expect(c.textContent).toBe('no');
     c.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
     expect(rows[0]!.on).toBe(true);
-    expect(el.querySelector('.ya-body-viewport .ya-cell[data-ya-col-id="on"]')!.textContent).toBe(
+    expect(el.querySelector('.st-body-viewport .st-cell[data-st-col-id="on"]')!.textContent).toBe(
       'yes',
     );
     api.destroy();
@@ -256,11 +256,11 @@ describe('checkbox cells', () => {
   it('follow the row when a live update changes its value type', () => {
     const { api, cell } = policyGrid();
     const id = 'network.wifi.managedSsid';
-    expect(cell(id).querySelector('.ya-cell-checkbox')).toBeNull();
+    expect(cell(id).querySelector('.st-cell-checkbox')).toBeNull();
     api.applyTransaction({
       update: [{ path: ['network', 'wifi', 'managedSsid'], type: 'boolean', desired: true }],
     });
-    expect(cell(id).querySelector<HTMLInputElement>('.ya-cell-checkbox')?.checked).toBe(true);
+    expect(cell(id).querySelector<HTMLInputElement>('.st-cell-checkbox')?.checked).toBe(true);
     api.destroy();
   });
 });
@@ -319,7 +319,7 @@ describe('custom editors', () => {
     const input = cell(id).querySelector<HTMLInputElement>('input')!;
     input.value = 'Odido';
     key(input, 'Enter');
-    expect(cell(id).classList.contains('ya-cell-editing')).toBe(true);
+    expect(cell(id).classList.contains('st-cell-editing')).toBe(true);
     expect(params!.stopEditing()).toBe(true);
     expect(dataOf(api, id).desired).toEqual(['KPN', 'Odido']);
     api.destroy();
@@ -341,8 +341,8 @@ describe('custom editors', () => {
     input.value = '';
     input.dispatchEvent(new Event('input'));
     key(input, 'Enter');
-    expect(cell(id).querySelector('.ya-cell-editor-error')?.textContent).toBe('Pick one');
-    expect(cell(id).classList.contains('ya-cell-editing')).toBe(true);
+    expect(cell(id).querySelector('.st-cell-editor-error')?.textContent).toBe('Pick one');
+    expect(cell(id).classList.contains('st-cell-editing')).toBe(true);
     api.destroy();
   });
 
@@ -361,7 +361,7 @@ describe('custom editors', () => {
     api.stopEditing();
     expect(dataOf(api, id).desired).toEqual(['fixed']);
     expect(destroy).toHaveBeenCalledTimes(1);
-    expect(cell(id).classList.contains('ya-cell-editing')).toBe(false);
+    expect(cell(id).classList.contains('st-cell-editing')).toBe(false);
     api.destroy();
   });
 
@@ -475,7 +475,7 @@ describe('custom editors', () => {
     const { api, cell } = policyGrid({ cellEditors: {} });
     const id = 'network.sim.allowedCarriers';
     api.startEditingCell({ rowId: id, colId: 'desired' });
-    expect(cell(id).querySelector<HTMLInputElement>('input.ya-cell-editor-input')).not.toBeNull();
+    expect(cell(id).querySelector<HTMLInputElement>('input.st-cell-editor-input')).not.toBeNull();
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('Unknown cell editor "tags"'));
     warn.mockRestore();
     api.destroy();

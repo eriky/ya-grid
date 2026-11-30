@@ -112,7 +112,7 @@ export type {
   VanillaCellRendererFn,
   VanillaDetailCellRendererFn,
   VirtualizationConfig,
-} from '@ya-grid/core';
+} from '@stramien/core';
 export {
   actionsColumn,
   badgeColumn,
@@ -128,5 +128,5 @@ export {
   relativeTimeColumn,
   sparklineColumn,
   VANILLA_RENDERER_SYMBOL,
-} from '@ya-grid/core';
-export { vanillaRenderer, YaGrid, type YaGridProps } from './YaGrid.js';
+} from '@stramien/core';
+export { StramienGrid, type StramienGridProps, vanillaRenderer } from './StramienGrid.js';

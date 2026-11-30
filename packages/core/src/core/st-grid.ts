@@ -190,7 +190,7 @@ interface PendingCellChange<TData> {
   newValue: unknown;
 }
 
-export class YaGridCore<TData = Record<string, unknown>> {
+export class StramienGridCore<TData = Record<string, unknown>> {
   private options: GridOptions<TData>;
   private readonly eventBus = new EventBus<GridEventMap<TData>>();
   /** Selected block of body cells (`cellSelection`): fixed corner and moving corner. */
@@ -550,8 +550,8 @@ export class YaGridCore<TData = Record<string, unknown>> {
     this.rowGroupWarnings.add(reason);
     console.warn(
       reason === 'treeData'
-        ? 'YA-Grid: row grouping (ColDef.rowGroup) is ignored while treeData is on.'
-        : 'YA-Grid: row grouping (ColDef.rowGroup) needs the client-side row model; it is ignored with rowModelType "serverSide".',
+        ? 'Stramien: row grouping (ColDef.rowGroup) is ignored while treeData is on.'
+        : 'Stramien: row grouping (ColDef.rowGroup) needs the client-side row model; it is ignored with rowModelType "serverSide".',
     );
   }
 
@@ -669,14 +669,14 @@ export class YaGridCore<TData = Record<string, unknown>> {
 
   private buildPinnedTopRenderRows(): PinnedRenderRow<TData>[] {
     return this.pinnedTopRows.map((data, idx) => ({
-      id: `__ya_pinned_top_${idx}`,
+      id: `__st_pinned_top_${idx}`,
       data,
     }));
   }
 
   private buildPinnedBottomRenderRows(): PinnedRenderRow<TData>[] {
     const out: PinnedRenderRow<TData>[] = this.pinnedBottomRows.map((data, idx) => ({
-      id: `__ya_pinned_bottom_${idx}`,
+      id: `__st_pinned_bottom_${idx}`,
       data,
     }));
 
@@ -723,7 +723,7 @@ export class YaGridCore<TData = Record<string, unknown>> {
     }
 
     const dummyNode: RowNode<TData> = {
-      id: '__ya_auto_summary__',
+      id: '__st_auto_summary__',
       data: {} as TData,
       sourceIndex: -1,
       rowIndex: -1,
@@ -776,7 +776,7 @@ export class YaGridCore<TData = Record<string, unknown>> {
     }
 
     return {
-      id: '__ya_auto_summary__',
+      id: '__st_auto_summary__',
       formattedCells,
     };
   }
@@ -1504,7 +1504,7 @@ export class YaGridCore<TData = Record<string, unknown>> {
     this.eventBus.emit('rowClicked', payload);
 
     const target = event.target as HTMLElement | null;
-    if (target?.closest('button, a, input, select, textarea, .ya-cell-editing')) return;
+    if (target?.closest('button, a, input, select, textarea, .st-cell-editing')) return;
 
     // Ctrl/Cmd-click on a link row opens it in a new tab, as on the link itself
     if ((event.ctrlKey || event.metaKey) && !event.defaultPrevented) {
@@ -2549,7 +2549,7 @@ export class YaGridCore<TData = Record<string, unknown>> {
 
       exportDataAsCsv: (params?: CsvExportParams) => {
         const csv = this.api.getDataAsCsv(params);
-        downloadCsvFile(csv, params?.fileName ?? 'ya-grid-export.csv');
+        downloadCsvFile(csv, params?.fileName ?? 'export.csv');
       },
 
       setServerSideDatasource: (datasource: ServerSideDatasource<TData> | null) => {
@@ -2747,6 +2747,6 @@ export function createGrid<TData = Record<string, unknown>>(
   container: HTMLElement,
   options: GridOptions<TData>,
 ): GridApi<TData> {
-  const instance = new YaGridCore<TData>(container, options);
+  const instance = new StramienGridCore<TData>(container, options);
   return instance.api;
 }

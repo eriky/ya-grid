@@ -25,7 +25,7 @@ function setup(options: Partial<GridOptions<Row>> = {}) {
     ...options,
   });
   const cell = (id: number | string, col: string) =>
-    el.querySelector<HTMLElement>(`.ya-row[data-ya-row-id="${id}"] [data-ya-col-id="${col}"]`)!;
+    el.querySelector<HTMLElement>(`.st-row[data-st-row-id="${id}"] [data-st-col-id="${col}"]`)!;
   const names = () => api.getDisplayedRows().map((r) => r.data.name);
   return { el, api, cell, names };
 }
@@ -49,9 +49,9 @@ describe('dates in change detection', () => {
       rowData: [{ id: 1, name: 'a', seen: 1000 }],
     });
     api.setRowData([{ id: 1, name: 'a', seen: 1000 }]);
-    expect(el.querySelectorAll('[class*="ya-cell-flash"]')).toHaveLength(0);
+    expect(el.querySelectorAll('[class*="st-cell-flash"]')).toHaveLength(0);
     api.setRowData([{ id: 1, name: 'a', seen: 5000 }]);
-    expect(el.querySelector('[data-ya-col-id="when"].ya-cell-flash-up')).not.toBeNull();
+    expect(el.querySelector('[data-st-col-id="when"].st-cell-flash-up')).not.toBeNull();
   });
 });
 
@@ -156,7 +156,7 @@ describe('getRowHref', () => {
 
   it('shows the first column as a real link', () => {
     const { cell } = setup({ getRowHref: href });
-    const link = cell(1, 'name').querySelector('a.ya-row-link') as HTMLAnchorElement;
+    const link = cell(1, 'name').querySelector('a.st-row-link') as HTMLAnchorElement;
     expect(link.getAttribute('href')).toBe('/devices/1');
     expect(link.textContent).toBe('one');
     expect(link.tabIndex).toBe(-1);
@@ -177,9 +177,9 @@ describe('getRowHref', () => {
       groupDefaultExpanded: 1,
       getRowHref: href,
     });
-    const groupRow = grouped.el.querySelector('.ya-body-center-inner .ya-row-tree-group');
+    const groupRow = grouped.el.querySelector('.st-body-center-inner .st-row-tree-group');
     expect(groupRow?.querySelector('a')).toBeNull();
-    expect(grouped.cell(1, 'name').querySelector('a.ya-row-link')).not.toBeNull();
+    expect(grouped.cell(1, 'name').querySelector('a.st-row-link')).not.toBeNull();
     void el;
   });
 
@@ -232,7 +232,7 @@ describe('getRowHref', () => {
     const c = cell(1, 'name');
     c.focus();
     c.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
-    expect(el.querySelector('.ya-cell-editor-input')).not.toBeNull();
+    expect(el.querySelector('.st-cell-editor-input')).not.toBeNull();
     api.stopEditing(true);
   });
 });

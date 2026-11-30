@@ -14,21 +14,21 @@ import type {
   ComponentMountAdapter,
   DetailCellRendererParams,
   MountedComponentHandle,
-} from '@ya-grid/core';
-import type { YaCellTemplateContext } from './ya-cell.directive';
-import type { YaDetailTemplateContext } from './ya-detail.directive';
-import type { YaEditorTemplateContext } from './ya-editor.directive';
+} from '@stramien/core';
+import type { StCellTemplateContext } from './st-cell.directive';
+import type { StDetailTemplateContext } from './st-detail.directive';
+import type { StEditorTemplateContext } from './st-editor.directive';
 
-export interface YaCellRendererComponent<TData = Record<string, unknown>, TValue = unknown> {
+export interface StCellRendererComponent<TData = Record<string, unknown>, TValue = unknown> {
   params?: CellRendererParams<TData, TValue>;
 }
 
 /** A component used as a custom cell editor receives the editor params as `params`. */
-export interface YaCellEditorComponent<TData = Record<string, unknown>, TValue = unknown> {
+export interface StCellEditorComponent<TData = Record<string, unknown>, TValue = unknown> {
   params?: CellEditorComponentParams<TData, TValue>;
 }
 
-export interface YaDetailRendererComponent<TData = Record<string, unknown>> {
+export interface StDetailRendererComponent<TData = Record<string, unknown>> {
   params?: DetailCellRendererParams<TData>;
 }
 
@@ -56,20 +56,20 @@ function setParams(compRef: ComponentRef<unknown>, renderer: Type<unknown>, para
 }
 
 export class AngularMountAdapter implements ComponentMountAdapter {
-  private templateMap = new Map<string, TemplateRef<YaCellTemplateContext<any, any>>>();
-  private detailTemplate: TemplateRef<YaDetailTemplateContext<any>> | null = null;
-  private editorTemplateMap = new Map<string, TemplateRef<YaEditorTemplateContext<any, any>>>();
+  private templateMap = new Map<string, TemplateRef<StCellTemplateContext<any, any>>>();
+  private detailTemplate: TemplateRef<StDetailTemplateContext<any>> | null = null;
+  private editorTemplateMap = new Map<string, TemplateRef<StEditorTemplateContext<any, any>>>();
 
   constructor(
     private readonly appRef: ApplicationRef,
     private readonly envInjector: EnvironmentInjector,
   ) {}
 
-  setTemplates(map: Map<string, TemplateRef<YaCellTemplateContext<any, any>>>): void {
+  setTemplates(map: Map<string, TemplateRef<StCellTemplateContext<any, any>>>): void {
     this.templateMap = map;
   }
 
-  setEditorTemplates(map: Map<string, TemplateRef<YaEditorTemplateContext<any, any>>>): void {
+  setEditorTemplates(map: Map<string, TemplateRef<StEditorTemplateContext<any, any>>>): void {
     this.editorTemplateMap = map;
   }
 
@@ -87,7 +87,7 @@ export class AngularMountAdapter implements ComponentMountAdapter {
       ? this.editorTemplateMap.get(params.editorName)
       : undefined;
     if (templateRef) {
-      const context: YaEditorTemplateContext<any, any> = {
+      const context: StEditorTemplateContext<any, any> = {
         $implicit: params,
         params,
         value: params.value,
@@ -135,7 +135,7 @@ export class AngularMountAdapter implements ComponentMountAdapter {
     return { destroy: () => {} };
   }
 
-  setDetailTemplate(tpl: TemplateRef<YaDetailTemplateContext<any>> | null): void {
+  setDetailTemplate(tpl: TemplateRef<StDetailTemplateContext<any>> | null): void {
     this.detailTemplate = tpl;
   }
 
@@ -155,7 +155,7 @@ export class AngularMountAdapter implements ComponentMountAdapter {
     params: DetailCellRendererParams<any>,
   ): MountedComponentHandle {
     if (this.detailTemplate) {
-      const context: YaDetailTemplateContext<any> = {
+      const context: StDetailTemplateContext<any> = {
         $implicit: params.data,
         data: params.data,
         node: params.node,
@@ -218,7 +218,7 @@ export class AngularMountAdapter implements ComponentMountAdapter {
   ): MountedComponentHandle {
     const templateRef = this.templateMap.get(params.colDef.colId);
     if (templateRef) {
-      const context: YaCellTemplateContext<any, any> = {
+      const context: StCellTemplateContext<any, any> = {
         $implicit: params.value,
         value: params.value,
         formattedValue: params.formattedValue,

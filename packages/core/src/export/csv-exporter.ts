@@ -118,7 +118,7 @@ export function buildTsvString<TData>(
     .join('\n');
 }
 
-export function downloadCsvFile(csv: string, fileName = 'ya-grid-export.csv'): void {
+export function downloadCsvFile(csv: string, fileName = 'export.csv'): void {
   if (typeof document === 'undefined' || typeof Blob === 'undefined') return;
   const blob = new Blob([`\uFEFF${csv}`], { type: 'text/csv;charset=utf-8;' });
   const url = URL.createObjectURL(blob);

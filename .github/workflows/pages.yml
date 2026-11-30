@@ -37,16 +37,16 @@ jobs:
         run: pnpm build
 
       - name: Build Angular demo for GitHub Pages
-        run: pnpm --filter demo-angular exec ng build --base-href /ya-grid/angular/
+        run: pnpm --filter demo-angular exec ng build --base-href /stramien/angular/
 
       - name: Build React demo for GitHub Pages
-        run: pnpm --filter demo-react exec vite build --base=/ya-grid/react/
+        run: pnpm --filter demo-react exec vite build --base=/stramien/react/
 
       - name: Build Vue demo for GitHub Pages
-        run: pnpm --filter demo-vue exec vite build --base=/ya-grid/vue/
+        run: pnpm --filter demo-vue exec vite build --base=/stramien/vue/
 
       - name: Build Vanilla demo for GitHub Pages
-        run: pnpm --filter demo-vanilla exec vite build --base=/ya-grid/vanilla/
+        run: pnpm --filter demo-vanilla exec vite build --base=/stramien/vanilla/
 
       - name: Assemble GitHub Pages site
         run: |
@@ -62,7 +62,7 @@ jobs:
             <head>
               <meta charset="utf-8" />
               <meta name="viewport" content="width=device-width, initial-scale=1" />
-              <title>YA-Grid — Live Playgrounds</title>
+              <title>Stramien — Live Playgrounds</title>
               <meta http-equiv="refresh" content="0; url=./angular/" />
               <style>
                 body { font-family: system-ui, -apple-system, sans-serif; padding: 40px 24px; max-width: 640px; margin: 0 auto; color: #0f172a; }
@@ -72,7 +72,7 @@ jobs:
               </style>
             </head>
             <body>
-              <h1>YA-Grid — Live Playgrounds</h1>
+              <h1>Stramien — Live Playgrounds</h1>
               <p>Redirecting to the live playground… or pick your framework directly:</p>
               <ul>
                 <li><a href="./angular/">Angular 19 Playground (Signals + Zoneless)</a></li>

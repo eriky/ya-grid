@@ -112,7 +112,7 @@ export type {
   VanillaCellRendererFn,
   VanillaDetailCellRendererFn,
   VirtualizationConfig,
-} from '@ya-grid/core';
+} from '@stramien/core';
 export {
   actionsColumn,
   badgeColumn,
@@ -128,14 +128,14 @@ export {
   relativeTimeColumn,
   sparklineColumn,
   VANILLA_RENDERER_SYMBOL,
-} from '@ya-grid/core';
+} from '@stramien/core';
 export {
   AngularMountAdapter,
-  type YaCellEditorComponent,
-  type YaCellRendererComponent,
-  type YaDetailRendererComponent,
+  type StCellEditorComponent,
+  type StCellRendererComponent,
+  type StDetailRendererComponent,
 } from './angular-mount-adapter';
-export { YaCellDirective, type YaCellTemplateContext } from './ya-cell.directive';
-export { YaDetailDirective, type YaDetailTemplateContext } from './ya-detail.directive';
-export { YaEditorDirective, type YaEditorTemplateContext } from './ya-editor.directive';
-export { YaGridComponent } from './ya-grid.component';
+export { StCellDirective, type StCellTemplateContext } from './st-cell.directive';
+export { StDetailDirective, type StDetailTemplateContext } from './st-detail.directive';
+export { StEditorDirective, type StEditorTemplateContext } from './st-editor.directive';
+export { StramienGridComponent } from './st-grid.component';

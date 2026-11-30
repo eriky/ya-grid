@@ -12,8 +12,8 @@
     "@angular/compiler": "^19.2.0",
     "@angular/core": "^19.2.0",
     "@angular/platform-browser": "^19.2.0",
-    "@ya-grid/angular": "workspace:*",
-    "@ya-grid/core": "workspace:*",
+    "@stramien/angular": "workspace:*",
+    "@stramien/core": "workspace:*",
     "rxjs": "^7.8.1",
     "tslib": "^2.8.1"
   },
