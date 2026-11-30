@@ -18,6 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`localeText`:** overrides for every built-in text (toolbar, header and column menu labels, filter operators and placeholders, set filter labels, pagination, active filter summaries and screen reader announcements). Values are strings with `{name}` placeholders or functions of those values; the English defaults are exported as `DEFAULT_LOCALE_TEXT`. Changing it at runtime rebuilds the toolbar and pagination. Forwarded by all adapters.
 
 ### Fixed
+- Group rows the grid builds (tree data paths without their own row, and now row grouping) no longer get a master–detail toggle, and `actionsColumn` leaves them empty (`showOnGroupRows: true` brings the buttons back).
 - Scrolling the body sideways back to an earlier position without a wheel or pointer (e.g. by focusing a cell) could be ignored, leaving the header out of line with the body.
 
 ## [0.9.0] - 2026-11-29

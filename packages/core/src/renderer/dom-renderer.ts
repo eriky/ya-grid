@@ -50,14 +50,6 @@ import {
 import type { HeaderCheckboxState } from '../selection/selection-controller.js';
 import { VirtualHeightIndex } from './virtual-height-index.js';
 
-// Row grouping texts (English; meant to go through a future localeText option)
-/** Column menu item that groups the rows by the column. */
-const MENU_GROUP_BY = (headerName: string) => `Group by ${headerName}`;
-/** Column menu item that removes the column from the row grouping. */
-const MENU_UNGROUP = (headerName: string) => `Ungroup ${headerName}`;
-/** Tooltip of a column chooser entry whose column is hidden because the rows are grouped by it. */
-const CHOOSER_GROUP_HIDDEN_HINT = 'Hidden while the rows are grouped by this column';
-
 export type RenderBodyMode = 'full' | 'scroll' | 'expand' | 'data';
 
 export type CellFlashDirection = 'up' | 'down' | 'change';
@@ -818,6 +810,11 @@ export class DomRenderer<TData = Record<string, unknown>> {
   /** Built-in text (see `localeText`). */
   private t(key: LocaleTextKey, params?: LocaleTextParams): string {
     return this.callbacks.translate(key, params);
+  }
+
+  /** Label of a row group key: the empty-value group gets the translated `blankValue`. */
+  private groupKeyLabel(key: string | undefined): string {
+    return key === undefined ? '' : this.setValueLabel(key);
   }
 
   /** Display label of a set filter key: the empty-value key gets the translated label. */
@@ -4134,7 +4131,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
     // formatter (say, a currency) is not called with the key of another column.
     const groupKeyCell = isTreeCell && node.isGroupRow && this.callbacks.isRowGroupingActive();
     const formattedValue = groupKeyCell
-      ? (node.treeGroupKey ?? '')
+      ? this.groupKeyLabel(node.treeGroupKey)
       : getFormattedCellValue(node, col, rawValue, api);
 
     // Re-populated cells (live patches, finished edits) must drop classes from the old value
@@ -4845,7 +4842,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
         const groupHidden = this.callbacks.isColumnGroupHidden(col.colId);
         cb.checked = !col.hide && !groupHidden;
         cb.disabled = groupHidden;
-        if (groupHidden) lbl.title = CHOOSER_GROUP_HIDDEN_HINT;
+        if (groupHidden) lbl.title = this.t('groupHiddenHint');
         cb.addEventListener('change', () => {
           this.callbacks.onSetColumnVisible(col.colId, cb.checked);
         });
@@ -4972,12 +4969,12 @@ export class DomRenderer<TData = Record<string, unknown>> {
       if (canGroupThis || ungroupable.length > 0) {
         addDivider();
         if (canGroupThis) {
-          addItem(MENU_GROUP_BY(col.headerName), () =>
+          addItem(this.t('groupBy', { column: col.headerName }), () =>
             this.callbacks.onSetRowGroupColumns([...groupIds, col.colId]),
           );
         }
         for (const grouped of ungroupable) {
-          addItem(MENU_UNGROUP(grouped.headerName), () =>
+          addItem(this.t('ungroup', { column: grouped.headerName }), () =>
             this.callbacks.onSetRowGroupColumns(groupIds.filter((id) => id !== grouped.colId)),
           );
         }

@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+  actionsColumn,
   type ColDef,
   createGrid,
   type GridOptions,
@@ -551,5 +552,36 @@ describe('row grouping', () => {
         .map((r) => r.id)
         .sort(),
     ).toEqual(['1', '2', '3', '4', '5']);
+  });
+
+  it('group rows get no detail toggle and no row action buttons', () => {
+    const el = document.createElement('div');
+    document.body.appendChild(el);
+    const api = createGrid<Record<string, unknown>>(el, {
+      rowData: [
+        { id: '1', dept: 'A', name: 'x' },
+        { id: '2', dept: 'A', name: 'y' },
+      ],
+      columnDefs: [
+        { field: 'dept', rowGroup: true },
+        { field: 'name' },
+        actionsColumn({
+          actions: [{ id: 'del', icon: 'delete', label: 'Delete', onClick: () => {} }],
+        }),
+      ],
+      getRowId: ({ data }) => String(data.id),
+      masterDetail: true,
+      groupDefaultExpanded: -1,
+    });
+    const groupRow = api.getDisplayedRows().find((n) => n.isGroupRow)!;
+    api.setRowExpanded(groupRow.id, true);
+    expect(api.getExpandedRowIds()).toEqual([]);
+    const groupCells = [...el.querySelectorAll(`.ya-row[data-ya-row-id="${groupRow.id}"]`)];
+    expect(groupCells.some((r) => r.querySelector('.ya-detail-toggle-btn'))).toBe(false);
+    expect(groupCells.some((r) => r.querySelector('.ya-actions-cell button'))).toBe(false);
+    const leaf = el.querySelector('.ya-row[data-ya-row-id="1"] .ya-actions-cell button');
+    expect(leaf).toBeTruthy();
+    api.destroy();
+    el.remove();
   });
 });

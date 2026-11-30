@@ -436,5 +436,6 @@ The rows are now grouped by department, then team. Group rows are built on the t
 - **Edits:** editing a grouped value (with `groupHideGroupedColumns: false`) moves the row to its new group and updates the aggregates of both groups. Undo moves it back.
 - **CSV export** writes the data rows in group order, collapsed groups included, with the grouped columns even while they are hidden. Group rows are not exported. (Tree data exports the displayed rows instead.)
 - **Selection** skips group rows: checkboxes, select all and the pinned summary count data rows only.
+- **Group rows have no data row of their own:** they get no master–detail toggle, and `actionsColumn()` leaves them empty (`showOnGroupRows: true` shows the buttons there too). Pasting skips them.
 - **Limits:** grouping needs the client-side row model and is ignored while `treeData` is on. In both cases the grid logs one console warning and leaves the columns visible.
 

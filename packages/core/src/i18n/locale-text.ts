@@ -83,6 +83,12 @@ export const DEFAULT_LOCALE_TEXT = {
   autoSizeColumn: 'Auto-size Column',
   fitAllColumns: 'Fit All Columns',
   hideColumn: 'Hide Column',
+  /** Row grouping. Placeholders: `{column}`. */
+  groupBy: 'Group by {column}',
+  /** Row grouping. Placeholders: `{column}`. */
+  ungroup: 'Ungroup {column}',
+  /** Column chooser tooltip of a column hidden because the rows are grouped by it. */
+  groupHiddenHint: 'Hidden while the rows are grouped by this column',
   showHiddenColumns: 'Show Hidden Columns',
   /** Placeholders: `{column}`. */
   showColumn: 'Show "{column}"',

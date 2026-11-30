@@ -34,6 +34,7 @@ import { type CellEditRecord, UndoRedoStack } from '../editing/undo-redo-stack.j
 import { buildCsvString, buildTsvString, downloadCsvFile } from '../export/csv-exporter.js';
 import { createTranslator, type Translate } from '../i18n/locale-text.js';
 import {
+  BLANK_SET_KEY,
   getFormattedCellValue,
   getRawCellValue,
   parseLocalDate,
@@ -318,8 +319,7 @@ export class YaGridCore<TData = Record<string, unknown>> {
       getDetailRowHeight: () => this.options.detailRowHeight,
       getDetailCellRenderer: () => this.options.detailCellRenderer,
       isExpandOnRowClick: () => Boolean(this.options.masterDetail && this.options.expandOnRowClick),
-      isRowMaster: (node) =>
-        this.options.isRowMaster ? this.options.isRowMaster(node.data, node) : true,
+      isRowMaster: (node) => this.isMasterRow(node),
       isRowExpanded: (rowId) => this.expandedRowIds.has(rowId),
       hasExpandedRows: () => this.expandedRowIds.size > 0,
       onToggleRowExpanded: (rowId) => this.api.toggleRowExpanded(rowId),
@@ -443,6 +443,13 @@ export class YaGridCore<TData = Record<string, unknown>> {
         typeof this.options.getDataPath === 'function' &&
         this.rowModel.getMode() === 'clientSide',
     );
+  }
+
+  /** Whether a row can show a detail panel. Group rows built for row grouping / tree data
+   * have no data row to show details of. */
+  private isMasterRow(node: RowNode<TData>): boolean {
+    if (node.isGroupRow) return false;
+    return this.options.isRowMaster ? this.options.isRowMaster(node.data, node) : true;
   }
 
   /** Row grouping in effect: group columns set, client-side row model, no tree data. */
@@ -1125,7 +1132,8 @@ export class YaGridCore<TData = Record<string, unknown>> {
         col.colId === this.resolveTreeColumnId()
       ) {
         // The hierarchy cell of a group row shows (and copies) the group key
-        text = node.treeGroupKey ?? '';
+        const key = node.treeGroupKey ?? '';
+        text = key === BLANK_SET_KEY ? this.t('blankValue') : key;
       } else {
         const raw = getRawCellValue(node, col, this.api);
         text = getFormattedCellValue(node, col, raw, this.api);
@@ -2315,7 +2323,7 @@ export class YaGridCore<TData = Record<string, unknown>> {
         const already = this.expandedRowIds.has(rowId);
         if (already === expanded) return;
         if (expanded) {
-          if (this.options.isRowMaster && !this.options.isRowMaster(node.data, node)) return;
+          if (!this.isMasterRow(node)) return;
           this.expandedRowIds.add(rowId);
         } else {
           this.expandedRowIds.delete(rowId);
@@ -2333,7 +2341,7 @@ export class YaGridCore<TData = Record<string, unknown>> {
       expandAllRows: () => {
         let changed = false;
         for (const node of this.rowModel.getDisplayedNodes()) {
-          if (this.options.isRowMaster && !this.options.isRowMaster(node.data, node)) continue;
+          if (!this.isMasterRow(node)) continue;
           if (!this.expandedRowIds.has(node.id)) {
             this.expandedRowIds.add(node.id);
             changed = true;
