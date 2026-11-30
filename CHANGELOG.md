@@ -5,6 +5,11 @@ All notable changes to **YA-Grid** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+- **Translations:** Dutch, German, French and Spanish for every built-in text, from the new `@ya-grid/core/locales` entry point (`import { nl } from '@ya-grid/core/locales'` → `localeText: nl`). Only grids that import one load it. Counts use singular and plural forms (`1 rij` / `2 rijen`; French singular for 0 and 1), and `plural()` helps write the same in your own translations. New `CompleteLocaleText` type for a full translation.
+
 ## [0.10.0] - 2026-11-30
 
 ### Added

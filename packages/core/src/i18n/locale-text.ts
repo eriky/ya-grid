@@ -169,6 +169,9 @@ export type LocaleTextParams = Record<string, string | number>;
 /** A translated text: a string with `{name}` placeholders, or a function of the values. */
 export type LocaleTextValue = string | ((params: LocaleTextParams) => string);
 
+/** A full translation: every key of `DEFAULT_LOCALE_TEXT`. */
+export type CompleteLocaleText = Record<LocaleTextKey, LocaleTextValue>;
+
 /** Overrides for the grid's built-in text (see `DEFAULT_LOCALE_TEXT` for the keys). */
 export type LocaleText = Partial<Record<LocaleTextKey, LocaleTextValue>>;
 
