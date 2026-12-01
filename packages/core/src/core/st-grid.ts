@@ -36,7 +36,7 @@ import { ColumnController } from '../columns/column-controller.js';
 import { normalizeEditorOptions, resolveCellEditor } from '../editing/cell-editors.js';
 import { parseClipboardTable, parsePastedNumber } from '../editing/clipboard.js';
 import { type CellEditRecord, UndoRedoStack } from '../editing/undo-redo-stack.js';
-import { buildCsvString, buildTsvString, downloadCsvFile } from '../export/csv-exporter.js';
+import { buildCsvString, buildHtmlTable, downloadCsvFile } from '../export/csv-exporter.js';
 import { createTranslator, type Translate } from '../i18n/locale-text.js';
 import {
   BLANK_SET_KEY,
@@ -1346,24 +1346,19 @@ export class StramienGridCore<TData = Record<string, unknown>> {
       rowIndex <= range.bottom &&
       colIndex >= range.left &&
       colIndex <= range.right;
-    const withHeaderRow = (cols: ResolvedColDef<TData, unknown>[], body: string) => {
-      if (!withHeaders) return body;
-      const header = cols
-        .filter((c) => !c.isSelectionColumn && !c.isDetailColumn && !c.hide)
-        .map((c) => c.headerName.replace(/[\t\r\n]+/g, ' '))
-        .join('\t');
-      return body ? `${header}\n${body}` : header;
-    };
-    let text = '';
+    // The block to copy: formatted cell text by row and column, and its columns
+    let block: { rows: RowNode<TData>[]; cols: ResolvedColDef<TData, unknown>[] } | null = null;
+    let single: { col: ResolvedColDef<TData, unknown>; text: string } | null = null;
     if (range && (range.bottom > range.top || range.right > range.left) && (!fromMenu || inRange)) {
-      const rows = this.rowModel.getDisplayedNodes().slice(range.top, range.bottom + 1);
-      const cols = displayedCols.slice(range.left, range.right + 1);
-      text = withHeaderRow(cols, buildTsvString(rows, cols, this.api));
+      block = {
+        rows: this.rowModel.getDisplayedNodes().slice(range.top, range.bottom + 1),
+        cols: displayedCols.slice(range.left, range.right + 1),
+      };
     } else if (
       selectedNodes.length > 0 &&
       (!fromMenu || (clickedNode?.selected && selectedNodes.length > 1))
     ) {
-      text = withHeaderRow(displayedCols, buildTsvString(selectedNodes, displayedCols, this.api));
+      block = { rows: selectedNodes, cols: displayedCols };
     } else {
       const node = clickedNode;
       const col = displayedCols[colIndex];
@@ -1375,21 +1370,67 @@ export class StramienGridCore<TData = Record<string, unknown>> {
       ) {
         // The hierarchy cell of a group row shows (and copies) the group key
         const key = node.treeGroupKey ?? '';
-        text = key === BLANK_SET_KEY ? this.t('blankValue') : key;
+        single = { col, text: key === BLANK_SET_KEY ? this.t('blankValue') : key };
       } else {
         const raw = getRawCellValue(node, col, this.api);
-        text = getFormattedCellValue(node, col, raw, this.api);
+        single = { col, text: getFormattedCellValue(node, col, raw, this.api) };
       }
-      if (withHeaders) text = withHeaderRow([col], text.replace(/[\t\r\n]+/g, ' '));
+    }
+
+    const tsvCell = (text: string) => text.replace(/[\t\r\n]+/g, ' ');
+    let text: string;
+    let html: string | null = null;
+    if (block) {
+      const cols = block.cols.filter((c) => !c.isSelectionColumn && !c.isDetailColumn && !c.hide);
+      const body = block.rows.map((node) =>
+        cols.map((col) =>
+          getFormattedCellValue(node, col, getRawCellValue(node, col, this.api), this.api),
+        ),
+      );
+      const header = withHeaders ? cols.map((c) => c.headerName) : null;
+      text = [...(header ? [header] : []), ...body]
+        .map((r) => r.map(tsvCell).join('\t'))
+        .join('\n');
+      if (this.options.copyHtml !== false) {
+        html = buildHtmlTable(
+          header,
+          body,
+          cols.map((c) => c.align === 'right' || c.dataType === 'number'),
+        );
+      }
+    } else if (single) {
+      text = withHeaders
+        ? `${tsvCell(single.col.headerName)}\n${tsvCell(single.text)}`
+        : single.text;
+    } else {
+      return;
     }
     if (!text) return;
+    this.writeClipboard(text, html);
+  }
 
-    if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
-      navigator.clipboard.writeText(text).then(
-        () => this.renderer.announce(this.t('copied')),
-        () => this.renderer.announce(this.t('copyFailed')),
-      );
+  /**
+   * Puts text on the clipboard, with an HTML version next to it when given (pasting into a
+   * document or chat app then keeps the table). Falls back to text only where the browser
+   * can't write HTML.
+   */
+  private writeClipboard(text: string, html: string | null): void {
+    if (typeof navigator === 'undefined' || !navigator.clipboard) return;
+    const done = () => this.renderer.announce(this.t('copied'));
+    const failed = () => this.renderer.announce(this.t('copyFailed'));
+    const writeText = () => {
+      if (!navigator.clipboard.writeText) return failed();
+      navigator.clipboard.writeText(text).then(done, failed);
+    };
+    if (html && typeof ClipboardItem !== 'undefined' && navigator.clipboard.write) {
+      const item = new ClipboardItem({
+        'text/plain': new Blob([text], { type: 'text/plain' }),
+        'text/html': new Blob([html], { type: 'text/html' }),
+      });
+      navigator.clipboard.write([item]).then(done, writeText);
+      return;
     }
+    writeText();
   }
 
   private emitStateChanged(): void {

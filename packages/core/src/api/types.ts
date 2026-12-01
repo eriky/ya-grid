@@ -1231,6 +1231,12 @@ export interface GridOptions<TData = Record<string, unknown>> {
    */
   truncatedTextTooltip?: boolean;
   /**
+   * Copying more than one cell (Ctrl/Cmd+C, the context menu) also puts an HTML table on the
+   * clipboard, so pasting into a document, email or chat app keeps the table. Spreadsheets
+   * and plain text fields get the tab-separated text as before. Default: `true`.
+   */
+  copyHtml?: boolean;
+  /**
    * Opens the grid's own menu on a right-click on a body cell (and with the context menu key
    * or Shift+F10 on the focused cell): Copy, Copy with headers and Export CSV (client-side
    * rows, or with `csvExport`), or the items from `getContextMenuItems`. Cells being edited and detail panels keep the browser's

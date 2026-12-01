@@ -140,7 +140,12 @@ export {
 } from './columns/column-types.js';
 export { createGrid, StramienGridCore } from './core/st-grid.js';
 export { UndoRedoStack } from './editing/undo-redo-stack.js';
-export { buildCsvString, buildTsvString, downloadCsvFile } from './export/csv-exporter.js';
+export {
+  buildCsvString,
+  buildHtmlTable,
+  buildTsvString,
+  downloadCsvFile,
+} from './export/csv-exporter.js';
 export {
   type CompleteLocaleText,
   DEFAULT_LOCALE_TEXT,
