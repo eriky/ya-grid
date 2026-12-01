@@ -8,7 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
-- **`onRowsNearEnd` and `rowsNearEndThreshold`:** infinite scroll with client-side rows. The event fires when the user scrolls within `rowsNearEndThreshold` rows (default 10) of the last row, once per row count, so an app that pages with a cursor can append the next batch with `applyTransaction`. Also on `api.on('rowsNearEnd')`, the Angular `(rowsNearEnd)` output and the Vue `@rows-near-end` event.
+- **`onRowsNearEnd` and `rowsNearEndThreshold`:** infinite scroll with client-side rows. The event fires when the user scrolls within `rowsNearEndThreshold` rows (default 10) of the last row, once per row count (and again when the user scrolls away and back, to retry), so an app that pages with a cursor can append the next batch with `applyTransaction`. Also on `api.on('rowsNearEnd')`, the Angular `(rowsNearEnd)` output and the Vue `@rows-near-end` event.
 - **`@stramien/core/reset-guard.css`:** for CSS resets that are not in a cascade layer, such as Tailwind CSS 3's preflight. Imported right after the reset, it keeps the reset away from the grid's own buttons and inputs, while content in cells keeps it and utility classes still win.
 - **`badgeColumn({ map })` takes a function** `(value, data) => tone | config`, for open-ended values such as audit actions; returning `undefined` uses `defaultTone`.
 

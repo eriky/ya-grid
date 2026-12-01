@@ -155,7 +155,6 @@ const EVENT_KEYS = [
   'onTreeNodeToggled',
   'onTreeExpansionChanged',
   'onCellSelectionChanged',
-  'onRowsNearEnd',
 ] as const satisfies readonly (keyof GridOptions)[];
 
 /**
@@ -169,6 +168,8 @@ const OPTIONAL_FN_KEYS = [
   'getDataPath',
   'getRowHeight',
   'getRowHref',
+  // Only passed while set, so grids without it skip the scroll check
+  'onRowsNearEnd',
 ] as const satisfies readonly (keyof GridOptions)[];
 
 const WRAPPED_KEYS = new Set<string>([...EVENT_KEYS, ...OPTIONAL_FN_KEYS, 'detailCellRenderer']);

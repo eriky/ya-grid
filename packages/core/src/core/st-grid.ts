@@ -454,6 +454,11 @@ export class StramienGridCore<TData = Record<string, unknown>> {
       onSetPageSize: (size) => this.api.setPageSize(size),
       onVisibleRowsEnd: (lastVisibleRowIndex, rowCount) =>
         this.handleVisibleRowsEnd(lastVisibleRowIndex, rowCount),
+      wantsVisibleRowsEnd: () =>
+        !this.destroyed &&
+        !this.options.pagination &&
+        this.rowModel.getMode() === 'clientSide' &&
+        (Boolean(this.options.onRowsNearEnd) || this.eventBus.hasListeners('rowsNearEnd')),
       onViewportResize: () => {
         // The width columns can fill: without the pinned zones' borders and a scrollbar
         const width = this.renderer.getColumnFitWidth();
@@ -1611,7 +1616,11 @@ export class StramienGridCore<TData = Record<string, unknown>> {
       return;
     }
     const threshold = Math.max(0, Math.floor(this.options.rowsNearEndThreshold ?? 10));
-    if (lastVisibleRowIndex < rowCount - 1 - threshold) return;
+    if (lastVisibleRowIndex < rowCount - 1 - threshold) {
+      // Scrolled away from the end: coming back fires again (say, after a failed load)
+      this.rowsNearEndFiredCount = -1;
+      return;
+    }
     if (rowCount === this.rowsNearEndFiredCount) return;
     this.rowsNearEndFiredCount = rowCount;
     const payload = { api: this.api, lastVisibleRowIndex, rowCount };
@@ -1873,6 +1882,13 @@ export class StramienGridCore<TData = Record<string, unknown>> {
             : null;
 
         this.options = { ...this.options, ...partial };
+        if (
+          'onRowsNearEnd' in partial ||
+          'rowsNearEndThreshold' in partial ||
+          'pagination' in partial
+        ) {
+          this.renderer.scheduleVisibleEndCheck();
+        }
 
         let structuralChange = false;
         let needsServerFetch = false;
@@ -2761,7 +2777,11 @@ export class StramienGridCore<TData = Record<string, unknown>> {
         );
       },
 
-      on: (event, listener) => this.eventBus.on(event, listener),
+      on: (event, listener) => {
+        const off = this.eventBus.on(event, listener);
+        if (event === 'rowsNearEnd') this.renderer.scheduleVisibleEndCheck();
+        return off;
+      },
 
       destroy: () => {
         if (this.destroyed) return;

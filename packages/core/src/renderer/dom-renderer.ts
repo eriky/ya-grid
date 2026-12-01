@@ -209,6 +209,8 @@ export interface RendererCallbacks<TData> {
   onViewportResize: (width: number) => void;
   /** Index of the last row the user can see (in displayed rows), after a scroll or render. */
   onVisibleRowsEnd: (lastVisibleRowIndex: number, rowCount: number) => void;
+  /** Whether anything listens to `onVisibleRowsEnd` (skips the check when not). */
+  wantsVisibleRowsEnd: () => boolean;
 }
 
 const SEARCH_ICON_SVG = `<svg class="st-search-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M9 3.5a5.5 5.5 0 1 0 3.47 9.77l3.63 3.63a.75.75 0 1 0 1.06-1.06l-3.63-3.63A5.5 5.5 0 0 0 9 3.5ZM5 9a4 4 0 1 1 8 0 4 4 0 0 1-8 0Z" fill="currentColor"/></svg>`;
@@ -1449,7 +1451,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
 
   /** Reports the last visible row once per frame (see `onVisibleRowsEnd`). */
   scheduleVisibleEndCheck(): void {
-    if (this.nearEndRafId !== null) return;
+    if (this.nearEndRafId !== null || !this.callbacks.wantsVisibleRowsEnd()) return;
     this.nearEndRafId = requestAnimationFrame(() => {
       this.nearEndRafId = null;
       this.reportVisibleRowsEnd();

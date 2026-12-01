@@ -25,6 +25,10 @@ export class EventBus<TEventMap extends { [K in keyof TEventMap]: any }> {
     }
   }
 
+  hasListeners<K extends keyof TEventMap>(event: K): boolean {
+    return (this.listeners.get(event)?.size ?? 0) > 0;
+  }
+
   clear(): void {
     this.listeners.clear();
   }

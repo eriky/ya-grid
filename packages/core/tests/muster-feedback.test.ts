@@ -136,6 +136,35 @@ describe('onRowsNearEnd', () => {
     expect(viaBus).toEqual([100]);
   });
 
+  it('fires again after the user scrolls away from the end and back (retry)', () => {
+    const { events, scrollTo } = setup();
+    scrollTo(90 * ROW_HEIGHT);
+    expect(events).toHaveLength(1);
+    scrollTo(40 * ROW_HEIGHT);
+    scrollTo(90 * ROW_HEIGHT);
+    expect(events).toHaveLength(2);
+  });
+
+  it('fires again when a new rowData option replaces the rows', () => {
+    const { api, events, scrollTo } = setup();
+    scrollTo(90 * ROW_HEIGHT);
+    expect(events).toHaveLength(1);
+    api.updateOptions({ rowData: makeRows(0, 100) });
+    flushFrames();
+    expect(events).toHaveLength(2);
+  });
+
+  it('skips the check without a listener, and checks once one subscribes', () => {
+    const { api, scrollTo } = setup({ onRowsNearEnd: undefined }, 5);
+    frames = [];
+    scrollTo(10);
+    expect(frames).toHaveLength(0);
+    const viaBus: number[] = [];
+    api.on('rowsNearEnd', (e) => viaBus.push(e.rowCount));
+    flushFrames();
+    expect(viaBus).toEqual([5]);
+  });
+
   it('is not called with pagination', () => {
     const { events } = setup({ pagination: true, paginationPageSize: 5 });
     expect(events).toHaveLength(0);
@@ -198,7 +227,7 @@ describe('badgeColumn with a function map', () => {
 });
 
 describe('reset-guard.css', () => {
-  it('reverts only the grid root and elements with an st- class to the layered styles', () => {
+  it("covers the grid's own elements but not content rendered in cells", () => {
     const css = readFileSync(
       resolve(process.cwd(), 'packages/core/src/styles/reset-guard.css'),
       'utf8',
@@ -211,12 +240,36 @@ describe('reset-guard.css', () => {
     document.head.appendChild(style);
     const el = document.createElement('div');
     el.className = 'st-grid';
-    el.innerHTML = '<button class="st-btn"></button><button class="user-btn"></button>';
+    el.innerHTML =
+      '<button class="st-btn"></button><span><svg></svg></span>' +
+      '<div class="st-cell"><span class="st-badge"></span><button class="user-btn"><svg></svg></button></div>' +
+      '<div class="st-detail-row"><p></p></div>';
     document.body.appendChild(el);
     hosts.push(el, style);
-    const selector = (style.sheet!.cssRules[0] as CSSStyleRule).selectorText;
+    // Split the selector list on top-level commas and drop the pseudo-element parts
+    const parts: string[] = [];
+    let depth = 0;
+    let current = '';
+    for (const ch of (style.sheet!.cssRules[0] as CSSStyleRule).selectorText) {
+      if (ch === '(') depth++;
+      if (ch === ')') depth--;
+      if (ch === ',' && depth === 0) {
+        parts.push(current);
+        current = '';
+      } else current += ch;
+    }
+    parts.push(current);
+    const selector = parts.filter((part) => !part.includes('::')).join(',');
+    const guarded = (sel: string) => el.querySelector(sel)!.matches(selector);
     expect(el.matches(selector)).toBe(true);
-    expect(el.querySelector('.st-btn')!.matches(selector)).toBe(true);
-    expect(el.querySelector('.user-btn')!.matches(selector)).toBe(false);
+    // The grid's own elements, with or without a class
+    expect(guarded('.st-btn')).toBe(true);
+    expect(guarded(':scope > span > svg')).toBe(true);
+    expect(guarded('.st-cell')).toBe(true);
+    expect(guarded('.st-badge')).toBe(true);
+    // Content rendered in cells and detail rows keeps the reset
+    expect(guarded('.user-btn')).toBe(false);
+    expect(guarded('.user-btn svg')).toBe(false);
+    expect(guarded('.st-detail-row p')).toBe(false);
   });
 });

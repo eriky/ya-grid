@@ -1144,7 +1144,8 @@ export interface GridOptions<TData = Record<string, unknown>> {
   /**
    * Called when the user scrolls to within `rowsNearEndThreshold` rows of the last row, so the
    * app can load the next batch (infinite scroll with client-side row data). It fires once per
-   * row count: again after rows were added or the row data was replaced, not on every scroll.
+   * row count, not on every scroll: again after rows were added or the row data was replaced,
+   * or after the user scrolled away from the end and back (to retry a failed load).
    * It also fires when the rows don't fill the grid, including when there are none. Not
    * called while `loading` is set, with pagination or with the server-side row model.
    */
