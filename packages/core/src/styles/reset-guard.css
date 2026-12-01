@@ -1,0 +1,28 @@
+/*
+ * Stramien reset guard.
+ *
+ * Unlayered CSS beats every cascade layer, whatever the import order. A CSS reset that is
+ * not in a layer (Tailwind CSS 3's preflight, normalize.css, a hand-written `* { … }` reset)
+ * therefore overrides the grid's own styles in `@layer stramien.*`: buttons and inputs lose
+ * their borders, padding and backgrounds.
+ *
+ * Import this file after the reset and before your own CSS and utilities. For the grid's
+ * own elements (the ones with an `st-` class) it rolls every property back to the layered
+ * styles, so the reset no longer applies to them. Content you render in cells keeps the
+ * reset, and selectors with a class or more (your CSS, utility classes, `cellClass`) that
+ * come after this file still win.
+ *
+ *   @import "tailwindcss/base";
+ *   @import "@stramien/core/reset-guard.css";
+ *   @import "tailwindcss/components";
+ *   @import "tailwindcss/utilities";
+ *
+ * Not needed when the reset is in a cascade layer (Tailwind CSS 4): declare the layer order
+ * instead, see docs/theming.md.
+ */
+.st-grid,
+:where(.st-grid) :is([class^="st-"], [class*=" st-"]),
+:where(.st-grid) :is([class^="st-"], [class*=" st-"])::before,
+:where(.st-grid) :is([class^="st-"], [class*=" st-"])::after {
+  all: revert-layer;
+}

@@ -298,9 +298,16 @@ export interface BadgeStyleConfig {
   color?: string;
 }
 
-export interface BadgeColumnOptions {
-  /** Maps raw cell values to a semantic tone or custom label/color config. */
-  map?: Record<string, BadgeTone | BadgeStyleConfig>;
+export interface BadgeColumnOptions<TData = Record<string, unknown>> {
+  /**
+   * Maps raw cell values to a semantic tone or custom label/color config. Either an object
+   * keyed by value, or a function `(value, data) => tone | config` for open-ended values (for
+   * example `(v) => (v.startsWith('delete') ? 'danger' : undefined)`). Values the map doesn't
+   * cover, and a function returning `undefined`, use `defaultTone`.
+   */
+  map?:
+    | Record<string, BadgeTone | BadgeStyleConfig>
+    | ((value: string, data: TData) => BadgeTone | BadgeStyleConfig | null | undefined);
   /** Fallback tone when a value is not present in `map` (default `'neutral'`). */
   defaultTone?: BadgeTone;
   /** Render a subtle status indicator dot before the label (default `false`). */
@@ -309,15 +316,16 @@ export interface BadgeColumnOptions {
 
 /** Built-in theme-aware pill / status badge column preset. */
 export function badgeColumn<TData = Record<string, unknown>>(
-  options: BadgeColumnOptions = {},
+  options: BadgeColumnOptions<TData> = {},
 ): Partial<ColDef<TData, string>> {
   const { map = {}, defaultTone = 'neutral', dot = false } = options;
 
   const renderer = markVanillaRenderer<TData, string>(
-    ({ value, formattedValue }: CellRendererParams<TData, string>) => {
+    ({ value, formattedValue, data }: CellRendererParams<TData, string>) => {
       if (value === null || value === undefined || value === '') return '';
       const key = String(value);
-      const entry = map[key];
+      const entry =
+        typeof map === 'function' ? map(key, data) : Object.hasOwn(map, key) ? map[key] : undefined;
       const cfg: BadgeStyleConfig = typeof entry === 'string' ? { tone: entry } : (entry ?? {});
       const tone = cfg.tone ?? defaultTone;
       const text = cfg.label ?? (formattedValue || key);

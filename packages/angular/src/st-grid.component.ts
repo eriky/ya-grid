@@ -47,6 +47,7 @@ import {
   type RowModelType,
   type RowNode,
   type RowSelectionConfig,
+  type RowsNearEndEvent,
   type SelectionChangedEvent,
   type ServerSideDatasource,
   type SortChangedEvent,
@@ -155,6 +156,7 @@ export class StramienGridComponent<TData = Record<string, unknown>> {
   readonly getRowHeight = input<GridOptions<TData>['getRowHeight']>(undefined);
   readonly getRowHref = input<GridOptions<TData>['getRowHref']>(undefined);
   readonly asyncTransactionWaitMillis = input<number | undefined>(undefined);
+  readonly rowsNearEndThreshold = input<number | undefined>(undefined);
   readonly headerHeight = input<number | undefined>(undefined);
   // Unbound inputs stay undefined so the grid's own defaults (and values set through the
   // API, e.g. api.setTheme) are not overwritten when another input changes
@@ -186,6 +188,7 @@ export class StramienGridComponent<TData = Record<string, unknown>> {
   readonly treeNodeToggled = output<TreeNodeToggledEvent<TData>>();
   readonly treeExpansionChanged = output<TreeExpansionChangedEvent<TData>>();
   readonly cellSelectionChanged = output<CellSelectionChangedEvent<TData>>();
+  readonly rowsNearEnd = output<RowsNearEndEvent<TData>>();
 
   private api: GridApi<TData> | null = null;
   private readonly mountAdapter = new AngularMountAdapter(this.appRef, this.envInjector);
@@ -217,6 +220,7 @@ export class StramienGridComponent<TData = Record<string, unknown>> {
     onTreeNodeToggled: (e) => this.treeNodeToggled.emit(e),
     onTreeExpansionChanged: (e) => this.treeExpansionChanged.emit(e),
     onCellSelectionChanged: (e) => this.cellSelectionChanged.emit(e),
+    onRowsNearEnd: (e) => this.rowsNearEnd.emit(e),
   };
 
   constructor() {
@@ -348,6 +352,7 @@ export class StramienGridComponent<TData = Record<string, unknown>> {
       getRowHeight: this.getRowHeight(),
       getRowHref: this.getRowHref(),
       asyncTransactionWaitMillis: this.asyncTransactionWaitMillis(),
+      rowsNearEndThreshold: this.rowsNearEndThreshold(),
       headerHeight: this.headerHeight(),
       theme: this.theme(),
       density: this.density(),

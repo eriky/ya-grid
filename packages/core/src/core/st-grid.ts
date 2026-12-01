@@ -236,6 +236,8 @@ export class StramienGridCore<TData = Record<string, unknown>> {
     callback?: (result: RowDataTransactionResult<TData>) => void;
   }> = [];
   private asyncTimer: ReturnType<typeof setTimeout> | null = null;
+  /** Row count `onRowsNearEnd` last fired for (-1: not fired since the data was set). */
+  private rowsNearEndFiredCount = -1;
   private readonly onAsyncVisibilityChange = () => {
     if (document.visibilityState === 'visible') this.flushAsyncTransactions();
   };
@@ -450,6 +452,8 @@ export class StramienGridCore<TData = Record<string, unknown>> {
       onSizeColumnsToFit: () => this.api.sizeColumnsToFit(),
       onGoToPage: (page) => this.api.goToPage(page),
       onSetPageSize: (size) => this.api.setPageSize(size),
+      onVisibleRowsEnd: (lastVisibleRowIndex, rowCount) =>
+        this.handleVisibleRowsEnd(lastVisibleRowIndex, rowCount),
       onViewportResize: () => {
         // The width columns can fill: without the pinned zones' borders and a scrollbar
         const width = this.renderer.getColumnFitWidth();
@@ -1602,6 +1606,19 @@ export class StramienGridCore<TData = Record<string, unknown>> {
     }, wait);
   }
 
+  private handleVisibleRowsEnd(lastVisibleRowIndex: number, rowCount: number): void {
+    if (this.destroyed || this.options.pagination || this.rowModel.getMode() !== 'clientSide') {
+      return;
+    }
+    const threshold = Math.max(0, Math.floor(this.options.rowsNearEndThreshold ?? 10));
+    if (lastVisibleRowIndex < rowCount - 1 - threshold) return;
+    if (rowCount === this.rowsNearEndFiredCount) return;
+    this.rowsNearEndFiredCount = rowCount;
+    const payload = { api: this.api, lastVisibleRowIndex, rowCount };
+    this.options.onRowsNearEnd?.(payload);
+    this.eventBus.emit('rowsNearEnd', payload);
+  }
+
   private clearAsyncQueue(): void {
     if (this.asyncTimer !== null) clearTimeout(this.asyncTimer);
     this.asyncTimer = null;
@@ -1694,6 +1711,8 @@ export class StramienGridCore<TData = Record<string, unknown>> {
       setRowData: (rowData: TData[]) => {
         // The new data replaces what queued transactions would change
         this.clearAsyncQueue();
+        this.rowsNearEndFiredCount = -1;
+        this.renderer.scheduleVisibleEndCheck();
         const prevSnapshot = this.snapshotCellValues();
         this.options.rowData = rowData;
         this.rowModel.setRowData(
@@ -2013,7 +2032,11 @@ export class StramienGridCore<TData = Record<string, unknown>> {
             (partial.rowData !== prevRowData || prevRowModelType !== 'clientSide')) ||
             getRowIdChanged);
         if (rowDataChanged) {
-          if (partial.rowData !== undefined) this.clearAsyncQueue();
+          if (partial.rowData !== undefined) {
+            this.clearAsyncQueue();
+            this.rowsNearEndFiredCount = -1;
+            this.renderer.scheduleVisibleEndCheck();
+          }
           this.rowModel.setRowData(
             this.options.rowData ?? [],
             this.options.getRowId,

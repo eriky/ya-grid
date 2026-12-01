@@ -901,6 +901,17 @@ export interface PaginationChangedEvent<TData = Record<string, unknown>> {
   totalPages: number;
 }
 
+export interface RowsNearEndEvent<TData = Record<string, unknown>> {
+  api: GridApi<TData>;
+  /**
+   * Index of the last row the user can see, among the displayed (filtered, sorted) rows;
+   * `-1` when there are no rows.
+   */
+  lastVisibleRowIndex: number;
+  /** Number of displayed rows. */
+  rowCount: number;
+}
+
 export interface GridEventMap<TData = Record<string, unknown>> {
   gridReady: GridReadyEvent<TData>;
   rowClicked: RowClickedEvent<TData>;
@@ -919,6 +930,7 @@ export interface GridEventMap<TData = Record<string, unknown>> {
   treeNodeToggled: TreeNodeToggledEvent<TData>;
   cellSelectionChanged: CellSelectionChangedEvent<TData>;
   treeExpansionChanged: TreeExpansionChangedEvent<TData>;
+  rowsNearEnd: RowsNearEndEvent<TData>;
 }
 
 /** Top-level configuration options for `createGrid()`, `<stramien-grid>`, and `<StramienGrid>`. */
@@ -1129,6 +1141,16 @@ export interface GridOptions<TData = Record<string, unknown>> {
   onTreeNodeToggled?: (event: TreeNodeToggledEvent<TData>) => void;
   onTreeExpansionChanged?: (event: TreeExpansionChangedEvent<TData>) => void;
   onCellSelectionChanged?: (event: CellSelectionChangedEvent<TData>) => void;
+  /**
+   * Called when the user scrolls to within `rowsNearEndThreshold` rows of the last row, so the
+   * app can load the next batch (infinite scroll with client-side row data). It fires once per
+   * row count: again after rows were added or the row data was replaced, not on every scroll.
+   * It also fires when the rows don't fill the grid, including when there are none. Not
+   * called while `loading` is set, with pagination or with the server-side row model.
+   */
+  onRowsNearEnd?: (event: RowsNearEndEvent<TData>) => void;
+  /** How many rows before the end `onRowsNearEnd` fires (default `10`). */
+  rowsNearEndThreshold?: number;
 }
 
 export interface PaginationState {

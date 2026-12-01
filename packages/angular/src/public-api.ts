@@ -85,6 +85,7 @@ export type {
   RowModelType,
   RowNode,
   RowSelectionConfig,
+  RowsNearEndEvent,
   ScrollAlign,
   SelectionChangedEvent,
   ServerSideDatasource,

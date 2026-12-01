@@ -84,6 +84,8 @@ Group the rows by column values with `ColDef.rowGroup` / `rowGroupIndex` or `api
 | `pagination` | `boolean` | `false` | Enables client-side or server-side pagination bar. |
 | `paginationPageSize` | `number` | `25` | Rows per page. |
 | `paginationPageSizeSelector` | `number[] \| false` | `[10, 25, 50, 100]` | Page size dropdown options, or `false` to hide. |
+| `onRowsNearEnd` | `(event: RowsNearEndEvent) => void` | `undefined` | Called when the user scrolls within `rowsNearEndThreshold` rows of the last row, to load more (infinite scroll with client-side rows). Once per row count. Not called with pagination or the server-side row model. See [Loading more rows as the user scrolls](./guides.md#loading-more-rows-as-the-user-scrolls). |
+| `rowsNearEndThreshold` | `number` | `10` | How many rows before the end `onRowsNearEnd` fires. |
 | `virtualization` | `boolean \| VirtualizationConfig` | `true` (auto) | Windowed rendering of rows, and of center columns when there are 8 or more and they do not all fit (pinned columns, headers and pinned rows are always rendered in full; not used with `autoHeight` columns). Config: `{ enabled?, overscan?, threshold?, columns? }`; `columns: false` keeps row windowing but renders every column. `false` turns both off. |
 | `responsivePinning` | `boolean \| ResponsivePinningConfig` | `true` (`minCenterWidth: 220`) | Automatically unpins left/right columns into the center horizontal scroll zone when the viewport is too narrow to keep `minCenterWidth` available. Restores pinning automatically when widened without losing column state. |
 
@@ -261,4 +263,5 @@ Available as `on<EventName>` callbacks in `GridOptions` / React props, camelCase
 | `stateChanged` | `{ api, state }` |
 | `rowDetailToggled` | `{ api, node, data, expanded }` |
 | `treeNodeToggled` | `{ api, node, data, expanded }` — one tree node was expanded or collapsed. |
+| `rowsNearEnd` | `{ api, lastVisibleRowIndex, rowCount }` — the user scrolled near the last row, or the rows don't fill the grid (see `onRowsNearEnd`). `lastVisibleRowIndex` is `-1` with no rows. |
 | `treeExpansionChanged` | `{ api, source: 'node' \| 'expandAll' \| 'collapseAll', node?, expanded, expandedIds }` — after any change to the expanded tree nodes: one node, `expandAllTreeNodes()` / `collapseAllTreeNodes()`, or the built-in expand/collapse-all controls. `expandedIds` is `getExpandedTreeNodeIds()` after the change, ready to persist. |
