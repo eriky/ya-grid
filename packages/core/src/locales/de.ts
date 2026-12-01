@@ -111,6 +111,12 @@ export const de: CompleteLocaleText = {
   summaryNotContains: 'nicht „{value}“',
   summaryFiltered: 'Gefiltert',
 
+  // Card layout
+  cardSortBy: 'Sortieren nach',
+  cardSortNone: 'Keine',
+  cardSortAscending: 'Aufsteigend, zu absteigend wechseln',
+  cardSortDescending: 'Absteigend, zu aufsteigend wechseln',
+
   // Row dragging
   rowDragHandle: 'Ziehen, um die Zeile zu verschieben',
   rowDragBlocked: 'Sortierung, Filter und Gruppierung entfernen, um Zeilen zu verschieben',

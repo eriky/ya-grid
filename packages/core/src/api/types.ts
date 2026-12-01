@@ -194,6 +194,13 @@ export interface CellRangeSummary {
   formatted: { sum?: string; avg?: string; min?: string; max?: string };
 }
 
+export interface CardLayoutConfig {
+  /** Below this grid width (px) rows show as cards. Default 600. */
+  breakpoint?: number;
+  /** Columns after the title shown in a card. Default 5. */
+  fields?: number;
+}
+
 /** What a column holds, as shown at the top of its column menu (`columnMenuInsights`). */
 export interface ColumnInsights {
   /** Rows counted (data rows that pass the filters). */
@@ -888,6 +895,8 @@ export interface ColDef<TData = Record<string, unknown>, TValue = unknown> {
    * and `onRowDragEnd`.
    */
   rowDrag?: boolean;
+  /** Leaves this column out of the cards of `cardLayout`. */
+  cardHidden?: boolean;
   /**
    * Text shown when the pointer rests on a cell: `true` shows the cell's formatted value, a
    * function returns the text (nothing for no tooltip). Without it, cells whose text is cut
@@ -1312,6 +1321,13 @@ export interface GridOptions<TData = Record<string, unknown>> {
    * isn't the rows' own order. Without it, the grid only reports the drop. Default `false`.
    */
   rowDragManaged?: boolean;
+  /**
+   * On a narrow screen (the grid narrower than `breakpoint`, default 600px), rows become
+   * cards: the first column as the title, then up to `fields` (default 5) more columns as
+   * label and value, without horizontal scrolling. A "Sort by" control replaces the header.
+   * Set `ColDef.cardHidden` to leave a column out. Default: off.
+   */
+  cardLayout?: boolean | CardLayoutConfig;
   /**
    * Classes that body rows get while their rule returns true, e.g.
    * `{ 'row-overdue': ({ data }) => data.dueAt < Date.now() }`. Combined with `getRowClass`.

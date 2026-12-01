@@ -118,6 +118,12 @@ export const fr: CompleteLocaleText = {
   summaryNotContains: `pas «${NBSP}{value}${NBSP}»`,
   summaryFiltered: 'Filtré',
 
+  // Card layout
+  cardSortBy: 'Trier par',
+  cardSortNone: 'Aucun',
+  cardSortAscending: 'Croissant, passer en décroissant',
+  cardSortDescending: 'Décroissant, passer en croissant',
+
   // Row dragging
   rowDragHandle: 'Faire glisser pour déplacer la ligne',
   rowDragBlocked: 'Retirez le tri, les filtres et le regroupement pour déplacer des lignes',

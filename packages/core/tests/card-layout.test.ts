@@ -1,0 +1,122 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createGrid, type GridOptions } from '../src/index.js';
+
+type Row = {
+  id: number;
+  name: string;
+  city: string;
+  battery: number;
+  notes: string;
+  secret: string;
+};
+
+const rows = (): Row[] =>
+  Array.from({ length: 6 }, (_, i) => ({
+    id: i + 1,
+    name: `Sensor ${i + 1}`,
+    city: ['Oslo', 'Rome'][i % 2]!,
+    battery: (i * 17) % 100,
+    notes: 'n',
+    secret: 's',
+  }));
+
+let hosts: HTMLElement[] = [];
+let gridWidth = 380;
+
+beforeEach(() => {
+  gridWidth = 380;
+  // The grid root's width decides the layout (jsdom has no layout)
+  vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(function (
+    this: HTMLElement,
+  ) {
+    return this.classList.contains('st-grid') ? gridWidth : 0;
+  });
+});
+
+afterEach(() => {
+  for (const el of hosts) el.remove();
+  hosts = [];
+  vi.restoreAllMocks();
+});
+
+function setup(options: Partial<GridOptions<Row>> = {}) {
+  const el = document.createElement('div');
+  document.body.appendChild(el);
+  hosts.push(el);
+  const api = createGrid<Row>(el, {
+    rowData: rows(),
+    getRowId: ({ data }) => String(data.id),
+    rowSelection: 'multiple',
+    cardLayout: { fields: 2 },
+    columnDefs: [
+      { field: 'name', pinned: 'left' },
+      { field: 'city' },
+      { field: 'secret', cardHidden: true },
+      { field: 'battery', dataType: 'number' },
+      { field: 'notes' },
+    ],
+    ...options,
+  });
+  const root = el.querySelector<HTMLElement>('.st-grid')!;
+  const row = (id: number) =>
+    el.querySelector<HTMLElement>(`.st-body-viewport .st-row[data-st-row-id="${id}"]`)!;
+  const cell = (id: number, colId: string) =>
+    row(id).querySelector<HTMLElement>(`.st-cell[data-st-col-id="${colId}"]`)!;
+  return { el, api, root, row, cell };
+}
+
+describe('cardLayout', () => {
+  it('shows rows as cards below the breakpoint: one zone, a title and labelled fields', () => {
+    const { el, root, cell } = setup();
+    expect(root.classList.contains('st-card-layout')).toBe(true);
+    // Pinned columns join the one zone of the card
+    expect(el.querySelectorAll('.st-body-left .st-row')).toHaveLength(0);
+    expect(cell(1, 'name').classList.contains('st-card-title')).toBe(true);
+    expect(cell(1, 'city').querySelector('.st-card-label')?.textContent).toBe('City');
+    expect(cell(1, 'city').textContent).toBe('CityOslo');
+    // cardHidden, and columns past `fields`, are left out
+    expect(cell(1, 'secret').classList.contains('st-card-hidden')).toBe(true);
+    expect(cell(1, 'notes').classList.contains('st-card-hidden')).toBe(true);
+    expect(cell(1, 'battery').classList.contains('st-card-hidden')).toBe(false);
+    // Card height: padding, title and two fields
+    expect(root.style.getPropertyValue('--st-card-height')).toBe('94px');
+  });
+
+  it('sorts from the Sort by bar', () => {
+    const { el, api } = setup();
+    const select = el.querySelector<HTMLSelectElement>('.st-card-sort-select')!;
+    expect([...select.options].map((o) => o.textContent)).toEqual([
+      'None',
+      'Name',
+      'City',
+      'Secret',
+      'Battery',
+      'Notes',
+    ]);
+    select.value = 'battery';
+    select.dispatchEvent(new Event('change'));
+    expect(api.getSortModel()).toEqual([{ colId: 'battery', sort: 'asc' }]);
+    el.querySelector<HTMLButtonElement>('.st-card-sort-dir')!.click();
+    expect(api.getSortModel()).toEqual([{ colId: 'battery', sort: 'desc' }]);
+  });
+
+  it('stays a grid above the breakpoint and when off', () => {
+    gridWidth = 900;
+    expect(setup().root.classList.contains('st-card-layout')).toBe(false);
+    gridWidth = 380;
+    const off = setup({ cardLayout: false });
+    expect(off.root.classList.contains('st-card-layout')).toBe(false);
+    expect(off.el.querySelector('.st-card-label')).toBeNull();
+  });
+
+  it('switches back to the grid when it gets wider', () => {
+    const { el, api, root } = setup();
+    gridWidth = 900;
+    // A full render re-checks the width (in a browser the resize observer does)
+    api.setColumnDefs([{ field: 'name', pinned: 'left' }, { field: 'city' }]);
+    expect(root.classList.contains('st-card-layout')).toBe(false);
+    expect(el.querySelector('.st-card-sortbar')).toBeNull();
+    expect(el.querySelector('.st-card-label')).toBeNull();
+    expect(el.querySelectorAll('.st-body-left .st-row').length).toBeGreaterThan(0);
+  });
+});

@@ -1615,6 +1615,115 @@
     font-size: 12.5px;
   }
 
+  /* cardLayout: rows as cards on narrow screens */
+  .st-grid.st-card-layout .st-header-stack,
+  .st-grid.st-card-layout .st-hscroll {
+    display: none;
+  }
+
+  .st-card-sortbar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 12px;
+    border-bottom: 1px solid var(--st-border-color);
+    background-color: var(--st-surface);
+    font-size: 13px;
+  }
+
+  .st-card-sort-label {
+    color: var(--st-text-secondary);
+    white-space: nowrap;
+  }
+
+  .st-card-sort-select {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  .st-card-sort-dir {
+    min-width: 34px;
+  }
+
+  .st-grid.st-card-layout .st-body-center {
+    overflow-x: hidden;
+  }
+
+  .st-grid.st-card-layout .st-body-center-inner {
+    width: 100% !important;
+  }
+
+  .st-grid.st-card-layout .st-row {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-auto-rows: 24px;
+    align-content: start;
+    column-gap: 8px;
+    height: var(--st-card-height);
+    min-height: var(--st-card-height);
+    padding: 10px 14px;
+    padding-inline-start: 14px !important;
+    box-sizing: border-box;
+    overflow: hidden;
+  }
+
+  .st-grid.st-card-layout .st-cell {
+    grid-column: 1 / -1;
+    width: auto !important;
+    height: 24px;
+    min-width: 0;
+    padding: 0;
+    border: none;
+    gap: 10px;
+  }
+
+  .st-grid.st-card-layout .st-cell.st-card-hidden {
+    display: none;
+  }
+
+  /* The title on the first line, with the checkbox and expand toggle beside it */
+  .st-grid.st-card-layout .st-cell.st-card-title {
+    grid-column: 2;
+    grid-row: 1;
+    height: 26px;
+    font-size: 15px;
+    font-weight: 600;
+  }
+
+  .st-grid.st-card-layout .st-cell[data-st-col-id="__st_selection__"] {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  .st-grid.st-card-layout .st-cell[data-st-col-id="__st_detail__"] {
+    grid-column: 3;
+    grid-row: 1;
+  }
+
+  .st-card-label {
+    flex: 0 0 38%;
+    overflow: hidden;
+    color: var(--st-text-secondary);
+    font-size: 12px;
+    font-weight: 400;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  /* A tone dot goes between the label and the value */
+  .st-grid.st-card-layout .st-cell .st-card-label {
+    order: -2;
+  }
+
+  .st-grid.st-card-layout .st-cell[data-st-tone][data-st-tone-style="dot"]::before {
+    order: -1;
+    margin-inline-end: -3px;
+  }
+
+  .st-grid.st-card-layout .st-cell.st-cell-align-right {
+    justify-content: flex-start;
+  }
+
   /* ColDef.rowDrag: the grip, the dragged row, the ghost and the drop line */
   .st-row-drag-handle {
     display: inline-flex;

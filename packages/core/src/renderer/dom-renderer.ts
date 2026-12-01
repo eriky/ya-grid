@@ -215,6 +215,11 @@ export interface RendererCallbacks<TData> {
   onVisibleRowsEnd: (lastVisibleRowIndex: number, rowCount: number) => void;
   /** Whether anything listens to `onVisibleRowsEnd` (skips the check when not). */
   wantsVisibleRowsEnd: () => boolean;
+  /** `cardLayout`, resolved; null when off. */
+  getCardLayoutConfig: () => { breakpoint: number; fields: number } | null;
+  /** Card layout turned on or off (the grid's width crossed the breakpoint). */
+  onCardLayoutChange: (on: boolean) => void;
+  onSetSortModel: (model: SortModelItem[]) => void;
   /** `rowDrag`: why rows can't be dragged now (sorted, filtered…), or null when they can. */
   getRowDragBlockedReason: () => string | null;
   /** `rowDrag`: a row was dropped at another displayed index. */
@@ -538,6 +543,9 @@ export class DomRenderer<TData = Record<string, unknown>> {
   private rangeSummaryRafId: number | null = null;
   /** Cursor datasource: the "could not load more" bar. */
   private loadMoreErrorEl: HTMLDivElement | null = null;
+  /** `cardLayout`: rows show as cards (the grid is narrower than the breakpoint). */
+  private cardMode = false;
+  private cardSortBarEl: HTMLDivElement | null = null;
   /** `animateRows`: running row animations, cancelled by the next render. */
   private rowAnimations: Animation[] = [];
   /** Placeholder rows shown while loading (`loadingSkeleton`). */
@@ -819,6 +827,10 @@ export class DomRenderer<TData = Record<string, unknown>> {
           const width = Math.floor(entry.contentRect.width);
           if (width > 0) {
             this.rootEl.classList.toggle('st-narrow', width <= NARROW_GRID_WIDTH);
+            if (this.syncCardLayout(width)) {
+              this.renderAll();
+              continue;
+            }
             this.callbacks.onViewportResize(width);
             this.updateHorizontalScrollbar();
           }
@@ -981,6 +993,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
   }
 
   renderAll(): void {
+    this.syncCardLayout();
     this.syncGridRole();
     this.renderToolbar();
     this.renderHeaderGroups();
@@ -1284,6 +1297,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
    * falls back to the option/density value when the token cannot be read.
    */
   private resolveRowHeightPx(): number {
+    if (this.cardMode) return this.cardHeightPx();
     // Let layout resolve the token (rem, em, calc(), ...) to pixels
     if (!this.rowHeightProbeEl) {
       this.rowHeightProbeEl = document.createElement('div');
@@ -1309,12 +1323,13 @@ export class DomRenderer<TData = Record<string, unknown>> {
 
   /** Height of a body row without auto height: `getRowHeight`, else `rowHeight`. */
   private baseRowHeight(node: RowNode<TData>): number {
+    if (this.cardMode) return this.rowHeightPx;
     return this.callbacks.getRowHeight(node) ?? this.rowHeightPx;
   }
 
   /** Gives the row's elements its `getRowHeight` (the CSS row height follows the variable). */
   private applyRowHeight(rowEl: HTMLElement, node: RowNode<TData>): void {
-    const h = this.callbacks.getRowHeight(node);
+    const h = this.cardMode ? undefined : this.callbacks.getRowHeight(node);
     if (h !== undefined) rowEl.style.setProperty('--st-row-height', `${h}px`);
     else rowEl.style.removeProperty('--st-row-height');
   }
@@ -3017,6 +3032,107 @@ export class DomRenderer<TData = Record<string, unknown>> {
     if (flipFrom) this.animateRowMoves(flipFrom);
 
     return suspended;
+  }
+
+  /**
+   * `cardLayout`: turns cards on below the breakpoint and off above it. Returns true when it
+   * switched (the caller renders everything again).
+   */
+  private syncCardLayout(knownWidth?: number): boolean {
+    const cfg = this.callbacks.getCardLayoutConfig();
+    // Only measure when cards are configured
+    if (!cfg && !this.cardMode) return false;
+    const width = knownWidth ?? this.rootEl.clientWidth;
+    const next = cfg !== null && width > 0 && width < cfg.breakpoint;
+    if (next === this.cardMode) {
+      if (next) this.renderCardSortBar();
+      return false;
+    }
+    this.cardMode = next;
+    this.rootEl.classList.toggle('st-card-layout', next);
+    this.rootEl.style.setProperty('--st-card-height', `${this.cardHeightPx()}px`);
+    this.callbacks.onCardLayoutChange(next);
+    // Rows are rebuilt for the other layout (labels, height)
+    this.rowHeightPx = this.resolveRowHeightPx();
+    this.renderedZoneColSig = '';
+    if (next) this.renderCardSortBar();
+    else {
+      this.cardSortBarEl?.remove();
+      this.cardSortBarEl = null;
+    }
+    return true;
+  }
+
+  /** The data columns of a card, in order: the title first, then the fields. */
+  private cardColumns(): ResolvedColDef<TData, unknown>[] {
+    const cfg = this.callbacks.getCardLayoutConfig();
+    const fields = cfg?.fields ?? 5;
+    return this.callbacks
+      .getDisplayedColumnsFlat()
+      .filter((c) => !c.isSelectionColumn && !c.isDetailColumn && !c.cardHidden)
+      .slice(0, fields + 1);
+  }
+
+  private cardRole(col: ResolvedColDef<TData, unknown>): 'title' | 'field' | 'hidden' | 'system' {
+    if (col.isSelectionColumn || col.isDetailColumn) return 'system';
+    const cols = this.cardColumns();
+    const i = cols.indexOf(col);
+    if (i < 0) return 'hidden';
+    return i === 0 ? 'title' : 'field';
+  }
+
+  /** Card height: padding, a title line and one line per field. */
+  private cardHeightPx(): number {
+    const fields = Math.max(0, this.cardColumns().length - 1);
+    return 20 + 26 + fields * 24;
+  }
+
+  /** `cardLayout`: "Sort by" (the header is hidden) above the cards. */
+  private renderCardSortBar(): void {
+    if (!this.cardSortBarEl) {
+      this.cardSortBarEl = document.createElement('div');
+      this.cardSortBarEl.className = 'st-card-sortbar';
+      this.surfaceEl.insertBefore(this.cardSortBarEl, this.bodyViewportEl);
+    }
+    const bar = this.cardSortBarEl;
+    bar.innerHTML = '';
+    const current = this.callbacks.getSortModel()[0];
+    const label = document.createElement('label');
+    label.className = 'st-card-sort-label';
+    label.textContent = this.t('cardSortBy');
+    const select = document.createElement('select');
+    select.className = 'st-popover-select st-card-sort-select';
+    const none = document.createElement('option');
+    none.value = '';
+    none.textContent = this.t('cardSortNone');
+    select.appendChild(none);
+    for (const col of this.callbacks.getDisplayedColumnsFlat()) {
+      if (col.isSelectionColumn || col.isDetailColumn || col.sortable === false) continue;
+      const opt = document.createElement('option');
+      opt.value = col.colId;
+      opt.textContent = col.headerName;
+      if (current?.colId === col.colId) opt.selected = true;
+      select.appendChild(opt);
+    }
+    const id = `${this.anchorName.replace(/^--/, '')}-card-sort`;
+    select.id = id;
+    label.htmlFor = id;
+    const dir = document.createElement('button');
+    dir.type = 'button';
+    dir.className = 'st-btn st-card-sort-dir';
+    const desc = current?.sort === 'desc';
+    dir.textContent = desc ? '↓' : '↑';
+    dir.setAttribute('aria-label', this.t(desc ? 'cardSortDescending' : 'cardSortAscending'));
+    dir.disabled = !current;
+    select.addEventListener('change', () => {
+      const colId = select.value;
+      this.callbacks.onSetSortModel(colId ? [{ colId, sort: current?.sort ?? 'asc' }] : []);
+    });
+    dir.addEventListener('click', () => {
+      if (!current) return;
+      this.callbacks.onSetSortModel([{ colId: current.colId, sort: desc ? 'asc' : 'desc' }]);
+    });
+    bar.append(label, select, dir);
   }
 
   /** The grip of a `rowDrag` cell. */
@@ -5013,7 +5129,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
   ): ColumnWindow {
     const all: ColumnWindow = { start: 0, end: cols.length, padLeft: 0, active: false };
     const cfg = this.callbacks.getVirtualizationConfig();
-    if (!cfg.enabled || !cfg.columns || this.columnWindowSuspended > 0) return all;
+    if (!cfg.enabled || !cfg.columns || this.columnWindowSuspended > 0 || this.cardMode) return all;
     if (cols.length < MIN_COLUMNS_TO_WINDOW || this.callbacks.hasAutoHeightColumns()) return all;
     const viewport = this.bodyCenterEl.clientWidth;
     if (viewport <= 0) return all;
@@ -5260,6 +5376,19 @@ export class DomRenderer<TData = Record<string, unknown>> {
     }
 
     cell.classList.toggle('st-tree-cell', isTreeCell);
+
+    // cardLayout: which cell is the title, which are left out, and a real label per field
+    if (this.cardMode) {
+      const role = this.cardRole(col);
+      cell.classList.toggle('st-card-title', role === 'title');
+      cell.classList.toggle('st-card-hidden', role === 'hidden');
+      if (role === 'field' && !cell.querySelector(':scope > .st-card-label')) {
+        const label = document.createElement('span');
+        label.className = 'st-card-label';
+        label.textContent = col.headerName;
+        cell.prepend(label);
+      }
+    }
 
     // ColDef.rowDrag: a grip that drags the row to another place (Alt+Arrow keys too)
     if (col.rowDrag && !node.isGroupRow && !cell.querySelector(':scope > .st-row-drag-handle')) {

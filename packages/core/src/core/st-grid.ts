@@ -445,6 +445,19 @@ export class StramienGridCore<TData = Record<string, unknown>> {
       isLoadingSkeleton: () => this.options.loadingSkeleton !== false,
       isAnimateRows: () => this.options.animateRows !== false,
       getRowDragBlockedReason: () => this.rowDragBlockedReason(),
+      getCardLayoutConfig: () => {
+        const c = this.options.cardLayout;
+        if (!c) return null;
+        const cfg = typeof c === 'object' ? c : {};
+        return {
+          breakpoint: Math.max(0, cfg.breakpoint ?? 600),
+          fields: Math.max(0, Math.floor(cfg.fields ?? 5)),
+        };
+      },
+      onCardLayoutChange: (on) => {
+        this.columnController.setForcePinningCollapsed(on);
+      },
+      onSetSortModel: (model) => this.api.setSortModel(model),
       onRowDragEnd: (rowId, fromIndex, toIndex) => this.handleRowDragEnd(rowId, fromIndex, toIndex),
       getCellRangeSummary: () =>
         this.options.cellSelectionSummary === false ? null : this.computeCellRangeSummary(),

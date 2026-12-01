@@ -166,6 +166,12 @@ export const DEFAULT_LOCALE_TEXT = {
   summaryNotContains: 'not “{value}”',
   summaryFiltered: 'Filtered',
 
+  // Card layout (cardLayout)
+  cardSortBy: 'Sort by',
+  cardSortNone: 'None',
+  cardSortAscending: 'Ascending, switch to descending',
+  cardSortDescending: 'Descending, switch to ascending',
+
   // Row dragging (ColDef.rowDrag)
   rowDragHandle: 'Drag to move row',
   rowDragBlocked: 'Clear sorting, filters and grouping to move rows',

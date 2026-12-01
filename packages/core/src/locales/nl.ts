@@ -107,6 +107,12 @@ export const nl: CompleteLocaleText = {
   summaryNotContains: 'niet “{value}”',
   summaryFiltered: 'Gefilterd',
 
+  // Card layout
+  cardSortBy: 'Sorteren op',
+  cardSortNone: 'Geen',
+  cardSortAscending: 'Oplopend, wissel naar aflopend',
+  cardSortDescending: 'Aflopend, wissel naar oplopend',
+
   // Row dragging
   rowDragHandle: 'Sleep om de rij te verplaatsen',
   rowDragBlocked: 'Wis sortering, filters en groepering om rijen te verplaatsen',
