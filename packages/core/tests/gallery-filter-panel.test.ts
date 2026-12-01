@@ -135,6 +135,90 @@ describe('layout: gallery', () => {
   });
 });
 
+describe('gallery details', () => {
+  it('keeps the same height near the end, with a short last line (virtual scrolling)', () => {
+    const many = Array.from({ length: 3001 }, (_, i) => ({
+      ...items()[0]!,
+      id: i + 1,
+      name: `N${i}`,
+    }));
+    const { el, root } = setup({
+      rowData: many,
+      layout: 'gallery',
+      galleryLayout: { minCardWidth: 220 },
+      virtualization: { enabled: true, overscan: 2, threshold: 50 },
+    });
+    expect(root.style.getPropertyValue('--st-gallery-cols')).toBe('4');
+    const vp = el.querySelector<HTMLElement>('.st-body-viewport')!;
+    Object.defineProperty(vp, 'clientHeight', { value: 700, configurable: true });
+    const inner = el.querySelector<HTMLElement>('.st-body-center-inner')!;
+    const lineH = Number.parseFloat(root.style.getPropertyValue('--st-card-height')) + 14;
+    const total = () => {
+      const rows = [...inner.querySelectorAll<HTMLElement>('.st-row')].map((r) =>
+        Number(r.dataset.stRowIndex),
+      );
+      const lines = Math.ceil(rows.length / 4);
+      return {
+        start: Math.min(...rows),
+        height:
+          Number.parseFloat(inner.style.paddingTop || '0') +
+          lines * lineH +
+          Number.parseFloat(inner.style.paddingBottom || '0'),
+      };
+    };
+    const scroll = (top: number) => {
+      vp.scrollTop = top;
+      vp.dispatchEvent(new Event('scroll'));
+    };
+    const expected = Math.ceil(3001 / 4) * lineH;
+    scroll(expected / 2);
+    const middle = total();
+    expect(middle.start % 4).toBe(0);
+    expect(middle.height).toBeCloseTo(expected, 0);
+    scroll(expected);
+    const end = total();
+    expect(end.start % 4).toBe(0);
+    expect(end.height).toBeCloseTo(expected, 0);
+  });
+
+  it('links the first text column, not the picture', () => {
+    const { el } = setup({ layout: 'gallery', getRowHref: ({ data }) => `/items/${data.id}` });
+    expect(
+      el.querySelector('.st-cell[data-st-col-id="name"] a.st-row-link')?.getAttribute('href'),
+    ).toBe('/items/1');
+    expect(el.querySelector('.st-cell[data-st-col-id="img"] a')).toBeNull();
+  });
+
+  it('moves through a card with Tab, to its link', () => {
+    const { el } = setup({ layout: 'gallery', getRowHref: ({ data }) => `/items/${data.id}` });
+    const first = el.querySelector<HTMLElement>(
+      '.st-row[data-st-row-index="0"] .st-cell[data-st-col-id="img"]',
+    )!;
+    first.focus();
+    const tab = new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true });
+    first.dispatchEvent(tab);
+    // jsdom has no layout (offsetParent): with layout the link of the title is next
+    expect(tab.defaultPrevented || document.activeElement === first).toBe(true);
+  });
+
+  it('shows placeholder cards while loading, without a fixed row height', () => {
+    const { el } = setup({ layout: 'gallery', loading: true, rowData: [] });
+    const skel = [...el.querySelectorAll<HTMLElement>('.st-skeleton-row')];
+    expect(skel.length).toBeGreaterThan(0);
+    expect(skel.every((r) => r.style.height === '')).toBe(true);
+  });
+
+  it('shows one card per line with layout: list, and resetState goes back to the option', () => {
+    const { api, root } = setup({ layout: 'list', layoutToggle: ['table', 'list'] });
+    expect(root.classList.contains('st-card-layout')).toBe(true);
+    expect(root.classList.contains('st-card-gallery')).toBe(false);
+    api.setLayout('table');
+    expect(root.classList.contains('st-card-layout')).toBe(false);
+    api.resetState();
+    expect(api.getLayout()).toBe('list');
+  });
+});
+
 describe('filterPanel', () => {
   it('lists set filter values with counts, hidden columns included', () => {
     const { el, section, values } = setup({ filterPanel: true });

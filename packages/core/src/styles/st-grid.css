@@ -2022,7 +2022,8 @@
     padding: 0 0 12px;
     border: 1px solid var(--st-border-color);
     border-radius: 10px;
-    background-color: var(--st-row-odd);
+    /* No zebra stripes; hover and selection keep their own colors */
+    --st-row-even: var(--st-row-odd);
   }
 
   .st-grid.st-card-layout.st-card-gallery .st-body-viewport .st-cell {
@@ -2092,6 +2093,9 @@
   }
 
   /* biome-ignore lint/style/noDescendingSpecificity: gallery hides these; specificity, not order, decides */
+  /* Pinned top/bottom rows are table rows: cards leave them out */
+  .st-grid.st-card-layout .st-pinned-top-root,
+  .st-grid.st-card-layout .st-pinned-bottom-root,
   .st-grid.st-card-gallery .st-cell[data-st-col-id="__st_detail__"],
   .st-grid.st-card-gallery .st-row-drag-handle {
     display: none;

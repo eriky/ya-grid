@@ -93,6 +93,23 @@ describe('ratingColumn', () => {
     expect(cell(3, 'rating').textContent).toBe('');
   });
 
+  it('takes a spoken label for other languages', () => {
+    const def = ratingColumn<Product>({
+      count: (p) => p.reviews,
+      ariaLabel: (r, max, n) => `${r} van ${max}, ${n} beoordelingen`,
+    });
+    const el = document.createElement('div');
+    document.body.appendChild(el);
+    hosts.push(el);
+    createGrid<Product>(el, {
+      rowData: products().slice(0, 1),
+      columnDefs: [{ field: 'rating', ...def }],
+    });
+    expect(el.querySelector('.st-rating')!.getAttribute('aria-label')).toBe(
+      '4.6 van 5, 1,284 beoordelingen',
+    );
+  });
+
   it('sorts as a number and copies as text', () => {
     const { api } = setup();
     api.setSortModel([{ colId: 'rating', sort: 'desc' }]);

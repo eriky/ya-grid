@@ -1148,6 +1148,13 @@ export interface RatingColumnOptions<TData = Record<string, unknown>> {
   showValue?: boolean;
   /** BCP 47 locale for the numbers (default `'en-US'`). */
   locale?: string;
+  /**
+   * What screen readers hear, for other languages, e.g.
+   * `(rating, max, count) => \`${rating} van ${max}, ${count} beoordelingen\``. `rating` and
+   * `count` are formatted (`count` is `null` without reviews). Default: "4.6 out of 5, 1,284
+   * reviews".
+   */
+  ariaLabel?: (rating: string, max: number, count: string | null, reviews: number | null) => string;
 }
 
 /**
@@ -1162,7 +1169,7 @@ export interface RatingColumnOptions<TData = Record<string, unknown>> {
 export function ratingColumn<TData = Record<string, unknown>>(
   options: RatingColumnOptions<TData> = {},
 ): Partial<ColDef<TData, unknown>> {
-  const { max = 5, count, showValue = true, locale = 'en-US' } = options;
+  const { max = 5, count, showValue = true, locale = 'en-US', ariaLabel } = options;
   const one = new Intl.NumberFormat(locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
   const whole = new Intl.NumberFormat(locale);
   const toRating = (value: unknown): number | null => {
@@ -1185,13 +1192,14 @@ export function ratingColumn<TData = Record<string, unknown>>(
       const wrap = document.createElement('span');
       wrap.className = 'st-rating';
       wrap.setAttribute('role', 'img');
+      const n = c === null || c === undefined ? null : c;
       wrap.setAttribute(
         'aria-label',
-        `${one.format(r)} out of ${max}${
-          c === null || c === undefined
-            ? ''
-            : `, ${whole.format(c)} ${c === 1 ? 'review' : 'reviews'}`
-        }`,
+        ariaLabel
+          ? ariaLabel(one.format(r), max, n === null ? null : whole.format(n), n)
+          : `${one.format(r)} out of ${max}${
+              n === null ? '' : `, ${whole.format(n)} ${n === 1 ? 'review' : 'reviews'}`
+            }`,
       );
       if (showValue) {
         const v = document.createElement('span');

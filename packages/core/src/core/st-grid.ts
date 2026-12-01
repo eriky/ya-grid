@@ -1423,7 +1423,12 @@ export class StramienGridCore<TData = Record<string, unknown>> {
       const m = counts.get(col.colId)!;
       // Values the set filter offers (filterValues) show too, with 0 when no row has them
       const fv = col.filterValues;
-      if (Array.isArray(fv)) for (const v of fv) if (!m.has(v)) m.set(v, 0);
+      const offered = Array.isArray(fv)
+        ? fv
+        : typeof fv === 'function'
+          ? fv({ values: [...m.keys()], colDef: col, api: this.api })
+          : [];
+      for (const v of offered) if (!m.has(v)) m.set(v, 0);
       out[col.colId] = [...m.entries()].map(([key, count]) => ({ key, count }));
     }
     return out;
@@ -2199,9 +2204,16 @@ export class StramienGridCore<TData = Record<string, unknown>> {
   private rowLinkColumnId(): string | undefined {
     if (!this.options.getRowHref) return undefined;
     if (this.isHierarchyActive()) return this.resolveTreeColumnId() ?? undefined;
+    // The first column with text: not a picture (imageColumn) or buttons (actionsColumn)
     return this.columnController
       .getDisplayedColumnsFlat()
-      .find((c) => !c.isSelectionColumn && !c.isDetailColumn)?.colId;
+      .find(
+        (c) =>
+          !c.isSelectionColumn &&
+          !c.isDetailColumn &&
+          c.cardRole !== 'image' &&
+          c.cardRole !== 'actions',
+      )?.colId;
   }
 
   /**
@@ -3228,6 +3240,7 @@ export class StramienGridCore<TData = Record<string, unknown>> {
       },
 
       resetState: () => {
+        this.layout = this.options.layout ?? 'table';
         this.columnController.resetUserState();
         this.columnController.setColumnDefs(
           this.resolveColumnDefs(),

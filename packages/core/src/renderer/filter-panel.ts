@@ -8,6 +8,7 @@ import type {
   TextFilterModel,
 } from '../api/types.js';
 import type { LocaleTextKey, LocaleTextParams } from '../i18n/locale-text.js';
+import { BLANK_SET_KEY } from '../pipeline/filter-engine.js';
 
 /** What the filter panel needs from the grid. */
 export interface FilterPanelDeps<TData> {
@@ -245,7 +246,7 @@ export class FilterPanel<TData> {
         box.addEventListener('change', () => this.commitSet(col.colId, list));
         const text = document.createElement('span');
         text.className = 'st-filter-value-label';
-        text.textContent = key === '(Blank)' ? this.deps.t('blankValue') : key;
+        text.textContent = key === BLANK_SET_KEY ? this.deps.t('blankValue') : key;
         label.append(box, text);
         if (count !== null) {
           const n = document.createElement('span');

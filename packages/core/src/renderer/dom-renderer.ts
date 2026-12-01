@@ -875,6 +875,8 @@ export class DomRenderer<TData = Record<string, unknown>> {
           const width = Math.floor(entry.contentRect.width);
           if (width > 0) {
             this.rootEl.classList.toggle('st-narrow', width <= NARROW_GRID_WIDTH);
+            // Sidebar or drawer, by the grid's width
+            this.syncFilterPanel();
             if (this.syncCardLayout(width)) {
               // Column widths (fitColumns, flex) still follow the new width
               this.callbacks.onViewportResize(width);
@@ -3471,6 +3473,9 @@ export class DomRenderer<TData = Record<string, unknown>> {
    */
   private handleGalleryKeys(event: KeyboardEvent): boolean {
     if (this.cardVariant !== 'gallery') return false;
+    if (event.key === 'Tab' && !event.altKey && !event.ctrlKey && !event.metaKey) {
+      return this.moveWithinCard(event);
+    }
     if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return false;
     const step =
       event.key === 'ArrowLeft'
@@ -3494,6 +3499,31 @@ export class DomRenderer<TData = Record<string, unknown>> {
     const pos = { rowIndex, colIndex: Number(cell.dataset.stColIndex) };
     this.keyboardNav.setPosition(pos);
     this.focusGridCell(pos);
+    return true;
+  }
+
+  /**
+   * Gallery: Tab and Shift+Tab go through the fields of a card (to its link and buttons),
+   * and leave the grid after the last one, as in any other part of the page.
+   */
+  private moveWithinCard(event: KeyboardEvent): boolean {
+    const target = event.target as HTMLElement | null;
+    const cell = target?.closest<HTMLElement>('.st-cell[data-st-row-index]');
+    const row = cell?.closest<HTMLElement>('.st-row');
+    if (!cell || !row || !this.bodyViewportEl.contains(row)) return false;
+    // A button inside the card gets Tab too: the next button, else the next field
+    const stops = [...row.querySelectorAll<HTMLElement>('.st-cell')]
+      .filter((c) => !c.classList.contains('st-card-hidden') && c.offsetParent !== null)
+      .flatMap((c) => {
+        const inner = [...c.querySelectorAll<HTMLElement>('a[href], button:not(:disabled)')];
+        return inner.length > 0 ? inner : [c];
+      });
+    const i = stops.indexOf(target!);
+    const at = i >= 0 ? i : stops.indexOf(cell);
+    const next = stops[at + (event.shiftKey ? -1 : 1)];
+    if (!next) return false;
+    event.preventDefault();
+    next.focus();
     return true;
   }
 
@@ -4622,7 +4652,9 @@ export class DomRenderer<TData = Record<string, unknown>> {
     const viewportH = this.bodyViewportEl.clientHeight || 0;
     const count = append
       ? 3
-      : Math.min(14, Math.max(5, Math.ceil(viewportH / Math.max(1, this.rowHeightPx))));
+      : this.cardMode
+        ? this.galleryCols * 2
+        : Math.min(14, Math.max(5, Math.ceil(viewportH / Math.max(1, this.rowHeightPx))));
     const zoneEls: Array<[ResolvedColDef<TData, unknown>[], HTMLElement]> = [
       [zones.left, this.bodyLeftEl],
       [zones.center, this.bodyCenterInnerEl],
@@ -4634,7 +4666,8 @@ export class DomRenderer<TData = Record<string, unknown>> {
         const row = document.createElement('div');
         row.className = 'st-row st-skeleton-row';
         row.setAttribute('aria-hidden', 'true');
-        row.style.height = `${this.rowHeightPx}px`;
+        // Cards take their height from the card CSS
+        if (!this.cardMode) row.style.height = `${this.rowHeightPx}px`;
         cols.forEach((col, i) => {
           const cell = document.createElement('div');
           cell.className = 'st-cell';
