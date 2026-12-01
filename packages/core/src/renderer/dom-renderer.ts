@@ -215,6 +215,8 @@ export interface RendererCallbacks<TData> {
   onVisibleRowsEnd: (lastVisibleRowIndex: number, rowCount: number) => void;
   /** Whether anything listens to `onVisibleRowsEnd` (skips the check when not). */
   wantsVisibleRowsEnd: () => boolean;
+  /** `loadingSkeleton`: placeholder rows instead of the "Loading…" text. */
+  isLoadingSkeleton: () => boolean;
   /** Totals of the selected block of cells, or null for no summary bar. */
   getCellRangeSummary: () => CellRangeSummary | null;
   /** Summary for the top of the column menu, or null to leave it out. */
@@ -525,6 +527,8 @@ export class DomRenderer<TData = Record<string, unknown>> {
   /** `cellSelectionSummary` bar, created on first use. */
   private rangeSummaryEl: HTMLDivElement | null = null;
   private rangeSummaryRafId: number | null = null;
+  /** Placeholder rows shown while loading (`loadingSkeleton`). */
+  private skeletonEls: HTMLElement[] = [];
   /** Cell the open context menu belongs to (focus returns there). */
   private contextMenuCell: HTMLElement | null = null;
   private contextMenuDismissHandler: ((e: Event) => void) | null = null;
@@ -2619,6 +2623,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
     cellChanges?: Map<string, CellChangePatch>,
     mode: RenderBodyMode = 'full',
   ): SuspendedEdit | null {
+    this.removeSkeletonRows();
     // Capture scroll & focused body element before re-rendering so live updates stay seamless
     const prevScrollTop = this.pendingScrollTop ?? this.getBodyScrollTop();
     const prevScrollLeft = this.bodyCenterEl.scrollLeft;
@@ -2683,6 +2688,13 @@ export class DomRenderer<TData = Record<string, unknown>> {
       retryBtn.textContent = this.t('retry');
       retryBtn.addEventListener('click', () => this.callbacks.onRetryServerSide());
       this.overlayEl.append(msg, retryBtn);
+      return suspended;
+    }
+
+    if (loading && rows.length === 0 && this.callbacks.isLoadingSkeleton()) {
+      const suspended = clearToOverlay();
+      this.overlayEl.hidden = true;
+      this.renderSkeletonRows(zones);
       return suspended;
     }
 
@@ -3854,6 +3866,63 @@ export class DomRenderer<TData = Record<string, unknown>> {
 
     // Reposition detail panels after padTop changes so their `top` matches spacer.offsetTop
     this.syncDetailPanelOffsets();
+  }
+
+  /**
+   * `loadingSkeleton`: grey placeholder rows in every zone, shaped like the columns, while the
+   * first rows load. Hidden from screen readers, which get the "Loading…" text instead.
+   * `append` adds a few at the end of the rows instead (the next page of a cursor datasource).
+   */
+  private renderSkeletonRows(zones: ColumnZones<TData>, append = false): void {
+    this.removeSkeletonRows();
+    const viewportH = this.bodyViewportEl.clientHeight || 0;
+    const count = append
+      ? 3
+      : Math.min(14, Math.max(5, Math.ceil(viewportH / Math.max(1, this.rowHeightPx))));
+    const zoneEls: Array<[ResolvedColDef<TData, unknown>[], HTMLElement]> = [
+      [zones.left, this.bodyLeftEl],
+      [zones.center, this.bodyCenterInnerEl],
+      [zones.right, this.bodyRightEl],
+    ];
+    for (let r = 0; r < count; r++) {
+      for (const [cols, container] of zoneEls) {
+        if (cols.length === 0) continue;
+        const row = document.createElement('div');
+        row.className = 'st-row st-skeleton-row';
+        row.setAttribute('aria-hidden', 'true');
+        row.style.height = `${this.rowHeightPx}px`;
+        cols.forEach((col, i) => {
+          const cell = document.createElement('div');
+          cell.className = 'st-cell';
+          cell.style.width = `${col.width}px`;
+          if (!col.isSelectionColumn && !col.isDetailColumn) {
+            const bar = document.createElement('span');
+            bar.className = 'st-skeleton-bar';
+            // Varied widths look like text rather than a pattern
+            bar.style.width = `${40 + ((r * 7 + i * 13) % 45)}%`;
+            cell.appendChild(bar);
+          }
+          row.appendChild(cell);
+        });
+        container.appendChild(row);
+        this.skeletonEls.push(row);
+      }
+    }
+    if (!append) {
+      const sr = document.createElement('span');
+      sr.className = 'st-sr-only';
+      sr.textContent = this.t('loading');
+      this.bodyCenterInnerEl.appendChild(sr);
+      this.skeletonEls.push(sr);
+    }
+    this.surfaceEl.setAttribute('aria-busy', 'true');
+  }
+
+  private removeSkeletonRows(): void {
+    if (this.skeletonEls.length === 0) return;
+    for (const el of this.skeletonEls) el.remove();
+    this.skeletonEls = [];
+    this.surfaceEl.removeAttribute('aria-busy');
   }
 
   setLoadingState(loading: boolean): void {

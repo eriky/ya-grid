@@ -1596,6 +1596,40 @@
     font-size: 12px;
   }
 
+  /* loadingSkeleton: placeholder rows while the first rows load */
+  .st-row.st-skeleton-row {
+    background-color: var(--st-row-odd);
+  }
+
+  .st-skeleton-bar {
+    display: block;
+    height: 10px;
+    border-radius: 5px;
+    background: linear-gradient(
+      90deg,
+      color-mix(in srgb, var(--st-text-secondary) 14%, transparent) 25%,
+      color-mix(in srgb, var(--st-text-secondary) 24%, transparent) 50%,
+      color-mix(in srgb, var(--st-text-secondary) 14%, transparent) 75%
+    );
+    background-size: 300% 100%;
+    animation: st-skeleton-shimmer 1.4s ease-in-out infinite;
+  }
+
+  @keyframes st-skeleton-shimmer {
+    from {
+      background-position: 100% 0;
+    }
+    to {
+      background-position: 0 0;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .st-skeleton-bar {
+      animation: none;
+    }
+  }
+
   /* cellSelectionSummary: totals of the selected cells, bottom right of the body */
   .st-range-summary {
     position: absolute;

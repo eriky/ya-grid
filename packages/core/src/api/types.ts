@@ -1294,6 +1294,12 @@ export interface GridOptions<TData = Record<string, unknown>> {
   noMatchingRowsMessage?: string;
   loading?: boolean;
   /**
+   * While the first rows load (`loading`, or a server-side datasource) the body shows grey
+   * placeholder rows shaped like the columns instead of a "Loading…" message. Default:
+   * `true`.
+   */
+  loadingSkeleton?: boolean;
+  /**
    * Overrides for the grid's built-in text: labels, placeholders, menus, filter operators and
    * screen reader announcements. Keys and English defaults are in `DEFAULT_LOCALE_TEXT`;
    * values are strings with `{name}` placeholders or functions of those values. Options that
