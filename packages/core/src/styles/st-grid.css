@@ -1720,8 +1720,16 @@
     margin-inline-end: -3px;
   }
 
-  .st-grid.st-card-layout .st-cell.st-cell-align-right {
+  /* Cards read left to right: right-aligned (number) columns too */
+  .st-grid.st-card-layout .st-cell.st-cell-align-right,
+  .st-grid.st-card-layout .st-cell.st-cell-align-center {
     justify-content: flex-start;
+    text-align: start;
+  }
+
+  .st-grid.st-card-layout .st-cell.st-cell-align-right .st-cell-value,
+  .st-grid.st-card-layout .st-cell.st-cell-align-center .st-cell-value {
+    text-align: start;
   }
 
   /* ColDef.rowDrag: the grip, the dragged row, the ghost and the drop line */

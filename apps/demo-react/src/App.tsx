@@ -46,6 +46,7 @@ import {
   TEAMS,
   WORK_MODES,
 } from './demo-data';
+import { DemoTabs, ShowcasePanel, useHashTab } from './ShowcasePanel';
 
 const STATE_KEY = 'st-grid-demo-state-v7';
 const DEFAULT_COL_DEF: Partial<ColDef<Employee>> = {
@@ -244,6 +245,7 @@ function EmployeeDetailPanel({ data: emp }: DetailCellRendererParams<Employee>) 
 }
 
 export function App() {
+  const tab = useHashTab();
   const [datasetMode, setDatasetMode] = useState<DatasetMode>('standard');
   const [employees, setEmployees] = useState<Employee[]>(() =>
     SAMPLE_EMPLOYEES.map((e) => ({ ...e })),
@@ -288,6 +290,11 @@ export function App() {
 
   const serverDatasource = useMemo(() => createMockServerDatasource(100000), []);
   const savedState = useMemo(() => loadSavedGridState(STATE_KEY), []);
+
+  // Live updates of the employees grid pause on the other tabs
+  useEffect(() => {
+    if (tab !== 'employees') setLiveUpdates(false);
+  }, [tab]);
 
   useEffect(() => {
     if (!liveUpdates) return;
@@ -722,155 +729,155 @@ export function App() {
         padding: '0 clamp(12px, 2.5vw, 20px)',
       }}
     >
-      <header
-        style={{
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          flexWrap: 'wrap',
-          gap: 12,
-          marginBottom: 16,
-        }}
-      >
-        <div>
-          <h1 style={{ margin: 0, fontSize: 22 }}>Stramien — React Playground</h1>
-          <p style={{ margin: '4px 0 0', color: '#64748b', fontSize: 13.5 }}>
-            25 columns · Org Tree · Sparklines · Relative times · Bars · Accounting currency · Row
-            actions · Infinite scroll · 500–50k rows · Server-side 100k
-          </p>
-        </div>
-
-        <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-          <select
-            className="demo-select"
-            aria-label="Dataset mode"
-            value={datasetMode}
-            onChange={(e) => handleDatasetChange(e.target.value as DatasetMode)}
-          >
-            <option value="standard">Data: 500 rows (Paginated)</option>
-            <option value="orgTree">Data: Org Tree (VP → Lead → Team)</option>
-            <option value="virtual10k">Data: 10,000 rows (Virtualized)</option>
-            <option value="virtual50k">Data: 50,000 rows (Virtualized)</option>
-            <option value="infinite">Data: Infinite scroll (50 at a time)</option>
-            <option value="serverSide">Data: Server-Side (100k async)</option>
-          </select>
-
-          {isOrgTree && (
-            <>
-              <button
-                type="button"
-                onClick={() => gridApiRef.current?.expandAllTreeNodes()}
-                style={toggleBtnStyle(false, false)}
-              >
-                Expand All
-              </button>
-              <button
-                type="button"
-                onClick={() => gridApiRef.current?.collapseAllTreeNodes()}
-                style={toggleBtnStyle(false, false)}
-              >
-                Collapse All
-              </button>
-            </>
-          )}
-
-          <button
-            type="button"
-            onClick={() => setWrapText((v) => !v)}
-            style={toggleBtnStyle(wrapText, false)}
-          >
-            {wrapText ? 'Wrap Text: On' : 'Wrap Text: Off'}
-          </button>
-
-          <button
-            type="button"
-            disabled={datasetMode === 'serverSide'}
-            onClick={() => setLiveUpdates((v) => !v)}
-            style={toggleBtnStyle(liveUpdates, datasetMode === 'serverSide')}
-          >
-            {liveUpdates ? '⏸ Pause Live' : '▶ Live Updates'}
-          </button>
-
-          <select
-            className="demo-select"
-            aria-label="Grid theme"
-            value={theme}
-            onChange={(e) => {
-              setTheme(e.target.value as DemoThemeId);
-              requestAnimationFrame(() => gridApiRef.current?.refreshCells());
-            }}
-          >
-            <optgroup label="Built-in">
-              <option value="auto">Theme: Auto</option>
-              <option value="light">Theme: Light</option>
-              <option value="dark">Theme: Dark</option>
-            </optgroup>
-            <optgroup label="Custom CSS Examples">
-              <option value="nordic">Custom: Nordic Teal</option>
-              <option value="blueprint">Custom: Blueprint</option>
-              <option value="terminal">Custom: Trading Desk</option>
-              <option value="plum">Custom: Midnight Plum</option>
-            </optgroup>
-          </select>
-
-          <select
-            className="demo-select"
-            aria-label="Grid density"
-            value={density}
-            onChange={(e) => setDensity(e.target.value as GridDensity)}
-          >
-            <option value="default">Density: Default</option>
-            <option value="compact">Density: Compact</option>
-          </select>
-
-          <span style={{ fontSize: 13, fontWeight: 600, color: '#2563eb' }}>
-            {selectedCount} selected
-          </span>
-        </div>
+      <header className="demo-page-header">
+        <h1>Stramien — React Playground</h1>
+        <p>One grid library, six demos. Each tab shows a different side of it.</p>
       </header>
+      <DemoTabs current={tab} />
 
-      <section
-        className={getDemoThemeClass(theme)}
-        style={{ height: 'clamp(520px, calc(100dvh - 165px), 960px)' }}
-      >
-        <StramienGrid
-          rowData={employees}
-          columnDefs={columnDefs}
-          defaultColDef={DEFAULT_COL_DEF}
-          columnTypes={COLUMN_TYPES}
-          getRowId={({ data }) => String(data.id)}
-          rowModelType={datasetMode === 'serverSide' ? 'serverSide' : 'clientSide'}
-          serverSideDatasource={serverDatasource}
-          masterDetail
-          expandOnRowClick
-          detailCellRenderer={EmployeeDetailPanel}
-          treeData={isOrgTree}
-          getDataPath={(row) => row.orgPath ?? [row.name]}
-          treeColumnId="name"
-          groupDefaultExpanded={2}
-          pinnedBottomSummary={PINNED_SUMMARY_CONFIG}
-          globalSearch={GLOBAL_SEARCH_CONFIG}
-          columnChooser
-          csvExport={CSV_EXPORT_CONFIG}
-          rowSelection="multiple"
-          pagination={paginationEnabled}
-          paginationPageSize={25}
-          paginationPageSizeSelector={PAGE_SIZE_SELECTOR}
-          initialState={savedState}
-          enableCellChangeFlash
-          theme={DEMO_THEME_BASE[theme]}
-          density={density}
-          onGridReady={({ api }) => {
-            gridApiRef.current = api;
-          }}
-          onSelectionChanged={({ selectedRows }) => setSelectedCount(selectedRows.length)}
-          onStateChanged={({ state }) => saveGridState(STATE_KEY, state)}
-          onRowsNearEnd={() => void loadNextBatch()}
-          rowClassRules={ROW_CLASS_RULES}
-          getContextMenuItems={getContextMenuItems}
-          loading={firstBatchLoading}
-        />
-      </section>
+      {tab !== 'employees' ? (
+        <ShowcasePanel key={tab} id={tab} />
+      ) : (
+        <div role="tabpanel" aria-labelledby="tab-btn-employees">
+          <div className="demo-employees-head">
+            <p className="demo-feature-list">
+              25 columns · Org Tree · Sparklines · Relative times · Bars · Accounting currency · Row
+              actions · Infinite scroll · 500–50k rows · Server-side 100k
+            </p>
+
+            <div className="demo-controls">
+              <select
+                className="demo-select"
+                aria-label="Dataset mode"
+                value={datasetMode}
+                onChange={(e) => handleDatasetChange(e.target.value as DatasetMode)}
+              >
+                <option value="standard">Data: 500 rows (Paginated)</option>
+                <option value="orgTree">Data: Org Tree (VP → Lead → Team)</option>
+                <option value="virtual10k">Data: 10,000 rows (Virtualized)</option>
+                <option value="virtual50k">Data: 50,000 rows (Virtualized)</option>
+                <option value="infinite">Data: Infinite scroll (50 at a time)</option>
+                <option value="serverSide">Data: Server-Side (100k async)</option>
+              </select>
+
+              {isOrgTree && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => gridApiRef.current?.expandAllTreeNodes()}
+                    style={toggleBtnStyle(false, false)}
+                  >
+                    Expand All
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => gridApiRef.current?.collapseAllTreeNodes()}
+                    style={toggleBtnStyle(false, false)}
+                  >
+                    Collapse All
+                  </button>
+                </>
+              )}
+
+              <button
+                type="button"
+                onClick={() => setWrapText((v) => !v)}
+                style={toggleBtnStyle(wrapText, false)}
+              >
+                {wrapText ? 'Wrap Text: On' : 'Wrap Text: Off'}
+              </button>
+
+              <button
+                type="button"
+                disabled={datasetMode === 'serverSide'}
+                onClick={() => setLiveUpdates((v) => !v)}
+                style={toggleBtnStyle(liveUpdates, datasetMode === 'serverSide')}
+              >
+                {liveUpdates ? '⏸ Pause Live' : '▶ Live Updates'}
+              </button>
+
+              <select
+                className="demo-select"
+                aria-label="Grid theme"
+                value={theme}
+                onChange={(e) => {
+                  setTheme(e.target.value as DemoThemeId);
+                  requestAnimationFrame(() => gridApiRef.current?.refreshCells());
+                }}
+              >
+                <optgroup label="Built-in">
+                  <option value="auto">Theme: Auto</option>
+                  <option value="light">Theme: Light</option>
+                  <option value="dark">Theme: Dark</option>
+                </optgroup>
+                <optgroup label="Custom CSS Examples">
+                  <option value="nordic">Custom: Nordic Teal</option>
+                  <option value="blueprint">Custom: Blueprint</option>
+                  <option value="terminal">Custom: Trading Desk</option>
+                  <option value="plum">Custom: Midnight Plum</option>
+                </optgroup>
+              </select>
+
+              <select
+                className="demo-select"
+                aria-label="Grid density"
+                value={density}
+                onChange={(e) => setDensity(e.target.value as GridDensity)}
+              >
+                <option value="default">Density: Default</option>
+                <option value="compact">Density: Compact</option>
+              </select>
+
+              <span style={{ fontSize: 13, fontWeight: 600, color: '#2563eb' }}>
+                {selectedCount} selected
+              </span>
+            </div>
+          </div>
+
+          <section
+            className={getDemoThemeClass(theme)}
+            style={{ height: 'clamp(520px, calc(100dvh - 220px), 960px)' }}
+          >
+            <StramienGrid
+              rowData={employees}
+              columnDefs={columnDefs}
+              defaultColDef={DEFAULT_COL_DEF}
+              columnTypes={COLUMN_TYPES}
+              getRowId={({ data }) => String(data.id)}
+              rowModelType={datasetMode === 'serverSide' ? 'serverSide' : 'clientSide'}
+              serverSideDatasource={serverDatasource}
+              masterDetail
+              expandOnRowClick
+              detailCellRenderer={EmployeeDetailPanel}
+              treeData={isOrgTree}
+              getDataPath={(row) => row.orgPath ?? [row.name]}
+              treeColumnId="name"
+              groupDefaultExpanded={2}
+              pinnedBottomSummary={PINNED_SUMMARY_CONFIG}
+              globalSearch={GLOBAL_SEARCH_CONFIG}
+              columnChooser
+              csvExport={CSV_EXPORT_CONFIG}
+              rowSelection="multiple"
+              pagination={paginationEnabled}
+              paginationPageSize={25}
+              paginationPageSizeSelector={PAGE_SIZE_SELECTOR}
+              initialState={savedState}
+              enableCellChangeFlash
+              theme={DEMO_THEME_BASE[theme]}
+              density={density}
+              onGridReady={({ api }) => {
+                gridApiRef.current = api;
+              }}
+              onSelectionChanged={({ selectedRows }) => setSelectedCount(selectedRows.length)}
+              onStateChanged={({ state }) => saveGridState(STATE_KEY, state)}
+              onRowsNearEnd={() => void loadNextBatch()}
+              rowClassRules={ROW_CLASS_RULES}
+              getContextMenuItems={getContextMenuItems}
+              loading={firstBatchLoading}
+            />
+          </section>
+        </div>
+      )}
     </main>
   );
 }

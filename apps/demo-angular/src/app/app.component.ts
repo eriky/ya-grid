@@ -57,6 +57,8 @@ import {
   WORK_MODES,
 } from './demo-data';
 import { SalaryBarComponent } from './salary-bar.component';
+import { ShowcasePanelComponent } from './showcase-panel.component';
+import { SHOWCASES, tabFromHash } from './showcases';
 
 const STATE_KEY = 'st-grid-demo-state-v7';
 
@@ -93,14 +95,36 @@ const COLUMN_TYPES: Record<string, ColumnTypeDef<Employee>> = {
 @Component({
   selector: 'app-root',
   standalone: true,
-  imports: [StramienGridComponent, StCellDirective, StDetailDirective],
+  imports: [StramienGridComponent, StCellDirective, StDetailDirective, ShowcasePanelComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <main class="page">
+      <header class="demo-page-header">
+        <h1>Stramien — Angular Playground</h1>
+        <p>One grid library, six demos. Each tab shows a different side of it.</p>
+      </header>
+      <nav class="demo-tabs" role="tablist" aria-label="Demos">
+        @for (t of tabs; track t.id) {
+          <a
+            [id]="'tab-btn-' + t.id"
+            [href]="'#' + t.id"
+            class="demo-tab"
+            role="tab"
+            [attr.aria-selected]="t.id === tab()"
+            >{{ t.title }}</a
+          >
+        }
+      </nav>
+
+      @if (tab() !== 'employees') {
+        @for (t of [tab()]; track t) {
+          <app-showcase-panel [id]="t" />
+        }
+      } @else {
+      <div role="tabpanel" aria-labelledby="tab-btn-employees">
       <header class="header">
         <div>
-          <h1>Stramien — Angular Playground</h1>
-          <p>
+          <p class="demo-feature-list">
             25 columns · Org Tree · Sparklines · Relative times · Bars · Accounting currency · Row
             actions · Infinite scroll · 500–50k rows · Server-side 100k
           </p>
@@ -256,6 +280,8 @@ const COLUMN_TYPES: Record<string, ColumnTypeDef<Employee>> = {
           </ng-template>
         </stramien-grid>
       </section>
+      </div>
+      }
     </main>
   `,
   styles: `
@@ -468,6 +494,17 @@ const COLUMN_TYPES: Record<string, ColumnTypeDef<Employee>> = {
 })
 export class AppComponent {
   private readonly destroyRef = inject(DestroyRef);
+
+  // Playground tabs: the URL hash picks the tab; the employees' live updates pause elsewhere
+  readonly tabs = [
+    { id: 'employees', title: 'Employees' },
+    ...SHOWCASES.map((s) => ({ id: s.id, title: s.title })),
+  ];
+  readonly tab = signal(tabFromHash(window.location.hash));
+  private readonly onHashChange = () => {
+    this.tab.set(tabFromHash(window.location.hash));
+    if (this.tab() !== 'employees') this.stopLiveUpdates();
+  };
 
   readonly datasetMode = signal<DatasetMode>('standard');
   readonly employees = signal<Employee[]>(SAMPLE_EMPLOYEES.map((e) => ({ ...e })));
@@ -897,7 +934,11 @@ export class AppComponent {
   });
 
   constructor() {
-    this.destroyRef.onDestroy(() => this.stopLiveUpdates());
+    window.addEventListener('hashchange', this.onHashChange);
+    this.destroyRef.onDestroy(() => {
+      this.stopLiveUpdates();
+      window.removeEventListener('hashchange', this.onHashChange);
+    });
   }
 
   formatMoney(val: number): string {

@@ -48,6 +48,8 @@ import {
   WORK_MODES,
 } from './demo-data';
 import SalaryBar from './SalaryBar.vue';
+import ShowcasePanel from './ShowcasePanel.vue';
+import { SHOWCASES, tabFromHash } from './showcases';
 
 const STATE_KEY = 'st-grid-demo-state-v7';
 
@@ -603,17 +605,48 @@ function onStateChanged(e: StateChangedEvent<Employee>): void {
   saveGridState(STATE_KEY, e.state);
 }
 
+// Playground tabs: the URL hash picks the tab; the employees' live updates pause elsewhere
+const TABS = [
+  { id: 'employees', title: 'Employees' },
+  ...SHOWCASES.map((s) => ({ id: s.id, title: s.title })),
+];
+const tab = ref(tabFromHash(window.location.hash));
+const onHashChange = () => {
+  tab.value = tabFromHash(window.location.hash);
+  if (tab.value !== 'employees') stopLiveUpdates();
+};
+window.addEventListener('hashchange', onHashChange);
+
 onBeforeUnmount(() => {
   stopLiveUpdates();
+  window.removeEventListener('hashchange', onHashChange);
 });
 </script>
 
 <template>
   <main class="page">
+    <header class="demo-page-header">
+      <h1>Stramien — Vue Playground</h1>
+      <p>One grid library, six demos. Each tab shows a different side of it.</p>
+    </header>
+    <nav class="demo-tabs" role="tablist" aria-label="Demos">
+      <a
+        v-for="t in TABS"
+        :id="`tab-btn-${t.id}`"
+        :key="t.id"
+        :href="`#${t.id}`"
+        class="demo-tab"
+        role="tab"
+        :aria-selected="t.id === tab"
+        >{{ t.title }}</a
+      >
+    </nav>
+
+    <ShowcasePanel v-if="tab !== 'employees'" :id="tab" :key="tab" />
+    <div v-else role="tabpanel" aria-labelledby="tab-btn-employees">
     <header class="header">
       <div>
-        <h1>Stramien — Vue Playground</h1>
-        <p>
+        <p class="demo-feature-list">
           25 columns · Org Tree · Sparklines · Relative times · Bars · Accounting currency · Row
           actions · Infinite scroll · 500–50k rows · Server-side 100k
         </p>
@@ -771,6 +804,7 @@ onBeforeUnmount(() => {
         </template>
       </StramienGrid>
     </section>
+    </div>
   </main>
 </template>
 

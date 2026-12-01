@@ -1,0 +1,116 @@
+import { type GridApi, type GridOptions, StramienGrid } from '@stramien/react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  INSTANT_SAMPLE,
+  parseInstantJson,
+  SHOWCASES,
+  showcaseOptions,
+  tabFromHash,
+} from './showcases';
+
+const TABS = [
+  { id: 'employees', title: 'Employees' },
+  ...SHOWCASES.map((s) => ({ id: s.id, title: s.title })),
+];
+
+/** The tab in the URL hash, following hash changes (row links, the tab bar). */
+export function useHashTab(): string {
+  const [tab, setTab] = useState(() => tabFromHash(window.location.hash));
+  useEffect(() => {
+    const onHash = () => setTab(tabFromHash(window.location.hash));
+    window.addEventListener('hashchange', onHash);
+    return () => window.removeEventListener('hashchange', onHash);
+  }, []);
+  return tab;
+}
+
+export function DemoTabs({ current }: { current: string }) {
+  return (
+    <nav className="demo-tabs" role="tablist" aria-label="Demos">
+      {TABS.map((t) => (
+        <a
+          key={t.id}
+          id={`tab-btn-${t.id}`}
+          href={`#${t.id}`}
+          className="demo-tab"
+          role="tab"
+          aria-selected={t.id === current}
+        >
+          {t.title}
+        </a>
+      ))}
+    </nav>
+  );
+}
+
+/** One showcase grid: its intro, the grid, and for the instant grid a JSON box. */
+export function ShowcasePanel({ id }: { id: string }) {
+  const sc = SHOWCASES.find((s) => s.id === id)!;
+  const [rows, setRows] = useState<Record<string, unknown>[] | null>(null);
+  const [json, setJson] = useState(INSTANT_SAMPLE);
+  const [error, setError] = useState('');
+  const [version, setVersion] = useState(0);
+  const options = useMemo(
+    () => showcaseOptions(sc, rows ? { rowData: rows } : {}) as GridOptions<any>,
+    [sc, rows],
+  );
+  const stopRef = useRef<(() => void) | null>(null);
+  useEffect(
+    () => () => {
+      stopRef.current?.();
+      stopRef.current = null;
+    },
+    [],
+  );
+  const onGridReady = ({ api }: { api: GridApi<any> }) => {
+    stopRef.current?.();
+    stopRef.current = sc.start?.(api) ?? null;
+  };
+
+  return (
+    <div role="tabpanel" aria-labelledby={`tab-btn-${id}`}>
+      <div className="demo-showcase-intro">
+        <h2>{sc.title}</h2>
+        <p>{sc.tagline}</p>
+        <ul>
+          {sc.tryThis.map((tip) => (
+            <li key={tip}>{tip}</li>
+          ))}
+        </ul>
+      </div>
+      {id === 'instant' && (
+        <div className="demo-instant">
+          <textarea
+            value={json}
+            spellCheck={false}
+            aria-label="JSON rows"
+            onChange={(e) => setJson(e.target.value)}
+          />
+          <div className="demo-instant-actions">
+            <button
+              type="button"
+              className="demo-btn-primary"
+              onClick={() => {
+                const parsed = parseInstantJson(json);
+                if ('error' in parsed) {
+                  setError(parsed.error);
+                } else {
+                  setError('');
+                  setRows(parsed.rows);
+                  setVersion((v) => v + 1);
+                }
+              }}
+            >
+              Show in grid
+            </button>
+            <span role="alert">{error}</span>
+          </div>
+        </div>
+      )}
+      <section className={`demo-showcase-grid${sc.fitContent ? ' demo-showcase-grid-fit' : ''}`}>
+        {/* A new key mounts a fresh grid for new instant rows (columns are picked again) */}
+        <StramienGrid key={version} {...options} onGridReady={onGridReady} />
+      </section>
+    </div>
+  );
+}
