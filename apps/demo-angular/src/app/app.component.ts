@@ -509,23 +509,28 @@ export class AppComponent {
   readonly getContextMenuItems = ({
     defaultItems,
     data,
-  }: GetContextMenuItemsParams<Employee>): ContextMenuItemDef<Employee>[] => [
-    { label: 'Show details', action: ({ api, node }) => api.toggleRowExpanded(node.id) },
-    {
-      label: 'Duplicate row',
-      disabled: this.datasetMode() === 'serverSide',
-      action: ({ data: row }) => this.duplicateRow(row),
-    },
-    'separator',
-    ...defaultItems,
-    'separator',
-    {
-      label: data.level === 'VP' ? 'Delete row (VPs protected)' : 'Delete row',
-      danger: true,
-      disabled: !this.canDeleteRow(data),
-      action: ({ data: row }) => this.deleteRow(row),
-    },
-  ];
+    node,
+  }: GetContextMenuItemsParams<Employee>): ContextMenuItemDef<Employee>[] =>
+    // Group rows (tree data) only carry their group key and totals
+    node.isGroupRow
+      ? defaultItems
+      : [
+          { label: 'Show details', action: ({ api, node }) => api.toggleRowExpanded(node.id) },
+          {
+            label: 'Duplicate row',
+            disabled: this.datasetMode() === 'serverSide',
+            action: ({ data: row }) => this.duplicateRow(row),
+          },
+          'separator',
+          ...defaultItems,
+          'separator',
+          {
+            label: data.level === 'VP' ? 'Delete row (VPs protected)' : 'Delete row',
+            danger: true,
+            disabled: !this.canDeleteRow(data),
+            action: ({ data: row }) => this.deleteRow(row),
+          },
+        ];
 
   private duplicateRow(data: Employee): void {
     const copyName = `${data.name} (Copy)`;

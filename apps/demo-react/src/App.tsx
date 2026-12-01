@@ -352,23 +352,28 @@ export function App() {
   const getContextMenuItems = ({
     defaultItems,
     data,
-  }: GetContextMenuItemsParams<Employee>): ContextMenuItemDef<Employee>[] => [
-    { label: 'Show details', action: ({ api, node }) => api.toggleRowExpanded(node.id) },
-    {
-      label: 'Duplicate row',
-      disabled: datasetMode === 'serverSide',
-      action: ({ data: row }) => duplicateRow(row),
-    },
-    'separator',
-    ...defaultItems,
-    'separator',
-    {
-      label: data.level === 'VP' ? 'Delete row (VPs protected)' : 'Delete row',
-      danger: true,
-      disabled: !canDeleteRow(data),
-      action: ({ data: row }) => deleteRow(row),
-    },
-  ];
+    node,
+  }: GetContextMenuItemsParams<Employee>): ContextMenuItemDef<Employee>[] =>
+    // Group rows (tree data) only carry their group key and totals
+    node.isGroupRow
+      ? defaultItems
+      : [
+          { label: 'Show details', action: ({ api, node }) => api.toggleRowExpanded(node.id) },
+          {
+            label: 'Duplicate row',
+            disabled: datasetMode === 'serverSide',
+            action: ({ data: row }) => duplicateRow(row),
+          },
+          'separator',
+          ...defaultItems,
+          'separator',
+          {
+            label: data.level === 'VP' ? 'Delete row (VPs protected)' : 'Delete row',
+            danger: true,
+            disabled: !canDeleteRow(data),
+            action: ({ data: row }) => deleteRow(row),
+          },
+        ];
 
   const columnDefs = useMemo<ColumnDefItem<Employee>[]>(() => {
     const wrap = wrapText;

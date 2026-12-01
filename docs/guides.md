@@ -612,7 +612,7 @@ rowClassRules: {
 
 - The classes go on the row in every zone, so a pinned column gets the background too. They follow the data: an `applyTransaction` update, a new `rowData` or a live tick re-checks the row, also for fields that no column shows. `refreshCells()` re-checks them too, for rules that read something other than the row, such as the clock.
 - A new `getRowClass` or `rowClassRules` (from `updateOptions` or a changed prop) applies to the rendered rows straight away, without rebuilding them.
-- They apply to body rows, including tree and group rows (`node.isGroupRow`), not to pinned top/bottom rows.
+- They apply to body rows, including tree and group rows, not to pinned top/bottom rows. A group row the grid builds (`node.isGroupRow`) has only its group key and aggregates in `data`.
 
 Set the row background through the row tokens, so hover and selection keep their colors:
 
@@ -637,11 +637,11 @@ For a tooltip of your own, set `tooltip` on the column:
 { field: 'status', tooltip: ({ data }) => data.statusReason },    // text from the row
 ```
 
-A function that returns nothing shows no tooltip for that cell. Both are the browser's native tooltip (`title`), shown on hover with the mouse only. Screen readers read the cell's full text anyway, as an ellipsis only hides it visually.
+A function that returns nothing gives that cell no tooltip of its own (cut-off text still shows its full text). Both are the browser's native tooltip (`title`), shown on hover with the mouse only. Screen readers read the cell's full text anyway, as an ellipsis only hides it visually.
 
 ## 18. Context Menu
 
-`contextMenu: true` opens the grid's own menu when a body cell is right-clicked, or with the context menu key or Shift+F10 on the focused cell. It has **Copy**, **Copy with headers** and **Export CSV**. Arrow keys, Home and End move through it, Enter chooses, and Escape closes it and returns focus to the cell.
+`contextMenu: true` opens the grid's own menu when a body cell is right-clicked, or with the context menu key or Shift+F10 on the focused cell. It has **Copy**, **Copy with headers** and **Export CSV** (Export CSV not with server-side rows, unless `csvExport` is set). Arrow keys, Home and End move through it, Enter chooses, and Escape closes it and returns focus to the cell.
 
 To add your own items, use `getContextMenuItems`. It gets the cell (`data`, `node`, `colDef`, `value`, `rowIndex`, `api`) and the default items, and turns the menu on by itself:
 
@@ -660,8 +660,9 @@ getContextMenuItems: ({ data, defaultItems }) => [
 - An item's `action` gets the row as it is when the item is chosen, so data that changed while the menu was open is current.
 - `shortcut: '⌘D'` shows a hint at the right of an item. It doesn't bind the key.
 - Return an empty array to show the browser's own menu for that cell.
+- Rows the grid builds for row grouping (`node.isGroupRow`) have only their group key and aggregates in `data`: return just `defaultItems` for them when your items act on a record.
 - Copy copies the cell that was right-clicked. When that cell is inside a selected block of cells (`cellSelection`), or its row is one of several selected rows, it copies the block or the selected rows, as Ctrl/Cmd+C does. A right-click outside the selected block selects the cell first, as in a spreadsheet.
 - Cells being edited, links (with `getRowHref`) and detail panels keep the browser's menu, for paste, spellcheck and "Open link in new tab".
 
-`onCellContextMenu` (`cellContextMenu` in Vue and Angular) fires on every right-click on a body cell, with or without `contextMenu`. Use it to build a menu of your own; call `event.preventDefault()` to stop the browser's menu.
+`onCellContextMenu` (`cellContextMenu` in Vue and Angular) fires on a right-click on a body cell, with or without `contextMenu`, except in an editor, a link, a form control or a detail panel. Use it to build a menu of your own; call `event.preventDefault()` to stop the browser's menu.
 

@@ -1194,8 +1194,8 @@ export interface GridOptions<TData = Record<string, unknown>> {
   truncatedTextTooltip?: boolean;
   /**
    * Opens the grid's own menu on a right-click on a body cell (and with the context menu key
-   * or Shift+F10 on the focused cell): Copy, Copy with headers and Export CSV, or the items
-   * from `getContextMenuItems`. Cells being edited and detail panels keep the browser's
+   * or Shift+F10 on the focused cell): Copy, Copy with headers and Export CSV (client-side
+   * rows, or with `csvExport`), or the items from `getContextMenuItems`. Cells being edited and detail panels keep the browser's
    * menu. Default: `false`, or `true` when `getContextMenuItems` is set.
    */
   contextMenu?: boolean;
@@ -1229,7 +1229,10 @@ export interface GridOptions<TData = Record<string, unknown>> {
   onGridReady?: (event: GridReadyEvent<TData>) => void;
   onRowClicked?: (event: RowClickedEvent<TData>) => void;
   onCellClicked?: (event: CellClickedEvent<TData>) => void;
-  /** Right-click (or the context menu key) on a body cell, with or without `contextMenu`. */
+  /**
+   * Right-click (or the context menu key, or Shift+F10) on a body cell, with or without
+   * `contextMenu`. Not in editors, links, form controls or detail panels.
+   */
   onCellContextMenu?: (event: CellContextMenuEvent<TData>) => void;
   onCellValueChanged?: (event: CellValueChangedEvent<TData, any>) => void;
   onSelectionChanged?: (event: SelectionChangedEvent<TData>) => void;

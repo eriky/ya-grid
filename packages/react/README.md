@@ -71,7 +71,7 @@ function Devices({ devices }: { devices: Device[] }) {
 }
 ```
 
-The same goes for `rowData`: pass the array from state, not `items.map(...)` in JSX, so the grid only compares data when it really changed. Callbacks (`getRowId`, `getRowHeight`, `getRowHref`, event handlers) can stay inline: the adapter wraps them.
+The same goes for `rowData`: pass the array from state, not `items.map(...)` in JSX, so the grid only compares data when it really changed. Callbacks (`getRowId`, `getRowHeight`, `getRowHref`, `getContextMenuItems`, event handlers) can stay inline: the adapter wraps them. `getRowClass` and `rowClassRules` are not wrapped, so that a new rule shows at once: inline, they are checked again for the rendered rows on every render. That is cheap, but define them outside the component (or with `useMemo`) when they don't change.
 
 ### React 19 and Tailwind CSS
 

@@ -591,26 +591,31 @@ const api = createGrid<Employee>(document.getElementById('grid')!, {
   // Rows of people on leave get a tinted background (see styles.css)
   rowClassRules: { 'demo-row-on-leave': ({ data }) => data.status === 'On Leave' },
   // Right-click a cell: row actions around the built-in Copy and Export items
-  getContextMenuItems: ({ defaultItems, data }) => [
-    {
-      label: 'Show details',
-      action: ({ api: gridApi, node }) => gridApi.toggleRowExpanded(node.id),
-    },
-    {
-      label: 'Duplicate row',
-      disabled: datasetMode === 'serverSide',
-      action: ({ api: gridApi, data: row, node }) => duplicateRow(gridApi, row, node),
-    },
-    'separator',
-    ...defaultItems,
-    'separator',
-    {
-      label: data.level === 'VP' ? 'Delete row (VPs protected)' : 'Delete row',
-      danger: true,
-      disabled: !canDeleteRow(data),
-      action: ({ api: gridApi, data: row }) => deleteRow(gridApi, row),
-    },
-  ],
+  getContextMenuItems: ({ defaultItems, data, node }) =>
+    // Group rows (grouped mode) only carry their group key and totals
+    node.isGroupRow
+      ? defaultItems
+      : [
+          {
+            label: 'Show details',
+            action: ({ api: gridApi, node: row }) => gridApi.toggleRowExpanded(row.id),
+          },
+          {
+            label: 'Duplicate row',
+            disabled: datasetMode === 'serverSide',
+            action: ({ api: gridApi, data: row, node: rowNode }) =>
+              duplicateRow(gridApi, row, rowNode),
+          },
+          'separator',
+          ...defaultItems,
+          'separator',
+          {
+            label: data.level === 'VP' ? 'Delete row (VPs protected)' : 'Delete row',
+            danger: true,
+            disabled: !canDeleteRow(data),
+            action: ({ api: gridApi, data: row }) => deleteRow(gridApi, row),
+          },
+        ],
 });
 
 const wrapBtn = document.getElementById('wrapBtn') as HTMLButtonElement;

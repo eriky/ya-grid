@@ -518,8 +518,11 @@ export class DomRenderer<TData = Record<string, unknown>> {
   /** Cell the open context menu belongs to (focus returns there). */
   private contextMenuCell: HTMLElement | null = null;
   private contextMenuDismissHandler: ((e: Event) => void) | null = null;
-  /** Shift+F10 opens the menu on keydown; the `contextmenu` event some browsers send next is skipped. */
-  private contextMenuKeyOpenedAt = 0;
+  /**
+   * Shift+F10 is handled on keydown; the `contextmenu` event some browsers send right after
+   * it is not handled (nor emitted) again. `opened`: whether the grid's menu opened.
+   */
+  private contextMenuKeyHandled: { at: number; opened: boolean } | null = null;
   private keydownEscapeHandler: ((e: KeyboardEvent) => void) | null = null;
 
   constructor(host: HTMLElement, callbacks: RendererCallbacks<TData>) {
@@ -3090,9 +3093,11 @@ export class DomRenderer<TData = Record<string, unknown>> {
 
   /** Right-click (or the context menu key) in the body: the grid's menu, when enabled. */
   private handleBodyContextMenu(event: MouseEvent): void {
-    if (Date.now() - this.contextMenuKeyOpenedAt < 300) {
-      // Shift+F10 already opened it
-      event.preventDefault();
+    const key = this.contextMenuKeyHandled;
+    this.contextMenuKeyHandled = null;
+    if (key && Date.now() - key.at < 300) {
+      // The browser's follow-up to Shift+F10, which was handled on keydown
+      if (key.opened) event.preventDefault();
       return;
     }
     const target = event.target as HTMLElement | null;
@@ -3150,9 +3155,10 @@ export class DomRenderer<TData = Record<string, unknown>> {
     if (!inRange) {
       if (range) this.callbacks.onClearCellRange();
       this.keyboardNav.setPosition({ rowIndex, colIndex });
-      this.focusGridCell({ rowIndex, colIndex });
+      // No scroll: a scroll closes the menu (a partly hidden row would scroll into view)
+      this.focusGridCell({ rowIndex, colIndex }, true);
     }
-    this.openContextMenu(cell, node.id, col.colId, rowIndex, colIndex, items, point);
+    this.openContextMenu(cell, node.id, col.colId, items, point);
     return true;
   }
 
@@ -3160,8 +3166,6 @@ export class DomRenderer<TData = Record<string, unknown>> {
     cell: HTMLElement,
     rowId: string,
     colId: string,
-    rowIndex: number,
-    colIndex: number,
     items: ContextMenuItemDef<TData>[],
     point: { x: number; y: number } | null,
   ): void {
@@ -3211,7 +3215,16 @@ export class DomRenderer<TData = Record<string, unknown>> {
         const withHeaders = item === 'copyWithHeaders';
         label = this.t(withHeaders ? 'contextMenuCopyWithHeaders' : 'contextMenuCopy');
         if (!withHeaders) shortcut = isMac ? '⌘C' : 'Ctrl+C';
-        run = () => this.callbacks.onContextMenuCopy(rowIndex, colIndex, withHeaders);
+        run = () => {
+          // Where the cell is now: a sort or live update may have moved it
+          const nowRow = this.callbacks.getDisplayedRows().findIndex((n) => n.id === rowId);
+          const nowCol = this.callbacks
+            .getDisplayedColumnsFlat()
+            .findIndex((c) => c.colId === colId);
+          if (nowRow >= 0 && nowCol >= 0) {
+            this.callbacks.onContextMenuCopy(nowRow, nowCol, withHeaders);
+          }
+        };
       } else if (item === 'exportCsv') {
         label = this.t('contextMenuExportCsv');
         run = () => this.callbacks.onExportCsv();
@@ -3349,7 +3362,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
       menu.hidden = true;
     }
     menu.innerHTML = '';
-    if ((restoreFocus || hadFocus) && cell.isConnected) cell.focus();
+    if ((restoreFocus || hadFocus) && cell.isConnected) cell.focus({ preventScroll: true });
   }
 
   /**
@@ -5283,10 +5296,13 @@ export class DomRenderer<TData = Record<string, unknown>> {
       !event.altKey
     ) {
       const target = event.target as HTMLElement | null;
-      if (target && this.openContextMenuForTarget(target, event, null)) {
-        event.preventDefault();
-        this.contextMenuKeyOpenedAt = Date.now();
-        return;
+      if (target?.closest('.st-cell[data-st-row-index]')) {
+        const opened = this.openContextMenuForTarget(target, event, null);
+        this.contextMenuKeyHandled = { at: Date.now(), opened };
+        if (opened) {
+          event.preventDefault();
+          return;
+        }
       }
     }
     if (this.handleRowLinkKeys(event)) return;
@@ -5389,7 +5405,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
     });
   }
 
-  private focusGridCell(pos: GridFocusPosition): void {
+  private focusGridCell(pos: GridFocusPosition, preventScroll = false): void {
     const query = () =>
       this.surfaceEl.querySelector<HTMLElement>(
         `[data-st-row-index="${pos.rowIndex}"][data-st-col-index="${pos.colIndex}"]`,
@@ -5415,9 +5431,9 @@ export class DomRenderer<TData = Record<string, unknown>> {
       target.querySelector<HTMLElement>('.st-header-sort-btn') ??
       target.querySelector<HTMLElement>('button, input');
     if (pos.rowIndex === -1 && focusableChild) {
-      focusableChild.focus();
+      focusableChild.focus({ preventScroll });
     } else {
-      target.focus();
+      target.focus({ preventScroll });
     }
   }
 

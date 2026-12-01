@@ -256,7 +256,7 @@ Available as `on<EventName>` callbacks in `GridOptions` / React props, camelCase
 | `gridReady` | `{ api }` |
 | `rowClicked` | `{ api, node, data, rowIndex, event }` |
 | `cellClicked` | `{ api, node, data, colDef, value, rowIndex, event }` |
-| `cellContextMenu` | `{ api, node, data, colDef, value, rowIndex, event }` — a right-click (or the context menu key, or Shift+F10) on a body cell, with or without `contextMenu`. |
+| `cellContextMenu` | `{ api, node, data, colDef, value, rowIndex, event }` — a right-click (or the context menu key, or Shift+F10) on a body cell, with or without `contextMenu`; not in editors, links, form controls or detail panels. |
 | `cellValueChanged` | `{ api, node, data, colDef, colId, oldValue, newValue, source: 'edit' \| 'undo' \| 'redo' \| 'paste' }` |
 | `cellSelectionChanged` | `{ api, range: { startRowIndex, endRowIndex, colIds } \| null }` — the selected cell block changed (`cellSelection`). |
 | `selectionChanged` | `{ api, selectedNodes, selectedRows }` |

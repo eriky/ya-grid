@@ -285,6 +285,27 @@ describe('context menu', () => {
     expect(document.activeElement).toBe(target);
   });
 
+  it('emits one event for Shift+F10 and the contextmenu event a browser sends after it', () => {
+    const seen: number[] = [];
+    const { cell } = setup({ onCellContextMenu: ({ rowIndex }) => seen.push(rowIndex) });
+    const target = cell(2, 'name');
+    target.focus();
+    const key = new KeyboardEvent('keydown', {
+      key: 'F10',
+      shiftKey: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    target.dispatchEvent(key);
+    // Menu off: the browser's menu shows
+    expect(key.defaultPrevented).toBe(false);
+    expect(rightClick(target).defaultPrevented).toBe(false);
+    expect(seen).toEqual([1]);
+    // A later right-click is a new one
+    expect(rightClick(target).defaultPrevented).toBe(false);
+    expect(seen).toEqual([1, 1]);
+  });
+
   it('closes on a press outside the menu', () => {
     const { el, cell } = setup({ contextMenu: true });
     rightClick(cell(1, 'name'));
