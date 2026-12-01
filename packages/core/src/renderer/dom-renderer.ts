@@ -215,6 +215,10 @@ export interface RendererCallbacks<TData> {
   onVisibleRowsEnd: (lastVisibleRowIndex: number, rowCount: number) => void;
   /** Whether anything listens to `onVisibleRowsEnd` (skips the check when not). */
   wantsVisibleRowsEnd: () => boolean;
+  /** `rowDrag`: why rows can't be dragged now (sorted, filtered…), or null when they can. */
+  getRowDragBlockedReason: () => string | null;
+  /** `rowDrag`: a row was dropped at another displayed index. */
+  onRowDragEnd: (rowId: string, fromIndex: number, toIndex: number) => void;
   /** `animateRows`: rows slide to their new place on sort, filter and data changes. */
   isAnimateRows: () => boolean;
   /** Cursor datasource: try loading the next page again after it failed. */
@@ -252,6 +256,7 @@ export interface RendererCallbacks<TData> {
 const SEARCH_ICON_SVG = `<svg class="st-search-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M9 3.5a5.5 5.5 0 1 0 3.47 9.77l3.63 3.63a.75.75 0 1 0 1.06-1.06l-3.63-3.63A5.5 5.5 0 0 0 9 3.5ZM5 9a4 4 0 1 1 8 0 4 4 0 0 1-8 0Z" fill="currentColor"/></svg>`;
 const FILTER_ICON_SVG = `<svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M2 3.25A.75.75 0 0 1 2.75 2.5h10.5a.75.75 0 0 1 .58 1.22L9.75 8.75v3.75a.75.75 0 0 1-1.15.63l-2-1.25a.75.75 0 0 1-.35-.63V8.75L2.17 3.72A.75.75 0 0 1 2 3.25Z" fill="currentColor"/></svg>`;
 const MENU_ICON_SVG = `<svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true"><circle cx="8" cy="3.5" r="1.25" fill="currentColor"/><circle cx="8" cy="8" r="1.25" fill="currentColor"/><circle cx="8" cy="12.5" r="1.25" fill="currentColor"/></svg>`;
+const DRAG_ICON_SVG = `<svg width="12" height="14" viewBox="0 0 12 14" fill="none" aria-hidden="true"><circle cx="4" cy="3" r="1.2" fill="currentColor"/><circle cx="8" cy="3" r="1.2" fill="currentColor"/><circle cx="4" cy="7" r="1.2" fill="currentColor"/><circle cx="8" cy="7" r="1.2" fill="currentColor"/><circle cx="4" cy="11" r="1.2" fill="currentColor"/><circle cx="8" cy="11" r="1.2" fill="currentColor"/></svg>`;
 const CHEVRON_ICON_SVG = `<svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M6 3.75 10.25 8 6 12.25" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 
 let popoverIdCounter = 0;
@@ -3014,6 +3019,202 @@ export class DomRenderer<TData = Record<string, unknown>> {
     return suspended;
   }
 
+  /** The grip of a `rowDrag` cell. */
+  private createRowDragHandle(rowId: string): HTMLButtonElement {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'st-row-drag-handle';
+    btn.tabIndex = -1;
+    btn.innerHTML = DRAG_ICON_SVG;
+    const blocked = this.callbacks.getRowDragBlockedReason();
+    btn.setAttribute('aria-label', this.t('rowDragHandle'));
+    if (blocked) {
+      btn.setAttribute('aria-disabled', 'true');
+      btn.title = blocked;
+    } else {
+      btn.title = this.t('rowDragHandle');
+    }
+    btn.addEventListener('pointerdown', (e) => this.startRowDrag(rowId, e));
+    // A click on the grip is not a row click (selection, expand)
+    btn.addEventListener('click', (e) => e.stopPropagation());
+    return btn;
+  }
+
+  /**
+   * Alt+Arrow Up/Down on a cell with a `rowDrag` grip (or on the grip): moves the row one
+   * place and keeps focus on the moved row. Returns true when handled.
+   */
+  private handleRowDragKeys(event: KeyboardEvent): boolean {
+    if (!event.altKey || (event.key !== 'ArrowUp' && event.key !== 'ArrowDown')) return false;
+    if (event.ctrlKey || event.metaKey || event.shiftKey) return false;
+    const target = event.target as HTMLElement | null;
+    const cell = target?.closest<HTMLElement>('.st-cell[data-st-row-index]');
+    const rowId = cell?.closest<HTMLElement>('.st-row')?.dataset.stRowId;
+    const entry = rowId !== undefined ? this.rowPool.get(rowId) : undefined;
+    // Any cell of a row with a grip (often in a narrow column of its own)
+    const handle = entry?.linkedRows
+      .map((r) => r.querySelector<HTMLButtonElement>('.st-row-drag-handle'))
+      .find(Boolean);
+    if (!cell || !handle) return false;
+    event.preventDefault();
+    event.stopPropagation();
+    if (this.callbacks.getRowDragBlockedReason()) {
+      this.announce(this.callbacks.getRowDragBlockedReason()!);
+      return true;
+    }
+    const rows = this.callbacks.getDisplayedRows();
+    const from = Number(cell.dataset.stRowIndex);
+    const node = rows[from];
+    const to = from + (event.key === 'ArrowUp' ? -1 : 1);
+    if (!node || to < 0 || to >= rows.length) return true;
+    const colId = cell.dataset.stColId!;
+    const onHandle = target?.classList.contains('st-row-drag-handle') ?? false;
+    this.callbacks.onRowDragEnd(node.id, from, to);
+    const moved = this.findBodyCell(node.id, colId);
+    if (moved) {
+      const focusEl = onHandle
+        ? moved.querySelector<HTMLButtonElement>('.st-row-drag-handle')
+        : (moved as HTMLElement);
+      if (!onHandle) {
+        this.keyboardNav.setPosition({ rowIndex: to, colIndex: Number(moved.dataset.stColIndex) });
+        (moved as HTMLElement).tabIndex = 0;
+      }
+      focusEl?.focus({ preventScroll: true });
+    }
+    return true;
+  }
+
+  /**
+   * Pointer drag of a row by its grip: a ghost follows the pointer, a line shows where the
+   * row goes, the body scrolls near its edges, Escape cancels. Rows are found by their
+   * position on screen, so recycled (virtual) rows don't matter.
+   */
+  private startRowDrag(rowId: string, down: PointerEvent): void {
+    if (down.button !== 0) return;
+    down.preventDefault();
+    down.stopPropagation();
+    if (this.callbacks.getRowDragBlockedReason()) return;
+    const rows = this.callbacks.getDisplayedRows();
+    const fromIndex = rows.findIndex((n) => n.id === rowId);
+    if (fromIndex < 0) return;
+    const handle = down.currentTarget as HTMLElement;
+    const startY = down.clientY;
+    let started = false;
+    let boundary = fromIndex;
+    let ghost: HTMLDivElement | null = null;
+    let line: HTMLDivElement | null = null;
+    let autoScrollRaf: number | null = null;
+    let lastY = startY;
+
+    const sourceEls = () => this.rowPool.get(rowId)?.linkedRows ?? [];
+    const boundaryAt = (clientY: number): number => {
+      const entries = [...this.rowPool.values()].sort((a, b) => a.rowIdx - b.rowIdx);
+      let best = -1;
+      for (const entry of entries) {
+        const el = entry.centerEl ?? entry.leftEl ?? entry.rightEl;
+        if (!el) continue;
+        const r = el.getBoundingClientRect();
+        if (clientY < r.top + r.height / 2) return entry.rowIdx;
+        best = entry.rowIdx + 1;
+      }
+      return best < 0 ? fromIndex : best;
+    };
+    const placeLine = () => {
+      if (!line) return;
+      const vp = this.bodyViewportEl.getBoundingClientRect();
+      const entry = [...this.rowPool.values()].find((e) => e.rowIdx === boundary);
+      const prev = [...this.rowPool.values()].find((e) => e.rowIdx === boundary - 1);
+      const ref = (entry ?? prev)?.centerEl ?? (entry ?? prev)?.leftEl;
+      if (!ref) return;
+      const r = ref.getBoundingClientRect();
+      const y = entry ? r.top : r.bottom;
+      line.style.top = `${Math.round(Math.min(Math.max(y, vp.top), vp.bottom)) - 1}px`;
+      line.style.left = `${Math.round(vp.left)}px`;
+      line.style.width = `${Math.round(vp.width)}px`;
+    };
+    const autoScroll = () => {
+      autoScrollRaf = null;
+      if (!started) return;
+      const vp = this.bodyViewportEl.getBoundingClientRect();
+      const top = Math.max(vp.top, 0);
+      const bottom = Math.min(vp.bottom, window.innerHeight);
+      const edge = 40;
+      let dy = 0;
+      if (lastY < top + edge) dy = -Math.ceil((top + edge - lastY) / 4);
+      else if (lastY > bottom - edge) dy = Math.ceil((lastY - (bottom - edge)) / 4);
+      if (dy !== 0) {
+        if (this.pageScroll) window.scrollBy(0, dy);
+        else this.bodyViewportEl.scrollTop += dy;
+        boundary = boundaryAt(lastY);
+        placeLine();
+      }
+      autoScrollRaf = requestAnimationFrame(autoScroll);
+    };
+    const onMove = (e: PointerEvent) => {
+      lastY = e.clientY;
+      if (!started) {
+        if (Math.abs(e.clientY - startY) < 4) return;
+        started = true;
+        this.rootEl.classList.add('st-row-dragging-active');
+        for (const el of sourceEls()) el.classList.add('st-row-drag-source');
+        ghost = document.createElement('div');
+        ghost.className = 'st-row-drag-ghost';
+        ghost.textContent = this.rowDragLabel(rows[fromIndex]!);
+        this.rootEl.appendChild(ghost);
+        line = document.createElement('div');
+        line.className = 'st-row-drop-line';
+        this.rootEl.appendChild(line);
+        autoScrollRaf = requestAnimationFrame(autoScroll);
+      }
+      if (ghost) {
+        ghost.style.left = `${e.clientX + 12}px`;
+        ghost.style.top = `${e.clientY - 14}px`;
+      }
+      boundary = boundaryAt(e.clientY);
+      placeLine();
+    };
+    const finish = (commit: boolean) => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onCancel);
+      window.removeEventListener('keydown', onKey, true);
+      if (autoScrollRaf !== null) cancelAnimationFrame(autoScrollRaf);
+      ghost?.remove();
+      line?.remove();
+      this.rootEl.classList.remove('st-row-dragging-active');
+      for (const el of sourceEls()) el.classList.remove('st-row-drag-source');
+      if (!commit || !started) return;
+      const toIndex = boundary > fromIndex ? boundary - 1 : boundary;
+      if (toIndex !== fromIndex) this.callbacks.onRowDragEnd(rowId, fromIndex, toIndex);
+      // The drag ends with a click on whatever is under the pointer: not a row click
+      this.suppressNextRowClick();
+    };
+    const onUp = () => finish(true);
+    const onCancel = () => finish(false);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      e.preventDefault();
+      e.stopPropagation();
+      finish(false);
+    };
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onCancel);
+    window.addEventListener('keydown', onKey, true);
+    handle.focus({ preventScroll: true });
+  }
+
+  /** Text of the drag ghost: the row's first value that has text. */
+  private rowDragLabel(node: RowNode<TData>): string {
+    const api = this.callbacks.getApi();
+    for (const col of this.callbacks.getDisplayedColumnsFlat()) {
+      if (col.isSelectionColumn || col.isDetailColumn) continue;
+      const text = getFormattedCellValue(node, col, getRawCellValue(node, col, api), api);
+      if (text) return text;
+    }
+    return this.t('rowDragHandle');
+  }
+
   /**
    * `animateRows`: where each rendered row is on screen before a render that can move rows
    * (sort, filter, new data), keyed by row id. `null` when there is nothing to animate:
@@ -5060,6 +5261,11 @@ export class DomRenderer<TData = Record<string, unknown>> {
 
     cell.classList.toggle('st-tree-cell', isTreeCell);
 
+    // ColDef.rowDrag: a grip that drags the row to another place (Alt+Arrow keys too)
+    if (col.rowDrag && !node.isGroupRow && !cell.querySelector(':scope > .st-row-drag-handle')) {
+      cell.prepend(this.createRowDragHandle(node.id));
+    }
+
     const displayText =
       isTreeCell && node.isGroupRow && !formattedValue ? (node.treeGroupKey ?? '') : formattedValue;
 
@@ -5586,6 +5792,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
         }
       }
     }
+    if (this.handleRowDragKeys(event)) return;
     if (this.handleRowLinkKeys(event)) return;
     if (this.handleActionCellKeys(event)) return;
     if (this.handleCheckboxCellKeys(event)) return;

@@ -107,6 +107,11 @@ export const nl: CompleteLocaleText = {
   summaryNotContains: 'niet “{value}”',
   summaryFiltered: 'Gefilterd',
 
+  // Row dragging
+  rowDragHandle: 'Sleep om de rij te verplaatsen',
+  rowDragBlocked: 'Wis sortering, filters en groepering om rijen te verplaatsen',
+  rowMoved: 'Rij verplaatst naar positie {position} van {count}',
+
   // Selected cells summary bar
   selectionSum: 'Som',
   selectionAvg: 'Gem.',

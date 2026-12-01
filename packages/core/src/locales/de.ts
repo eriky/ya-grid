@@ -111,6 +111,11 @@ export const de: CompleteLocaleText = {
   summaryNotContains: 'nicht „{value}“',
   summaryFiltered: 'Gefiltert',
 
+  // Row dragging
+  rowDragHandle: 'Ziehen, um die Zeile zu verschieben',
+  rowDragBlocked: 'Sortierung, Filter und Gruppierung entfernen, um Zeilen zu verschieben',
+  rowMoved: 'Zeile an Position {position} von {count} verschoben',
+
   // Selected cells summary bar
   selectionSum: 'Summe',
   selectionAvg: 'Ø',

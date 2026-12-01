@@ -882,6 +882,13 @@ export interface ColDef<TData = Record<string, unknown>, TValue = unknown> {
    */
   cellToneStyle?: 'text' | 'dot';
   /**
+   * Shows a grip in this column's cells that drags the row to another place (or moves it
+   * with Alt+Arrow Up/Down when the grip has focus). Often a narrow column of its own:
+   * `{ colId: 'drag', rowDrag: true, width: 44, headerName: '' }`. See `rowDragManaged`
+   * and `onRowDragEnd`.
+   */
+  rowDrag?: boolean;
+  /**
    * Text shown when the pointer rests on a cell: `true` shows the cell's formatted value, a
    * function returns the text (nothing for no tooltip). Without it, cells whose text is cut
    * off show their full text (see `GridOptions.truncatedTextTooltip`). A native `title`, so
@@ -1002,6 +1009,15 @@ export interface CellContextMenuEvent<TData = Record<string, unknown>>
   event: MouseEvent | KeyboardEvent;
 }
 
+/** A row dropped at another place (`ColDef.rowDrag`). Indices are displayed positions. */
+export interface RowDragEndEvent<TData = Record<string, unknown>> {
+  api: GridApi<TData>;
+  node: RowNode<TData>;
+  data: TData;
+  fromIndex: number;
+  toIndex: number;
+}
+
 export interface SelectionChangedEvent<TData = Record<string, unknown>> {
   api: GridApi<TData>;
   selectedNodes: RowNode<TData>[];
@@ -1069,6 +1085,7 @@ export interface GridEventMap<TData = Record<string, unknown>> {
   rowClicked: RowClickedEvent<TData>;
   cellClicked: CellClickedEvent<TData>;
   cellContextMenu: CellContextMenuEvent<TData>;
+  rowDragEnd: RowDragEndEvent<TData>;
   selectionChanged: SelectionChangedEvent<TData>;
   sortChanged: SortChangedEvent<TData>;
   filterChanged: FilterChangedEvent<TData>;
@@ -1289,6 +1306,13 @@ export interface GridOptions<TData = Record<string, unknown>> {
    */
   getRowClass?: (params: RowClassParams<TData>) => string | string[] | null | undefined;
   /**
+   * The grid puts a dragged row (`ColDef.rowDrag`) in its new place itself; `onRowDragEnd`
+   * still tells you, to save the order (a new `rowData` replaces it). Dragging is off while
+   * rows are sorted, filtered, grouped, paged or server-side, as the order on screen then
+   * isn't the rows' own order. Without it, the grid only reports the drop. Default `false`.
+   */
+  rowDragManaged?: boolean;
+  /**
    * Classes that body rows get while their rule returns true, e.g.
    * `{ 'row-overdue': ({ data }) => data.dueAt < Date.now() }`. Combined with `getRowClass`.
    */
@@ -1355,6 +1379,11 @@ export interface GridOptions<TData = Record<string, unknown>> {
   onGridReady?: (event: GridReadyEvent<TData>) => void;
   onRowClicked?: (event: RowClickedEvent<TData>) => void;
   onCellClicked?: (event: CellClickedEvent<TData>) => void;
+  /**
+   * A row was dragged to another place. Without `rowDragManaged`, update your `rowData` in
+   * the new order here; the grid shows what you give it.
+   */
+  onRowDragEnd?: (event: RowDragEndEvent<TData>) => void;
   /**
    * Right-click (or the context menu key, or Shift+F10) on a body cell, with or without
    * `contextMenu`. Not in editors, links, form controls or detail panels.

@@ -118,6 +118,11 @@ export const fr: CompleteLocaleText = {
   summaryNotContains: `pas «${NBSP}{value}${NBSP}»`,
   summaryFiltered: 'Filtré',
 
+  // Row dragging
+  rowDragHandle: 'Faire glisser pour déplacer la ligne',
+  rowDragBlocked: 'Retirez le tri, les filtres et le regroupement pour déplacer des lignes',
+  rowMoved: 'Ligne déplacée en position {position} sur {count}',
+
   // Selected cells summary bar
   selectionSum: 'Somme',
   selectionAvg: 'Moy.',

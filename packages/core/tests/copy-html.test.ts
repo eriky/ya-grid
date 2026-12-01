@@ -52,7 +52,14 @@ afterEach(() => {
   delete (globalThis as { ClipboardItem?: unknown }).ClipboardItem;
 });
 
-const flush = () => new Promise((r) => setTimeout(r, 20));
+/** Waits until the grid's clipboard write (and the FileReader reading it) has finished. */
+const flush = async () => {
+  const before = written.length;
+  for (let i = 0; i < 50 && written.length === before; i++) {
+    await new Promise((r) => setTimeout(r, 10));
+  }
+  await new Promise((r) => setTimeout(r, 10));
+};
 
 function setup(options: Partial<GridOptions<Row>> = {}) {
   const el = document.createElement('div');

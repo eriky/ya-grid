@@ -77,6 +77,7 @@ export type {
   RowDataTransaction,
   RowDataTransactionResult,
   RowDetailToggledEvent,
+  RowDragEndEvent,
   RowHeightParams,
   RowHrefParams,
   RowModelType,

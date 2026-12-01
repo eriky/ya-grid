@@ -444,6 +444,8 @@ export class StramienGridCore<TData = Record<string, unknown>> {
       getRowClasses: (node, rowIndex) => this.resolveRowClasses(node, rowIndex),
       isLoadingSkeleton: () => this.options.loadingSkeleton !== false,
       isAnimateRows: () => this.options.animateRows !== false,
+      getRowDragBlockedReason: () => this.rowDragBlockedReason(),
+      onRowDragEnd: (rowId, fromIndex, toIndex) => this.handleRowDragEnd(rowId, fromIndex, toIndex),
       getCellRangeSummary: () =>
         this.options.cellSelectionSummary === false ? null : this.computeCellRangeSummary(),
       getColumnInsights: (colId) =>
@@ -1363,6 +1365,41 @@ export class StramienGridCore<TData = Record<string, unknown>> {
       }
     }
     return out;
+  }
+
+  /**
+   * `rowDragManaged`: rows can only be moved where the order on screen is their own order.
+   * Without it the app decides, so dragging is always on.
+   */
+  private rowDragBlockedReason(): string | null {
+    if (!this.options.rowDragManaged) return null;
+    const blocked =
+      this.rowModel.getMode() !== 'clientSide' ||
+      this.sortModel.length > 0 ||
+      Object.keys(this.filterModel).length > 0 ||
+      this.quickFilterText.trim() !== '' ||
+      Boolean(this.options.pagination) ||
+      Boolean(this.options.treeData) ||
+      this.isRowGroupingActive();
+    return blocked ? this.t('rowDragBlocked') : null;
+  }
+
+  private handleRowDragEnd(rowId: string, fromIndex: number, toIndex: number): void {
+    const node = this.rowModel.getNodeById(rowId);
+    if (!node || fromIndex === toIndex) return;
+    if (this.options.rowDragManaged) {
+      if (this.rowDragBlockedReason()) return;
+      if (this.rowModel.moveRow(rowId, toIndex)) this.recomputeAndRender();
+    }
+    this.renderer.announce(
+      this.t('rowMoved', {
+        position: toIndex + 1,
+        count: this.rowModel.getDisplayedNodes().length,
+      }),
+    );
+    const payload = { api: this.api, node, data: node.data, fromIndex, toIndex };
+    this.options.onRowDragEnd?.(payload);
+    this.eventBus.emit('rowDragEnd', payload);
   }
 
   /** Classes from `getRowClass` and `rowClassRules` for a body row. */

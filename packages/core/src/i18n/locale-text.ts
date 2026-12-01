@@ -166,6 +166,12 @@ export const DEFAULT_LOCALE_TEXT = {
   summaryNotContains: 'not “{value}”',
   summaryFiltered: 'Filtered',
 
+  // Row dragging (ColDef.rowDrag)
+  rowDragHandle: 'Drag to move row',
+  rowDragBlocked: 'Clear sorting, filters and grouping to move rows',
+  /** Placeholders: `{position}`, `{count}`. */
+  rowMoved: 'Row moved to position {position} of {count}',
+
   // Selected cells summary bar (cellSelectionSummary)
   selectionSum: 'Sum',
   selectionAvg: 'Avg',

@@ -1615,6 +1615,77 @@
     font-size: 12.5px;
   }
 
+  /* ColDef.rowDrag: the grip, the dragged row, the ghost and the drop line */
+  .st-row-drag-handle {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 auto;
+    width: 22px;
+    height: 26px;
+    margin-inline-end: 6px;
+    padding: 0;
+    border: none;
+    border-radius: 5px;
+    background: transparent;
+    color: var(--st-text-secondary);
+    cursor: grab;
+    touch-action: none;
+  }
+
+  .st-row-drag-handle:hover:not([aria-disabled="true"]),
+  .st-row-drag-handle:focus-visible {
+    background-color: color-mix(in srgb, var(--st-text-secondary) 14%, transparent);
+    color: var(--st-text-primary);
+  }
+
+  .st-row-drag-handle:focus-visible {
+    outline: var(--st-focus-ring);
+    outline-offset: -2px;
+  }
+
+  .st-row-drag-handle[aria-disabled="true"] {
+    cursor: not-allowed;
+    opacity: 0.4;
+  }
+
+  .st-grid.st-row-dragging-active,
+  .st-grid.st-row-dragging-active * {
+    cursor: grabbing !important;
+    user-select: none;
+  }
+
+  .st-row.st-row-drag-source {
+    opacity: 0.45;
+  }
+
+  .st-row-drag-ghost {
+    position: fixed;
+    z-index: 1001;
+    max-width: 280px;
+    padding: 6px 12px;
+    overflow: hidden;
+    border: 1px solid var(--st-border-strong);
+    border-radius: 8px;
+    background-color: var(--st-surface-elevated);
+    box-shadow: 0 8px 22px var(--st-shadow-color);
+    color: var(--st-text-primary);
+    font-size: 13px;
+    font-weight: 600;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    pointer-events: none;
+  }
+
+  .st-row-drop-line {
+    position: fixed;
+    z-index: 1000;
+    height: 2px;
+    border-radius: 1px;
+    background-color: var(--st-accent);
+    pointer-events: none;
+  }
+
   /* loadingSkeleton: placeholder rows while the first rows load */
   .st-row.st-skeleton-row {
     background-color: var(--st-row-odd);

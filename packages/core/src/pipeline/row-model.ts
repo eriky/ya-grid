@@ -162,6 +162,22 @@ export class RowModel<TData = Record<string, unknown>> {
     this.displayedNodes = nextNodes;
   }
 
+  /** `rowDragManaged`: moves a row to another place in the data order. */
+  moveRow(rowId: string, toIndex: number): boolean {
+    const from = this.allNodes.findIndex((n) => n.id === rowId);
+    if (from < 0) return false;
+    const to = Math.max(0, Math.min(this.allNodes.length - 1, toIndex));
+    if (from === to) return false;
+    const next = [...this.allNodes];
+    const [node] = next.splice(from, 1);
+    next.splice(to, 0, node!);
+    next.forEach((n, i) => {
+      n.sourceIndex = i;
+    });
+    this.allNodes = next;
+    return true;
+  }
+
   setSearchSyntax(enabled: boolean): void {
     this.searchSyntax = enabled;
   }

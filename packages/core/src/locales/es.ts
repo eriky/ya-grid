@@ -107,6 +107,11 @@ export const es: CompleteLocaleText = {
   summaryNotContains: 'no «{value}»',
   summaryFiltered: 'Filtrado',
 
+  // Row dragging
+  rowDragHandle: 'Arrastrar para mover la fila',
+  rowDragBlocked: 'Quita la ordenación, los filtros y la agrupación para mover filas',
+  rowMoved: 'Fila movida a la posición {position} de {count}',
+
   // Selected cells summary bar
   selectionSum: 'Suma',
   selectionAvg: 'Media',
