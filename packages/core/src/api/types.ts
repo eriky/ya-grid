@@ -1124,6 +1124,14 @@ export interface GridOptions<TData = Record<string, unknown>> {
   // Global search & Toolbar tools
   globalSearch?: boolean | GlobalSearchConfig;
   quickFilterText?: string;
+  /**
+   * Column terms in the global search: `status:active`, `battery<20`, `hired>=2024-01-01`,
+   * `city:"new york"`, `state=done` (exact) and `-status:done` (exclude), next to free
+   * words. A term names a column by its id, field or header (case and spaces ignored);
+   * other text with a colon (`10:30`, a URL) is searched as typed. Client-side rows; a
+   * server-side datasource gets the text as typed. Default: `true`.
+   */
+  searchSyntax?: boolean;
   columnChooser?: boolean;
   /**
    * Shows what is in a column at the top of its column menu: how many values, distinct and

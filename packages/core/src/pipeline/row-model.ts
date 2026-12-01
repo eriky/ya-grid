@@ -36,6 +36,8 @@ export class RowModel<TData = Record<string, unknown>> {
   private currentPage = 0;
   private pageSize = 25;
   private paginationEnabled = false;
+  /** `searchSyntax`: column-scoped terms in the global search. */
+  private searchSyntax = true;
 
   /**
    * Default row ids (no getRowId) are tied to the row object, so they survive removals and
@@ -160,6 +162,10 @@ export class RowModel<TData = Record<string, unknown>> {
     this.displayedNodes = nextNodes;
   }
 
+  setSearchSyntax(enabled: boolean): void {
+    this.searchSyntax = enabled;
+  }
+
   configurePagination(enabled: boolean, pageSize: number): void {
     this.paginationEnabled = enabled;
     this.pageSize = Math.max(1, pageSize);
@@ -217,6 +223,7 @@ export class RowModel<TData = Record<string, unknown>> {
         sortModel,
         api,
         treeConfig,
+        this.searchSyntax,
       );
       this.filteredNodes = res.flattenedNodes;
       this.realFilteredNodes = res.realFilteredNodes;
@@ -239,6 +246,7 @@ export class RowModel<TData = Record<string, unknown>> {
         filterModel,
         quickFilterText,
         api,
+        this.searchSyntax,
       );
       this.realFilteredNodes = this.filteredNodes;
       this.sortedNodes = sortRowNodes(this.filteredNodes, sortModel, columns, api);

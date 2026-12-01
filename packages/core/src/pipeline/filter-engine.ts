@@ -12,6 +12,7 @@ import type {
   TextFilterModel,
   TextFilterOperator,
 } from '../api/types.js';
+import { matchesSearchTerms, normalizeForSearch, parseSearchQuery } from './search-query.js';
 
 export function getRawCellValue<TData>(
   node: RowNode<TData>,
@@ -98,13 +99,6 @@ export function resolveColumnFilterType<TData>(
   if (colDef.dataType === 'number') return 'number';
   if (colDef.dataType === 'date') return 'date';
   return 'text';
-}
-
-function normalizeForSearch(input: string): string {
-  return input
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase();
 }
 
 /**
@@ -349,8 +343,9 @@ export function filterRowNodes<TData>(
   filterModel: FilterModel,
   quickFilterText: string,
   api: GridApi<TData>,
+  searchSyntax = true,
 ): RowNode<TData>[] {
-  const tokens = parseQuickFilterTokens(quickFilterText);
+  const { words: tokens, terms } = parseSearchQuery(quickFilterText, columns, searchSyntax);
   const activeFilterEntries: Array<{
     colDef: ResolvedColDef<TData, unknown>;
     model: ColumnFilterModel;
@@ -363,13 +358,19 @@ export function filterRowNodes<TData>(
     }
   }
 
-  if (tokens.length === 0 && activeFilterEntries.length === 0) {
+  if (tokens.length === 0 && terms.length === 0 && activeFilterEntries.length === 0) {
     return [...nodes];
   }
 
   return nodes.filter((node) => {
     for (const { colDef, model } of activeFilterEntries) {
       if (!matchesColumnFilter(node, colDef, model, api)) {
+        return false;
+      }
+    }
+
+    if (terms.length > 0) {
+      if (!matchesSearchTerms(node, terms, api, getRawCellValue, getFormattedCellValue)) {
         return false;
       }
     }

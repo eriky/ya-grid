@@ -142,10 +142,11 @@ export function buildTreeResult<TData>(
   sortModel: SortModelItem[],
   api: GridApi<TData>,
   config: TreeBuildConfig<TData>,
+  searchSyntax = true,
 ): TreeBuildResult<TData> {
   const hasFilter = Object.keys(filterModel).length > 0 || quickFilterText.trim().length > 0;
   const realFilteredNodes = hasFilter
-    ? filterRowNodes(allNodes, columns, filterModel, quickFilterText, api)
+    ? filterRowNodes(allNodes, columns, filterModel, quickFilterText, api, searchSyntax)
     : allNodes;
   const matchedIds = hasFilter ? new Set(realFilteredNodes.map((n) => n.id)) : null;
 

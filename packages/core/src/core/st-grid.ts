@@ -299,6 +299,7 @@ export class StramienGridCore<TData = Record<string, unknown>> {
     }
 
     this.rowModel.setMode(options.rowModelType ?? 'clientSide');
+    this.rowModel.setSearchSyntax(options.searchSyntax !== false);
     this.syncRowGroupEnv();
     this.selectionController.setRetainMissing(this.rowModel.getMode() === 'serverSide');
     this.rowModel.configurePagination(
@@ -2269,6 +2270,11 @@ export class StramienGridCore<TData = Record<string, unknown>> {
           }
         }
 
+        if ('searchSyntax' in partial) {
+          const next = partial.searchSyntax !== false;
+          this.rowModel.setSearchSyntax(next);
+          if (this.quickFilterText.trim()) structuralChange = true;
+        }
         if (partial.quickFilterText !== undefined && partial.quickFilterText !== prevQuickFilter) {
           this.quickFilterText = partial.quickFilterText;
           this.treeFilterCollapsedIds.clear();
