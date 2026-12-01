@@ -754,7 +754,7 @@ While the first rows load (`loading`, or a server-side or cursor datasource) the
 
 ## 27. Copy as a Table
 
-Copying more than one cell (Ctrl/Cmd+C, or Copy in the context menu) puts an HTML table on the clipboard next to the tab-separated text. Pasting into a document, an email or a chat app then gives a table; spreadsheets and plain text fields get the tab-separated text as before. Cell text is escaped and number columns are right aligned. `copyHtml: false` copies text only.
+Copying more than one cell (Ctrl/Cmd+C, or Copy in the context menu) puts an HTML table on the clipboard next to the tab-separated text. Pasting into a document, an email or a chat app then gives a table, and spreadsheets still get one value per cell (a line break in a cell stays in that cell); plain text fields get the tab-separated text as before. Cell text is escaped and number columns are right aligned. `copyHtml: false` copies text only.
 
 ## 28. A Grid Without Column Definitions
 

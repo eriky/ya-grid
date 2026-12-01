@@ -187,6 +187,22 @@ describe('cursor datasource', () => {
     expect(el.querySelector('.st-load-more-error')).toBeNull();
   });
 
+  it('stops at an empty page even when the server says there is more', async () => {
+    let calls = 0;
+    const ds: CursorDatasource<Entry> = {
+      getRowsAfter: async ({ cursor }) => {
+        calls++;
+        return cursor
+          ? { rows: [], hasMore: true, nextCursor: 'again' }
+          : { rows: [{ id: 1, action: 'x' }], nextCursor: 'next' };
+      },
+    };
+    const { ids } = setup(ds);
+    for (let i = 0; i < 6; i++) await settle();
+    expect(ids()).toEqual([1]);
+    expect(calls).toBe(2);
+  });
+
   it('ignores pagination', async () => {
     const { ds } = server(55);
     const { api } = setup(ds, { pagination: true });

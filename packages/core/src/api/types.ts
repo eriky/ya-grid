@@ -1341,8 +1341,9 @@ export interface GridOptions<TData = Record<string, unknown>> {
   truncatedTextTooltip?: boolean;
   /**
    * Copying more than one cell (Ctrl/Cmd+C, the context menu) also puts an HTML table on the
-   * clipboard, so pasting into a document, email or chat app keeps the table. Spreadsheets
-   * and plain text fields get the tab-separated text as before. Default: `true`.
+   * clipboard, so pasting into a document, email or chat app keeps the table, and a
+   * spreadsheet still gets one value per cell. Plain text fields get the tab-separated text.
+   * Default: `true`.
    */
   copyHtml?: boolean;
   /**

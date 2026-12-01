@@ -1654,8 +1654,7 @@
     width: 100% !important;
   }
 
-  /* biome-ignore lint/style/noDescendingSpecificity: card layout overrides; specificity, not order, decides */
-  .st-grid.st-card-layout .st-row {
+  .st-grid.st-card-layout .st-body-viewport .st-row {
     display: grid;
     grid-template-columns: auto minmax(0, 1fr) auto;
     grid-auto-rows: 24px;
@@ -1668,7 +1667,7 @@
     overflow: hidden;
   }
 
-  .st-grid.st-card-layout .st-cell {
+  .st-grid.st-card-layout .st-body-viewport .st-cell {
     grid-column: 1 / -1;
     /* biome-ignore lint/complexity/noImportantStyles: overrides the inline column width */
     width: auto !important;
@@ -1679,12 +1678,12 @@
     gap: 10px;
   }
 
-  .st-grid.st-card-layout .st-cell.st-card-hidden {
+  .st-grid.st-card-layout .st-body-viewport .st-cell.st-card-hidden {
     display: none;
   }
 
   /* The title on the first line, with the checkbox and expand toggle beside it */
-  .st-grid.st-card-layout .st-cell.st-card-title {
+  .st-grid.st-card-layout .st-body-viewport .st-cell.st-card-title {
     grid-column: 2;
     grid-row: 1;
     height: 26px;
@@ -2727,6 +2726,7 @@
   }
 
   /* Keyboard navigation scrolls focused cells clear of the sticky header and scrollbar */
+  /* biome-ignore lint/style/noDescendingSpecificity: sticky scroll margins; specificity, not order, decides */
   .st-grid[data-st-sticky] .st-cell {
     scroll-margin-top: calc(var(--st-sticky-top, 0px) + var(--st-header-stack-height, 0px));
     scroll-margin-bottom: 16px;

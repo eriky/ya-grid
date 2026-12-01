@@ -1630,6 +1630,8 @@ export class StramienGridCore<TData = Record<string, unknown>> {
       if (stale()) return;
       this.cursorNext = res.nextCursor ?? null;
       this.cursorHasMore = res.hasMore ?? (res.nextCursor !== null && res.nextCursor !== undefined);
+      // An empty page ends the list, even if the server says there is more (no endless loop)
+      if (res.rows.length === 0) this.cursorHasMore = false;
       if (reset) {
         this.loading = false;
         // New results start at the top, not where the previous ones were scrolled to
@@ -1752,8 +1754,12 @@ export class StramienGridCore<TData = Record<string, unknown>> {
       this.inferredColumns = null;
       return this.options.columnDefs;
     }
-    const rows = this.rowModel.getAllNodes().map((n) => n.data);
-    const sample = rows.length > 0 ? rows : (this.options.rowData ?? []);
+    // Only a sample is looked at: no need to map every row on each recompute
+    const nodes = this.rowModel.getAllNodes();
+    const sample =
+      nodes.length > 0
+        ? nodes.slice(0, 100).map((n) => n.data)
+        : (this.options.rowData ?? []).slice(0, 100);
     const defs = inferColumnDefs<TData>(sample);
     const signature = inferredColumnsSignature(defs as ColumnDefItem<unknown>[]);
     if (this.inferredColumns?.signature === signature) return this.inferredColumns.defs;

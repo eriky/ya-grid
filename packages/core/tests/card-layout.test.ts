@@ -82,6 +82,31 @@ describe('cardLayout', () => {
     expect(root.style.getPropertyValue('--st-card-height')).toBe('94px');
   });
 
+  it('keeps the card height in step with the shown fields', () => {
+    const { api, root } = setup();
+    expect(root.style.getPropertyValue('--st-card-height')).toBe('94px');
+    api.setColumnVisible('city', false);
+    // Title, battery and notes (notes moves up into the two fields)
+    expect(root.style.getPropertyValue('--st-card-height')).toBe('94px');
+    api.setColumnVisible('battery', false);
+    api.setColumnVisible('notes', false);
+    expect(root.style.getPropertyValue('--st-card-height')).toBe('46px');
+  });
+
+  it('skips fields left out of the card with the arrow keys', () => {
+    const { cell } = setup();
+    const start = cell(1, 'city');
+    start.focus();
+    const press = (key: string) =>
+      document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
+    press('ArrowRight'); // secret is cardHidden: on to battery
+    expect((document.activeElement as HTMLElement).dataset.stColId).toBe('battery');
+    press('ArrowRight'); // notes is past `fields`: stays on battery
+    expect((document.activeElement as HTMLElement).dataset.stColId).toBe('battery');
+    press('ArrowLeft');
+    expect((document.activeElement as HTMLElement).dataset.stColId).toBe('city');
+  });
+
   it('sorts from the Sort by bar', () => {
     const { el, api } = setup();
     const select = el.querySelector<HTMLSelectElement>('.st-card-sort-select')!;

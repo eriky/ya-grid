@@ -545,6 +545,8 @@ export class DomRenderer<TData = Record<string, unknown>> {
   private loadMoreErrorEl: HTMLDivElement | null = null;
   /** `cardLayout`: rows show as cards (the grid is narrower than the breakpoint). */
   private cardMode = false;
+  /** Column of the last focused body cell (cards skip hidden fields in that direction). */
+  private lastFocusedColIndex = 0;
   private cardSortBarEl: HTMLDivElement | null = null;
   /** `animateRows`: running row animations, cancelled by the next render. */
   private rowAnimations: Animation[] = [];
@@ -828,7 +830,10 @@ export class DomRenderer<TData = Record<string, unknown>> {
           if (width > 0) {
             this.rootEl.classList.toggle('st-narrow', width <= NARROW_GRID_WIDTH);
             if (this.syncCardLayout(width)) {
+              // Column widths (fitColumns, flex) still follow the new width
+              this.callbacks.onViewportResize(width);
               this.renderAll();
+              this.updateHorizontalScrollbar();
               continue;
             }
             this.callbacks.onViewportResize(width);
@@ -1297,7 +1302,12 @@ export class DomRenderer<TData = Record<string, unknown>> {
    * falls back to the option/density value when the token cannot be read.
    */
   private resolveRowHeightPx(): number {
-    if (this.cardMode) return this.cardHeightPx();
+    if (this.cardMode) {
+      // The CSS height and the height index follow the shown fields (hidden columns too)
+      const h = this.cardHeightPx();
+      this.rootEl.style.setProperty('--st-card-height', `${h}px`);
+      return h;
+    }
     // Let layout resolve the token (rem, em, calc(), ...) to pixels
     if (!this.rowHeightProbeEl) {
       this.rowHeightProbeEl = document.createElement('div');
@@ -2720,7 +2730,8 @@ export class DomRenderer<TData = Record<string, unknown>> {
       return suspended;
     }
 
-    if (loading && rows.length === 0 && this.callbacks.isLoadingSkeleton()) {
+    const hasColumns = zones.left.length + zones.center.length + zones.right.length > 0;
+    if (loading && rows.length === 0 && hasColumns && this.callbacks.isLoadingSkeleton()) {
       const suspended = clearToOverlay();
       this.overlayEl.hidden = true;
       this.renderSkeletonRows(zones);
@@ -3164,6 +3175,8 @@ export class DomRenderer<TData = Record<string, unknown>> {
     if (!event.altKey || (event.key !== 'ArrowUp' && event.key !== 'ArrowDown')) return false;
     if (event.ctrlKey || event.metaKey || event.shiftKey) return false;
     const target = event.target as HTMLElement | null;
+    // In an editor or form control, Alt/Option+arrows belong to it (caret, select list)
+    if (target?.closest('input, select, textarea, .st-cell-editing')) return false;
     const cell = target?.closest<HTMLElement>('.st-cell[data-st-row-index]');
     const rowId = cell?.closest<HTMLElement>('.st-row')?.dataset.stRowId;
     const entry = rowId !== undefined ? this.rowPool.get(rowId) : undefined;
@@ -6038,8 +6051,39 @@ export class DomRenderer<TData = Record<string, unknown>> {
       this.ensureColumnRendered(pos.colIndex);
       target = query();
     }
+    // Cards: fields left out of the card are skipped (in the direction of travel); past the
+    // last shown field, focus stays where it is
+    if (
+      target &&
+      this.cardMode &&
+      pos.rowIndex >= 0 &&
+      target.classList.contains('st-card-hidden')
+    ) {
+      const dir = pos.colIndex >= this.lastFocusedColIndex ? 1 : -1;
+      const count = this.callbacks.getDisplayedColumnsFlat().length;
+      let found: HTMLElement | null = null;
+      for (let c = pos.colIndex + dir; c >= 0 && c < count; c += dir) {
+        const el = this.surfaceEl.querySelector<HTMLElement>(
+          `[data-st-row-index="${pos.rowIndex}"][data-st-col-index="${c}"]`,
+        );
+        if (el && !el.classList.contains('st-card-hidden')) {
+          found = el;
+          pos = { rowIndex: pos.rowIndex, colIndex: c };
+          break;
+        }
+      }
+      if (!found) {
+        pos = { rowIndex: pos.rowIndex, colIndex: this.lastFocusedColIndex };
+        found = this.surfaceEl.querySelector<HTMLElement>(
+          `[data-st-row-index="${pos.rowIndex}"][data-st-col-index="${pos.colIndex}"]`,
+        );
+      }
+      target = found;
+      this.keyboardNav.setPosition(pos);
+    }
     // Only move the tab stop once there is a target, so the grid always keeps one
     if (!target) return;
+    if (pos.rowIndex >= 0) this.lastFocusedColIndex = pos.colIndex;
     for (const prev of this.surfaceEl.querySelectorAll<HTMLElement>('[tabindex="0"]')) {
       prev.tabIndex = -1;
     }

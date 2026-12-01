@@ -139,7 +139,9 @@ export function buildHtmlTable(
 ): string {
   const cell = (tag: 'td' | 'th', text: string, i: number) => {
     const style = rightAligned[i] ? ' style="text-align:right"' : '';
-    return `<${tag}${style}>${escapeHtml(text).replace(/\r?\n/g, '<br>')}</${tag}>`;
+    // The mso style keeps a line break inside the cell when pasted into Excel
+    const br = '<br style="mso-data-placement:same-cell">';
+    return `<${tag}${style}>${escapeHtml(text).replace(/\r?\n/g, br)}</${tag}>`;
   };
   const rows: string[] = [];
   if (header) rows.push(`<tr>${header.map((h, i) => cell('th', h, i)).join('')}</tr>`);

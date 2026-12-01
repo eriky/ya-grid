@@ -136,6 +136,26 @@ describe('row drag', () => {
     ]);
   });
 
+  it('leaves Alt+Arrow keys to an open editor', () => {
+    const { el, api, order } = setup({
+      columnDefs: [
+        { colId: 'drag', rowDrag: true, headerName: '', width: 44 },
+        { field: 'title', editable: true },
+      ],
+    });
+    api.startEditingCell({ rowId: '2', colId: 'title' });
+    const input = el.querySelector<HTMLInputElement>('.st-cell-editing input')!;
+    const key = new KeyboardEvent('keydown', {
+      key: 'ArrowDown',
+      altKey: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    input.dispatchEvent(key);
+    expect(order()).toEqual(['Design', 'Build', 'Test', 'Ship']);
+    expect(key.defaultPrevented).toBe(false);
+  });
+
   it('is blocked while sorted or filtered when managed', () => {
     const { api, handle, drag, order, events } = setup();
     api.setSortModel([{ colId: 'points', sort: 'asc' }]);
