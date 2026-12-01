@@ -639,8 +639,31 @@ export interface ColumnStateItem {
   hide: boolean;
 }
 
+/** How rows show (`layout`): a table, a list of cards, or a gallery of cards. */
+export type GridLayout = 'table' | 'list' | 'gallery';
+
+export interface FilterPanelConfig {
+  /** Column ids with a section, in this order. Default: the set, number and date filters. */
+  columns?: string[];
+  /** Side of the grid. Default `'left'`. */
+  position?: 'left' | 'right';
+  /** Shown when the grid opens (on a wide grid). Default `true`. */
+  open?: boolean;
+}
+
+export interface GalleryLayoutConfig {
+  /** Narrowest a gallery card gets (px); as many fit on a line as the width allows. Default 220. */
+  minCardWidth?: number;
+  /** Height of the card's picture (`cardRole: 'image'`, e.g. `imageColumn`), px. Default 150. */
+  imageHeight?: number;
+  /** Fields under the title. Default 3. */
+  fields?: number;
+}
+
 export interface GridState {
   columns: ColumnStateItem[];
+  /** `layout` (table, list or gallery), when the user can switch (`layoutToggle`). */
+  layout?: GridLayout;
   /**
    * Column ids the rows are grouped by, outermost first (`[]` for no grouping). Always set by
    * `getState()`; `applyState()` leaves grouping unchanged when it is missing.
@@ -897,6 +920,12 @@ export interface ColDef<TData = Record<string, unknown>, TValue = unknown> {
   rowDrag?: boolean;
   /** Leaves this column out of the cards of `cardLayout`. */
   cardHidden?: boolean;
+  /**
+   * The column's place in a card (`cardLayout`): `'image'` is the card's picture on the
+   * left (set by `imageColumn`), `'actions'` puts its buttons at the bottom (set by
+   * `actionsColumn`), `'title'` makes it the card's title instead of the first column.
+   */
+  cardRole?: 'image' | 'title' | 'actions';
   /**
    * Text shown when the pointer rests on a cell: `true` shows the cell's formatted value, a
    * function returns the text (nothing for no tooltip). Without it, cells whose text is cut
@@ -1329,6 +1358,31 @@ export interface GridOptions<TData = Record<string, unknown>> {
    */
   cardLayout?: boolean | CardLayoutConfig;
   /**
+   * How rows show: `'table'` (default), `'list'` (one card per line, as `cardLayout` on a
+   * narrow screen) or `'gallery'` (cards side by side, picture on top, as many per line as
+   * fit). Cards use `cardRole`, `cardHidden` and the column order. Tree data and row
+   * grouping always show as a table.
+   */
+  layout?: GridLayout;
+  /** Card size, picture height and fields of `layout: 'gallery'`. */
+  galleryLayout?: GalleryLayoutConfig;
+  /**
+   * Buttons in the toolbar to switch the layout: `true` for Table and Gallery, or the
+   * layouts to offer, e.g. `['table', 'list', 'gallery']`. The choice is part of the grid
+   * state (`getState`, `onStateChanged`).
+   */
+  layoutToggle?: boolean | GridLayout[];
+  /**
+   * Filters in a sidebar next to the rows, as in a web shop: checkboxes with how many rows
+   * have each value (counting the rows that pass the other filters), min–max for numbers,
+   * from–to for dates. It uses the ordinary column filters, so column menus, floating
+   * filters and `getState` stay in step. A Filters button in the toolbar shows and hides it;
+   * on a narrow grid (below 760px) it opens as a drawer. `true` gives a section to every
+   * column with a set, number or date filter (hidden columns too); `columns` picks and
+   * orders them (text columns get a "Contains…" field).
+   */
+  filterPanel?: boolean | FilterPanelConfig;
+  /**
    * Classes that body rows get while their rule returns true, e.g.
    * `{ 'row-overdue': ({ data }) => data.dueAt < Date.now() }`. Combined with `getRowClass`.
    */
@@ -1557,6 +1611,10 @@ export interface GridApi<TData = Record<string, unknown>> {
   getCellRange: () => CellRange | null;
   /** Count, sum, average, lowest and highest of the selected block of cells, or `null`. */
   getCellRangeSummary: () => CellRangeSummary | null;
+  /** The layout in use: `'table'`, `'list'` or `'gallery'` (see `layout`). */
+  getLayout: () => GridLayout;
+  /** Switches the layout (and saves it in the grid state). */
+  setLayout: (layout: GridLayout) => void;
   /** Selects a block of cells, or clears the selection with `null`. */
   setCellRange: (range: CellRangeParams | null) => void;
 

@@ -166,6 +166,28 @@ export const DEFAULT_LOCALE_TEXT = {
   summaryNotContains: 'not “{value}”',
   summaryFiltered: 'Filtered',
 
+  // Filter panel (filterPanel) and layouts (layoutToggle)
+  filterPanelTitle: 'Filters',
+  filterPanelClear: 'Clear all',
+  filterPanelClearOne: 'Clear',
+  filterPanelClose: 'Close filters',
+  filterPanelToggle: 'Filters',
+  /** Placeholders: `{count}`. */
+  filterPanelToggleActive: 'Filters ({count})',
+  /** Placeholders: `{count}`. */
+  filterPanelShowMore: plural('Show {count} more', 'Show {count} more'),
+  filterPanelShowLess: 'Show less',
+  filterPanelMin: 'Min',
+  filterPanelMax: 'Max',
+  filterPanelFrom: 'From',
+  filterPanelTo: 'To',
+  filterPanelContains: 'Contains…',
+  filterPanelCustom: 'Custom filter',
+  layoutToggle: 'Layout',
+  layoutTable: 'Table',
+  layoutList: 'List',
+  layoutGallery: 'Gallery',
+
   // Card layout (cardLayout)
   cardSortBy: 'Sort by',
   cardSortNone: 'None',

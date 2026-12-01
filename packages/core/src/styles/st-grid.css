@@ -1615,6 +1615,238 @@
     font-size: 12.5px;
   }
 
+  /* The surface and the filter panel side by side */
+  .st-main {
+    display: flex;
+    flex: 1 1 auto;
+    min-height: 0;
+    min-width: 0;
+  }
+
+  .st-main > .st-grid-surface {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  /* filterPanel: filters as a sidebar (a drawer on narrow grids) */
+  .st-filter-panel {
+    display: flex;
+    flex: 0 0 240px;
+    flex-direction: column;
+    width: 240px;
+    min-height: 0;
+    overflow: hidden;
+    border-inline-end: 1px solid var(--st-border-color);
+    background-color: var(--st-surface);
+    color: var(--st-text-primary);
+    font-size: 13px;
+  }
+
+  .st-filter-panel[hidden] {
+    display: none;
+  }
+
+  .st-filter-panel.st-filter-panel-right {
+    order: 1;
+    border-inline-end: none;
+    border-inline-start: 1px solid var(--st-border-color);
+  }
+
+  .st-filter-panel-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 12px;
+    border-bottom: 1px solid var(--st-border-color);
+  }
+
+  .st-filter-panel-title {
+    flex: 1 1 auto;
+    margin: 0;
+    font-size: 13px;
+    font-weight: 700;
+  }
+
+  .st-filter-panel-clear,
+  .st-filter-more {
+    padding: 2px 4px;
+    border: none;
+    background: none;
+    color: var(--st-accent);
+    font: inherit;
+    font-size: 12.5px;
+    cursor: pointer;
+  }
+
+  .st-filter-panel-clear[hidden] {
+    display: none;
+  }
+
+  .st-filter-panel-close {
+    display: none;
+    width: 28px;
+    height: 28px;
+    border: none;
+    border-radius: 6px;
+    background: none;
+    color: var(--st-text-secondary);
+    font-size: 18px;
+    cursor: pointer;
+  }
+
+  .st-filter-panel-body {
+    flex: 1 1 auto;
+    overflow-y: auto;
+    padding: 4px 12px 12px;
+  }
+
+  .st-filter-section {
+    margin: 0;
+    padding: 10px 0;
+    border: none;
+    border-bottom: 1px solid var(--st-border-color);
+  }
+
+  .st-filter-section:last-child {
+    border-bottom: none;
+  }
+
+  .st-filter-section-title {
+    padding: 0 0 6px;
+    color: var(--st-text-secondary);
+    font-size: 11.5px;
+    font-weight: 700;
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
+  }
+
+  .st-filter-values {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+  }
+
+  .st-filter-value {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 3px 2px;
+    border-radius: 5px;
+    cursor: pointer;
+  }
+
+  .st-filter-value:hover {
+    background-color: var(--st-row-hover);
+  }
+
+  .st-filter-value-label {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .st-filter-value-count {
+    color: var(--st-text-secondary);
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .st-filter-value.st-filter-value-empty {
+    opacity: 0.55;
+  }
+
+  .st-filter-more {
+    margin-top: 4px;
+    padding-inline: 2px;
+  }
+
+  .st-filter-more[hidden],
+  .st-filter-values[hidden],
+  .st-filter-range[hidden],
+  .st-filter-text[hidden],
+  .st-filter-custom[hidden] {
+    display: none;
+  }
+
+  .st-filter-range {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .st-filter-range .st-popover-input {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+
+  .st-filter-range-dash {
+    color: var(--st-text-secondary);
+  }
+
+  .st-filter-custom {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--st-text-secondary);
+    font-size: 12.5px;
+  }
+
+  /* Narrow grids: the panel slides over the rows */
+  .st-grid.st-has-filter-panel {
+    position: relative;
+  }
+
+  .st-filter-panel.st-filter-panel-drawer {
+    position: absolute;
+    inset: 0 auto 0 0;
+    z-index: 20;
+    width: min(320px, 88%);
+    box-shadow: 0 12px 32px var(--st-shadow-color);
+  }
+
+  .st-filter-panel.st-filter-panel-drawer .st-filter-panel-close {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  /* layoutToggle: Table / Gallery buttons */
+  .st-layout-toggle {
+    display: inline-flex;
+  }
+
+  .st-layout-toggle[hidden],
+  .st-filter-panel-btn[hidden] {
+    display: none;
+  }
+
+  .st-layout-toggle .st-layout-btn {
+    border-radius: 0;
+  }
+
+  .st-layout-toggle .st-layout-btn:first-child {
+    border-start-start-radius: 6px;
+    border-end-start-radius: 6px;
+  }
+
+  .st-layout-toggle .st-layout-btn:last-child {
+    border-start-end-radius: 6px;
+    border-end-end-radius: 6px;
+  }
+
+  .st-layout-toggle .st-layout-btn + .st-layout-btn {
+    margin-inline-start: -1px;
+  }
+
+  .st-layout-toggle .st-layout-btn[aria-pressed="true"],
+  .st-filter-panel-btn[aria-expanded="true"] {
+    border-color: var(--st-accent);
+    background-color: var(--st-accent-subtle);
+    color: var(--st-accent);
+  }
+
   /* cardLayout: rows as cards on narrow screens */
   .st-grid.st-card-layout .st-header-stack,
   .st-grid.st-card-layout .st-hscroll {
@@ -1654,12 +1886,15 @@
     width: 100% !important;
   }
 
+  /*
+   * A card is a grid: the picture on the left over all lines, then the checkbox, title and
+   * expand toggle on the first line, a line per field, and the buttons at the bottom.
+   */
   .st-grid.st-card-layout .st-body-viewport .st-row {
     display: grid;
-    grid-template-columns: auto minmax(0, 1fr) auto;
-    grid-auto-rows: 24px;
+    grid-template-columns: [media] auto [sel] auto [main] minmax(0, 1fr) [tail] auto;
+    grid-template-rows: repeat(var(--st-card-lines, 1), auto);
     align-content: start;
-    column-gap: 8px;
     height: var(--st-card-height);
     min-height: var(--st-card-height);
     padding: 10px 14px;
@@ -1668,7 +1903,7 @@
   }
 
   .st-grid.st-card-layout .st-body-viewport .st-cell {
-    grid-column: 1 / -1;
+    grid-column: sel / -1;
     /* biome-ignore lint/complexity/noImportantStyles: overrides the inline column width */
     width: auto !important;
     height: 24px;
@@ -1682,33 +1917,67 @@
     display: none;
   }
 
-  /* The title on the first line, with the checkbox and expand toggle beside it */
+  .st-grid.st-card-layout .st-body-viewport .st-cell.st-card-two-line {
+    height: 40px;
+  }
+
   .st-grid.st-card-layout .st-body-viewport .st-cell.st-card-title {
-    grid-column: 2;
+    grid-column: main;
     grid-row: 1;
     height: 26px;
     font-size: 15px;
     font-weight: 600;
   }
 
-  .st-grid.st-card-layout .st-cell[data-st-col-id="__st_selection__"] {
-    grid-column: 1;
-    grid-row: 1;
+  .st-grid.st-card-layout .st-body-viewport .st-cell.st-card-title.st-card-two-line {
+    height: 44px;
   }
 
-  .st-grid.st-card-layout .st-cell[data-st-col-id="__st_detail__"] {
-    grid-column: 3;
+  .st-grid.st-card-layout .st-body-viewport .st-cell.st-card-image {
+    grid-column: media;
+    grid-row: 1 / -1;
+    align-items: flex-start;
+    height: auto;
+    margin-inline-end: 12px;
+  }
+
+  .st-grid.st-card-layout .st-card-image .st-image {
+    /* biome-ignore lint/complexity/noImportantStyles: a bigger picture than the table's inline size */
+    width: 76px !important;
+    /* biome-ignore lint/complexity/noImportantStyles: a bigger picture than the table's inline size */
+    height: 76px !important;
+  }
+
+  .st-grid.st-card-layout .st-body-viewport .st-cell.st-card-actions {
+    order: 1;
+    height: 40px;
+    align-items: flex-end;
+  }
+
+  .st-grid.st-card-layout .st-body-viewport .st-cell[data-st-col-id="__st_selection__"] {
+    grid-column: sel;
+    grid-row: 1;
+    margin-inline-end: 8px;
+  }
+
+  .st-grid.st-card-layout .st-body-viewport .st-cell[data-st-col-id="__st_detail__"] {
+    grid-column: tail;
     grid-row: 1;
   }
 
   .st-card-label {
-    flex: 0 0 38%;
+    flex: 0 0 min(38%, 112px);
     overflow: hidden;
     color: var(--st-text-secondary);
     font-size: 12px;
     font-weight: 400;
     white-space: nowrap;
     text-overflow: ellipsis;
+  }
+
+  /* Next to a picture there is less room: narrower labels */
+  .st-grid.st-card-has-image .st-card-label {
+    flex-basis: min(30%, 80px);
   }
 
   /* A tone dot goes between the label and the value */
@@ -1733,7 +2002,110 @@
     text-align: start;
   }
 
+  /* layout: 'gallery': cards side by side, picture on top */
+  .st-grid.st-card-gallery .st-body-center-inner {
+    display: grid;
+    grid-template-columns: repeat(var(--st-gallery-cols, 1), minmax(0, 1fr));
+    align-content: start;
+    column-gap: 14px;
+    padding-inline: 14px;
+    box-sizing: border-box;
+  }
+
+  .st-grid.st-card-layout.st-card-gallery .st-body-viewport .st-row {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    height: var(--st-card-height);
+    min-height: var(--st-card-height);
+    margin-bottom: 14px;
+    padding: 0 0 12px;
+    border: 1px solid var(--st-border-color);
+    border-radius: 10px;
+    /* No zebra stripes; hover and selection keep their own colors */
+    --st-row-even: var(--st-row-odd);
+  }
+
+  .st-grid.st-card-layout.st-card-gallery .st-body-viewport .st-cell {
+    flex: 0 0 auto;
+    height: 22px;
+    padding: 0 12px;
+  }
+
+  .st-grid.st-card-layout.st-card-gallery .st-body-viewport .st-cell.st-card-two-line {
+    height: 38px;
+  }
+
+  .st-grid.st-card-layout.st-card-gallery .st-body-viewport .st-cell.st-card-image {
+    order: -1;
+    height: var(--st-gallery-image-height, 150px);
+    margin: 0 0 10px;
+    padding: 0;
+  }
+
+  .st-grid.st-card-gallery .st-card-image .st-image {
+    /* biome-ignore lint/complexity/noImportantStyles: the picture fills the card's width */
+    width: 100% !important;
+    /* biome-ignore lint/complexity/noImportantStyles: the picture fills the card's width */
+    height: 100% !important;
+    border-radius: 0;
+  }
+
+  .st-grid.st-card-layout.st-card-gallery .st-body-viewport .st-cell.st-card-title {
+    height: 24px;
+    font-size: 14.5px;
+  }
+
+  .st-grid.st-card-layout.st-card-gallery
+    .st-body-viewport
+    .st-cell.st-card-title.st-card-two-line {
+    height: 42px;
+  }
+
+  /* Labels stay for screen readers; the card shows the values */
+  /* biome-ignore lint/style/noDescendingSpecificity: gallery labels; specificity, not order, decides */
+  .st-grid.st-card-gallery .st-card-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .st-grid.st-card-layout.st-card-gallery .st-body-viewport .st-cell.st-card-actions {
+    margin-top: auto;
+    height: 36px;
+    padding-top: 6px;
+  }
+
+  .st-grid.st-card-layout.st-card-gallery
+    .st-body-viewport
+    .st-cell[data-st-col-id="__st_selection__"] {
+    position: absolute;
+    top: 8px;
+    left: 8px;
+    z-index: 1;
+    height: auto;
+    padding: 4px;
+    border-radius: 6px;
+    background-color: var(--st-surface-elevated);
+  }
+
+  /* Pinned top/bottom rows are table rows: cards leave them out */
+  .st-grid.st-card-layout .st-pinned-top-root,
+  .st-grid.st-card-layout .st-pinned-bottom-root {
+    display: none;
+  }
+
+  /* biome-ignore lint/style/noDescendingSpecificity: the gallery hides these; specificity, not order, decides */
+  .st-grid.st-card-gallery .st-cell[data-st-col-id="__st_detail__"],
+  .st-grid.st-card-gallery .st-row-drag-handle {
+    display: none;
+  }
+
   /* ColDef.rowDrag: the grip, the dragged row, the ghost and the drop line */
+  /* biome-ignore lint/style/noDescendingSpecificity: base grip rule; specificity, not order, decides */
   .st-row-drag-handle {
     display: inline-flex;
     align-items: center;
@@ -2197,6 +2569,68 @@
     color: var(--st-text-primary);
     min-width: 34px;
     text-align: right;
+  }
+
+  /* imageColumn: thumbnails with a neutral placeholder */
+  /* biome-ignore lint/style/noDescendingSpecificity: base thumbnail rule; specificity, not order, decides */
+  .st-image {
+    display: inline-flex;
+    flex: 0 0 auto;
+    overflow: hidden;
+    border-radius: 6px;
+    background-color: color-mix(in srgb, var(--st-text-secondary) 12%, transparent);
+  }
+
+  .st-image[data-shape="circle"] {
+    border-radius: 999px;
+  }
+
+  .st-image[data-shape="square"] {
+    border-radius: 0;
+  }
+
+  .st-image img {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+
+  /* ratingColumn: stars filled to the rating, with the value and the review count */
+  .st-rating {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  .st-rating-value {
+    font-weight: 600;
+  }
+
+  .st-rating-stars {
+    position: relative;
+    display: inline-block;
+    color: color-mix(in srgb, var(--st-text-secondary) 35%, transparent);
+    font-size: 14px;
+    letter-spacing: 1px;
+    line-height: 1;
+  }
+
+  .st-rating-stars::after {
+    content: attr(data-stars);
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: var(--st-rating-fill);
+    overflow: hidden;
+    color: #f59e0b;
+    white-space: nowrap;
+  }
+
+  .st-rating-count {
+    color: var(--st-text-secondary);
+    font-size: 12px;
   }
 
   /* ColDef.cellTone: colored value text, or a shaped dot before the value */

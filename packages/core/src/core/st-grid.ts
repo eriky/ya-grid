@@ -17,6 +17,7 @@ import type {
   GridApi,
   GridDensity,
   GridEventMap,
+  GridLayout,
   GridOptions,
   GridState,
   GridThemeMode,
@@ -43,9 +44,12 @@ import { buildCsvString, buildHtmlTable, downloadCsvFile } from '../export/csv-e
 import { createTranslator, type Translate } from '../i18n/locale-text.js';
 import {
   BLANK_SET_KEY,
+  filterRowNodes,
   getFormattedCellValue,
   getRawCellValue,
+  matchesColumnFilter,
   parseLocalDate,
+  resolveColumnFilterType,
   sameCellValue,
   setFilterKey,
 } from '../pipeline/filter-engine.js';
@@ -201,6 +205,8 @@ export class StramienGridCore<TData = Record<string, unknown>> {
   private readonly eventBus = new EventBus<GridEventMap<TData>>();
   /** Selected block of body cells (`cellSelection`): fixed corner and moving corner. */
   /** Columns picked from the data (no `columnDefs`), with their signature. */
+  /** `layout`, or the user's choice from `layoutToggle`. */
+  private layout: GridLayout = 'table';
   private inferredColumns: { signature: string; defs: ColumnDefItem<TData>[] } | null = null;
   private cellRange: { anchor: GridFocusPosition; focus: GridFocusPosition } | null = null;
   /** Built-in text, with the `localeText` overrides. */
@@ -278,6 +284,7 @@ export class StramienGridCore<TData = Record<string, unknown>> {
         ? { ...options.initialFilterModel }
         : {};
     this.quickFilterText = options.initialState?.quickFilterText ?? options.quickFilterText ?? '';
+    this.layout = options.initialState?.layout ?? options.layout ?? 'table';
     this.theme = options.theme ?? 'auto';
     this.density = options.density ?? 'default';
     this.loading = options.loading ?? false;
@@ -445,15 +452,35 @@ export class StramienGridCore<TData = Record<string, unknown>> {
       isLoadingSkeleton: () => this.options.loadingSkeleton !== false,
       isAnimateRows: () => this.options.animateRows !== false,
       getRowDragBlockedReason: () => this.rowDragBlockedReason(),
-      getCardLayoutConfig: () => {
+      getViewLayout: () => {
         const c = this.options.cardLayout;
-        if (!c) return null;
-        const cfg = typeof c === 'object' ? c : {};
+        const card = typeof c === 'object' ? c : {};
+        const g = this.options.galleryLayout ?? {};
         return {
-          breakpoint: Math.max(0, cfg.breakpoint ?? 600),
-          fields: Math.max(0, Math.floor(cfg.fields ?? 5)),
+          mode: this.layout,
+          breakpoint: c ? Math.max(0, card.breakpoint ?? 600) : null,
+          fields: Math.max(0, Math.floor(card.fields ?? 5)),
+          galleryFields: Math.max(0, Math.floor(g.fields ?? 3)),
+          minCardWidth: Math.max(120, g.minCardWidth ?? 220),
+          imageHeight: Math.max(40, g.imageHeight ?? 150),
+          hierarchical: Boolean(this.options.treeData) || this.isRowGroupingActive(),
         };
       },
+      getFilterPanelConfig: () => {
+        const f = this.options.filterPanel;
+        if (!f) return null;
+        const cfg = typeof f === 'object' ? f : {};
+        return { position: cfg.position ?? 'left', open: cfg.open ?? true };
+      },
+      getFilterPanelColumns: () => this.filterPanelColumns(),
+      getFacetValues: (colIds) => this.computeFacetValues(colIds),
+      getLayoutToggle: () => {
+        const t = this.options.layoutToggle;
+        if (!t) return null;
+        return Array.isArray(t) ? t : ['table', 'gallery'];
+      },
+      getLayout: () => this.layout,
+      onSetLayout: (layout) => this.api.setLayout(layout),
       onCardLayoutChange: (on) => {
         this.columnController.setForcePinningCollapsed(on);
       },
@@ -1295,6 +1322,118 @@ export class StramienGridCore<TData = Record<string, unknown>> {
     return { ok: true, value: this.parseCellValue(node, col, oldValue, text, type) };
   }
 
+  /** `filterPanel`: the columns with a section, and the kind of control each gets. */
+  private filterPanelColumns(): Array<{
+    col: ResolvedColDef<TData, unknown>;
+    kind: 'set' | 'number' | 'date' | 'text';
+  }> {
+    const f = this.options.filterPanel;
+    const listed = typeof f === 'object' && f.columns ? f.columns : null;
+    const all = this.columnController.getAllColumns();
+    const pick = listed
+      ? listed
+          .map((id) => all.find((c) => c.colId === id))
+          .filter((c): c is ResolvedColDef<TData, unknown> => Boolean(c))
+      : all;
+    const out: Array<{
+      col: ResolvedColDef<TData, unknown>;
+      kind: 'set' | 'number' | 'date' | 'text';
+    }> = [];
+    for (const col of pick) {
+      if (col.isSelectionColumn || col.isDetailColumn) continue;
+      const type = resolveColumnFilterType(col);
+      if (!type) continue;
+      if (type === 'text' && !listed) continue;
+      out.push({
+        col,
+        kind: type === 'set' || type === 'number' || type === 'date' ? type : 'text',
+      });
+    }
+    return out;
+  }
+
+  /**
+   * `filterPanel` checkboxes: each value of these columns with the number of rows that pass
+   * the search and every other column's filter (a column's own filter doesn't narrow its own
+   * counts). One pass over the rows: a row failing no filter counts for every column, a row
+   * failing only one column's filter counts for that column. Server-side rows give the
+   * known values without counts.
+   */
+  private computeFacetValues(
+    colIds: string[],
+  ): Record<string, Array<{ key: string; count: number | null }>> {
+    const cols = colIds
+      .map((id) => this.columnController.getAllColumns().find((c) => c.colId === id))
+      .filter((c): c is ResolvedColDef<TData, unknown> => Boolean(c));
+    const out: Record<string, Array<{ key: string; count: number | null }>> = {};
+    if (this.rowModel.getMode() !== 'clientSide') {
+      for (const col of cols) {
+        out[col.colId] = this.renderer
+          ? this.rowModel
+              .getDistinctValues(col, this.api, false)
+              .map((key) => ({ key, count: null }))
+          : [];
+      }
+      return out;
+    }
+    const allCols = this.columnController.getAllColumns();
+    const nodes = this.rowModel.getAllNodes().filter((n) => !n.isGroupRow);
+    const searched = this.quickFilterText.trim()
+      ? filterRowNodes(
+          nodes,
+          allCols,
+          {},
+          this.quickFilterText,
+          this.api,
+          this.options.searchSyntax !== false,
+        )
+      : nodes;
+    const active = Object.entries(this.filterModel)
+      .map(([colId, model]) => ({ colId, col: allCols.find((c) => c.colId === colId), model }))
+      .filter(
+        (
+          e,
+        ): e is { colId: string; col: ResolvedColDef<TData, unknown>; model: ColumnFilterModel } =>
+          Boolean(e.col && e.model),
+      );
+    const counts = new Map<string, Map<string, number>>(cols.map((c) => [c.colId, new Map()]));
+    const keyOf = (node: RowNode<TData>, col: ResolvedColDef<TData, unknown>) => {
+      const raw = getRawCellValue(node, col, this.api);
+      return setFilterKey(raw, getFormattedCellValue(node, col, raw, this.api));
+    };
+    for (const node of searched) {
+      let failedCol: string | null = null;
+      let failures = 0;
+      for (const { colId, col, model } of active) {
+        if (!matchesColumnFilter(node, col, model, this.api)) {
+          failures++;
+          failedCol = colId;
+          if (failures > 1) break;
+        }
+      }
+      if (failures > 1) continue;
+      for (const col of cols) {
+        if (failures === 1 && failedCol !== col.colId) continue;
+        const key = keyOf(node, col);
+        const m = counts.get(col.colId)!;
+        m.set(key, (m.get(key) ?? 0) + 1);
+      }
+    }
+    for (const col of cols) {
+      const m = counts.get(col.colId)!;
+      // Values the set filter offers (filterValues) show too, with 0 when no row has them
+      const fv = col.filterValues;
+      const offered = Array.isArray(fv)
+        ? fv
+        : typeof fv === 'function'
+          ? fv({ values: [...m.keys()], colDef: col, api: this.api })
+          : [];
+      for (const v of offered) if (!m.has(v)) m.set(v, 0);
+      out[col.colId] = [...m.entries()].map(([key, count]) => ({ key, count }));
+    }
+    return out;
+  }
+
   /** `api.getColumnInsights` and the column menu's summary. */
   private computeColumnInsights(colId: string): ColumnInsights | null {
     if (this.rowModel.getMode() !== 'clientSide') return null;
@@ -2065,9 +2204,16 @@ export class StramienGridCore<TData = Record<string, unknown>> {
   private rowLinkColumnId(): string | undefined {
     if (!this.options.getRowHref) return undefined;
     if (this.isHierarchyActive()) return this.resolveTreeColumnId() ?? undefined;
+    // The first column with text: not a picture (imageColumn) or buttons (actionsColumn)
     return this.columnController
       .getDisplayedColumnsFlat()
-      .find((c) => !c.isSelectionColumn && !c.isDetailColumn)?.colId;
+      .find(
+        (c) =>
+          !c.isSelectionColumn &&
+          !c.isDetailColumn &&
+          c.cardRole !== 'image' &&
+          c.cardRole !== 'actions',
+      )?.colId;
   }
 
   /**
@@ -2516,6 +2662,11 @@ export class StramienGridCore<TData = Record<string, unknown>> {
           }
         }
 
+        if (partial.layout !== undefined && partial.layout !== this.layout) {
+          this.layout = partial.layout;
+          structuralChange = true;
+        }
+        if ('galleryLayout' in partial || 'cardLayout' in partial) structuralChange = true;
         if ('searchSyntax' in partial) {
           const next = partial.searchSyntax !== false;
           this.rowModel.setSearchSyntax(next);
@@ -3011,6 +3162,13 @@ export class StramienGridCore<TData = Record<string, unknown>> {
 
       getCellRange: () => this.getCellRange(),
       getCellRangeSummary: () => this.computeCellRangeSummary(),
+      getLayout: () => this.layout,
+      setLayout: (layout: GridLayout) => {
+        if (layout === this.layout) return;
+        this.layout = layout;
+        this.renderer.renderAll();
+        this.emitStateChanged();
+      },
 
       setCellRange: (range: CellRangeParams | null) => {
         if (!range) {
@@ -3037,6 +3195,7 @@ export class StramienGridCore<TData = Record<string, unknown>> {
         return {
           columns: this.columnController.getColumnState(),
           rowGroupColumns: this.columnController.getRowGroupColumnIds(),
+          ...(this.options.layoutToggle ? { layout: this.layout } : {}),
           sortModel: [...this.sortModel],
           filterModel: { ...this.filterModel },
           quickFilterText: this.quickFilterText,
@@ -3047,6 +3206,7 @@ export class StramienGridCore<TData = Record<string, unknown>> {
       },
 
       applyState: (state: Partial<GridState>) => {
+        if (state.layout) this.layout = state.layout;
         if (state.columns) {
           this.columnController.applyColumnState(state.columns);
         }
@@ -3080,6 +3240,7 @@ export class StramienGridCore<TData = Record<string, unknown>> {
       },
 
       resetState: () => {
+        this.layout = this.options.layout ?? 'table';
         this.columnController.resetUserState();
         this.columnController.setColumnDefs(
           this.resolveColumnDefs(),

@@ -107,6 +107,26 @@ export const es: CompleteLocaleText = {
   summaryNotContains: 'no «{value}»',
   summaryFiltered: 'Filtrado',
 
+  // Filter panel and layouts
+  filterPanelTitle: 'Filtros',
+  filterPanelClear: 'Borrar todo',
+  filterPanelClearOne: 'Borrar',
+  filterPanelClose: 'Cerrar filtros',
+  filterPanelToggle: 'Filtros',
+  filterPanelToggleActive: 'Filtros ({count})',
+  filterPanelShowMore: plural('Mostrar {count} más', 'Mostrar {count} más'),
+  filterPanelShowLess: 'Mostrar menos',
+  filterPanelMin: 'Mín.',
+  filterPanelMax: 'Máx.',
+  filterPanelFrom: 'Desde',
+  filterPanelTo: 'Hasta',
+  filterPanelContains: 'Contiene…',
+  filterPanelCustom: 'Filtro personalizado',
+  layoutToggle: 'Vista',
+  layoutTable: 'Tabla',
+  layoutList: 'Lista',
+  layoutGallery: 'Galería',
+
   // Card layout
   cardSortBy: 'Ordenar por',
   cardSortNone: 'Ninguno',

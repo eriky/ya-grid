@@ -138,6 +138,10 @@ Group the rows by column values with `ColDef.rowGroup` / `rowGroupIndex` or `api
 | `loading` | `boolean` | `false` | Displays a non-disruptive top progress bar. |
 | `loadingSkeleton` | `boolean` | `true` | Placeholder rows instead of a "Loading…" message while the first rows load. |
 | `animateRows` | `boolean` | `true` | Rows slide to their new place on sort, filter and data changes. See [Animated rows](./guides.md#22-animated-rows). |
+| `layout` | `'table' \| 'list' \| 'gallery'` | `'table'` | Rows as a table, a list of cards, or a gallery of cards side by side. See [Gallery view](./guides.md#31-gallery-view). |
+| `galleryLayout` | `{ minCardWidth?, imageHeight?, fields? }` | `{ 220, 150, 3 }` | Card size, picture height and fields in the gallery. |
+| `layoutToggle` | `boolean \| GridLayout[]` | `false` | Table / Gallery (/ List) buttons in the toolbar; the choice is in `getState`. |
+| `filterPanel` | `boolean \| { columns?, position?, open? }` | `false` | Filters as a sidebar: checkboxes with counts, min–max, from–to; a drawer on narrow grids. See [Filter panel](./guides.md#32-filter-panel). |
 | `cardLayout` | `boolean \| { breakpoint?: number; fields?: number }` | off | Rows as cards when the grid is narrower than `breakpoint` (600). See [Cards](./guides.md#25-cards-on-narrow-screens). |
 | `rowDragManaged` | `boolean` | `false` | The grid moves a dragged row (`ColDef.rowDrag`) itself. See [Moving rows](./guides.md#24-moving-rows-by-dragging). |
 
@@ -197,6 +201,7 @@ interface ColGroupDef<TData> {
 | `cellToneStyle` | `'text' \| 'dot'` | `'text'` colors the value; `'dot'` puts a shaped marker before it. |
 | `rowDrag` | `boolean` | A grip that drags the row to another place (Alt+↑/↓ with the keyboard). |
 | `cardHidden` | `boolean` | Leaves the column out of the cards of `cardLayout`. |
+| `cardRole` | `'image' \| 'title' \| 'actions'` | The column's place in a card: the picture on the left, the title, or the buttons at the bottom. Set by `imageColumn` and `actionsColumn`. |
 | `tooltip` | `boolean \| ({ value, formattedValue, data, node, colDef, api }) => string \| undefined` | Hover text for the cell: `true` shows the formatted value, a function returns the text. A native `title` (mouse only). |
 | `enableCellChangeFlash` | `boolean` | Per-column override for live cell change flashing. |
 | `rowGroup` | `boolean` | Groups the rows by this column's values (see [Row Grouping](#row-grouping)). Rows are grouped by the column's displayed text; empty values form one `(Blank)` group. |
@@ -233,6 +238,7 @@ Returned by `createGrid(...)` and passed on `(gridReady)` (Angular) / `onGridRea
 - `startEditingCell({ rowId, colId })` / `stopEditing(cancel?)`
 - `undoCellEditing()` / `redoCellEditing()` / `canUndo()` / `canRedo()` (a paste is one step)
 - `getCellRange()` → `{ startRowIndex, endRowIndex, colIds } | null` / `setCellRange({ startRowIndex, endRowIndex, startColId, endColId } | null)` (with `cellSelection`)
+- `getLayout()` / `setLayout('table' | 'list' | 'gallery')`
 - `getCellRangeSummary()` → `{ count, numberCount, sum?, avg?, min?, max?, formatted } | null`: totals of the selected cells
 - `getColumnInsights(colId)` → `{ rowCount, emptyCount, distinctCount, min?, max?, avg?, filtered } | null`: what a column holds
 

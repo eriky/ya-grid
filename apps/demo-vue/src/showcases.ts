@@ -5,6 +5,7 @@
  * `createGrid(el, options)`.
  */
 import {
+  actionsColumn,
   badgeColumn,
   barColumn,
   type ColumnDefItem,
@@ -12,7 +13,9 @@ import {
   currencyColumn,
   type GridApi,
   type GridOptions,
+  imageColumn,
   percentColumn,
+  ratingColumn,
   relativeTimeColumn,
   sparklineColumn,
   toneColumn,
@@ -560,6 +563,190 @@ const auditShowcase: Showcase = {
   },
 };
 
+// ---------------------------------------------------------------- Products (a store catalogue)
+
+export interface Product {
+  id: number;
+  name: string;
+  brand: string;
+  category: string;
+  image: string;
+  price: number;
+  listPrice: number;
+  rating: number;
+  reviews: number;
+  stock: number;
+}
+
+const CATEGORY_STYLE: Record<
+  string,
+  { hue: number; shape: 'circle' | 'square' | 'triangle' | 'ring' }
+> = {
+  Audio: { hue: 262, shape: 'circle' },
+  Kitchen: { hue: 24, shape: 'square' },
+  Lighting: { hue: 45, shape: 'triangle' },
+  Outdoor: { hue: 145, shape: 'ring' },
+  Office: { hue: 205, shape: 'square' },
+};
+const PRODUCT_NAMES: Record<string, string[]> = {
+  Audio: ['Pulse earbuds', 'Halo headphones', 'Boom speaker', 'Echo soundbar', 'Wave radio'],
+  Kitchen: ['Basalt mug', 'Ember kettle', 'Slate board', 'Crest knife set', 'Drift teapot'],
+  Lighting: ['Aurora lamp', 'Glow strip', 'Beacon lantern', 'Prism pendant', 'Dusk desk light'],
+  Outdoor: ['Trail flask', 'Summit tent', 'Grove chair', 'Ridge backpack', 'Canopy hammock'],
+  Office: ['Cirrus chair', 'Nimbus desk', 'Quill pen set', 'Arc monitor stand', 'Ledger notebook'],
+};
+const BRANDS = ['Northwind', 'Lumen & Co', 'Fjord', 'Kestrel', 'Oakline'];
+
+/** A product thumbnail drawn as SVG: a tinted tile with a shape per category. */
+function productThumb(hue: number, shape: string, variant: number): string {
+  const bg = `hsl(${hue} 70% ${88 - variant * 4}%)`;
+  const fg = `hsl(${hue} 60% ${42 + variant * 3}%)`;
+  const shapes: Record<string, string> = {
+    circle: `<circle cx="32" cy="32" r="16" fill="${fg}"/>`,
+    square: `<rect x="17" y="17" width="30" height="30" rx="6" fill="${fg}"/>`,
+    triangle: `<path d="M32 14 L50 48 L14 48 Z" fill="${fg}"/>`,
+    ring: `<circle cx="32" cy="32" r="15" fill="none" stroke="${fg}" stroke-width="7"/>`,
+  };
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" fill="${bg}"/>${shapes[shape]}</svg>`;
+  return `data:image/svg+xml,${encodeURIComponent(svg)}`;
+}
+
+function makeProducts(): Product[] {
+  const rand = mulberry32(21);
+  const rows: Product[] = [];
+  let id = 1;
+  for (const [category, names] of Object.entries(PRODUCT_NAMES)) {
+    const style = CATEGORY_STYLE[category]!;
+    for (const name of names) {
+      for (let v = 0; v < 2; v++) {
+        const listPrice = Math.round((12 + rand() * 340) / 5) * 5 - 0.01;
+        const onSale = rand() < 0.3;
+        rows.push({
+          id: id++,
+          name: v === 0 ? name : `${name} ${pick(['Mini', 'Pro', 'XL', 'Plus'], rand)}`,
+          brand: pick(BRANDS, rand),
+          category,
+          image: productThumb(style.hue, style.shape, v * 2 + Math.floor(rand() * 2)),
+          price: onSale ? Math.round(listPrice * (0.6 + rand() * 0.25)) - 0.01 : listPrice,
+          listPrice,
+          rating: Math.round((3 + rand() * 2) * 10) / 10,
+          reviews: Math.round(rand() ** 2 * 4000),
+          stock:
+            rand() < 0.12
+              ? 0
+              : rand() < 0.2
+                ? 1 + Math.floor(rand() * 5)
+                : 6 + Math.floor(rand() * 60),
+        });
+      }
+    }
+  }
+  return rows;
+}
+
+const euro = new Intl.NumberFormat('en-IE', { style: 'currency', currency: 'EUR' });
+
+const productsShowcase: Showcase = {
+  id: 'products',
+  title: 'Products',
+  tagline:
+    'A store catalogue as a table or a gallery, with shop-style filters: thumbnails, sale prices, ratings, stock.',
+  tryThis: [
+    'Switch between Table and Gallery at the top right.',
+    'Tick categories and brands in the filters: the counts follow the other filters.',
+    'Search for price<50 rating>=4.5; sort from the column headers or Sort by.',
+    'Add to cart lowers the stock; on a phone the filters open as a drawer.',
+  ],
+  createOptions: () => {
+    const columnDefs: ColumnDefItem<Product>[] = [
+      {
+        field: 'image',
+        headerName: '',
+        pinned: 'left',
+        ...imageColumn<Product>({ width: 48, height: 48 }),
+      },
+      {
+        field: 'name',
+        headerName: 'Product',
+        pinned: 'left',
+        width: 220,
+        filter: 'text',
+        cellSubtitle: ({ data }) => data.brand,
+        cellSubtitlePosition: 'below',
+      },
+      { field: 'brand', hide: true, filter: 'set' },
+      { field: 'category', width: 120, filter: 'set' },
+      {
+        field: 'price',
+        width: 130,
+        dataType: 'number',
+        filter: 'number',
+        align: 'right',
+        valueFormatter: ({ value }) => (value == null ? '' : euro.format(value as number)),
+        // On sale: green, with the list price below
+        cellTone: ({ data }) => (data.price < data.listPrice ? 'success' : undefined),
+        cellSubtitle: ({ data }) =>
+          data.price < data.listPrice ? `was ${euro.format(data.listPrice)}` : null,
+        cellSubtitlePosition: 'below',
+      },
+      {
+        field: 'rating',
+        width: 180,
+        ...ratingColumn<Product>({ count: (p) => p.reviews }),
+      },
+      { field: 'reviews', width: 100, dataType: 'number', align: 'right', hide: true },
+      {
+        field: 'stock',
+        width: 130,
+        dataType: 'number',
+        filter: 'number',
+        valueFormatter: ({ value }) =>
+          value === 0
+            ? 'Sold out'
+            : (value as number) <= 5
+              ? `Only ${value} left`
+              : `${value} in stock`,
+        ...toneColumn({ below: { 1: 'danger', 6: 'warning' } }),
+      },
+      {
+        colId: 'cart',
+        headerName: '',
+        width: 130,
+        pinned: 'right',
+        ...actionsColumn<Product>({
+          actions: [
+            {
+              id: 'add',
+              label: 'Add to cart',
+              icon: 'plus',
+              tone: 'primary',
+              variant: 'outline',
+              disabled: ({ data }) => data.stock === 0,
+              onClick: ({ api, data }) =>
+                api.applyTransaction({ update: [{ ...data, stock: data.stock - 1 }] }),
+            },
+          ],
+        }),
+      },
+    ];
+    return {
+      rowData: makeProducts(),
+      columnDefs,
+      getRowId: ({ data }) => String(data.id),
+      rowHeight: 64,
+      globalSearch: { placeholder: 'Search… try price<50 rating>=4.5' },
+      columnChooser: true,
+      getRowHref: ({ data }) => `#products/${data.id}`,
+      cardLayout: { fields: 4 },
+      layoutToggle: ['table', 'gallery'],
+      galleryLayout: { minCardWidth: 210, imageHeight: 140, fields: 3 },
+      filterPanel: { columns: ['category', 'brand', 'price', 'rating', 'stock'] },
+      enableCellChangeFlash: true,
+      contextMenu: true,
+    };
+  },
+};
+
 // ---------------------------------------------------------------- Instant grid (no columnDefs)
 
 export const INSTANT_SAMPLE = JSON.stringify(
@@ -655,6 +842,7 @@ const instantShowcase: Showcase = {
 
 export const SHOWCASES: Showcase[] = [
   devicesShowcase,
+  productsShowcase,
   tasksShowcase,
   salesShowcase,
   auditShowcase,

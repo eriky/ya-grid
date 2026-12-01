@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **`imageColumn()`:** thumbnails from a URL column, lazily loaded at a fixed size, with a placeholder while loading, for missing URLs and failed loads. Only http(s), relative and `data:image` URLs load.
+- **`ratingColumn()`:** star ratings, partly filled, with the value and an optional review count ("4.6 ★★★★★ (1,284)"), read as "4.6 out of 5, 1,284 reviews". Sorts and filters as a number.
+- **Card pictures and buttons:** in `cardLayout`, an image column is the card's picture on the left and an actions column its buttons at the bottom (`ColDef.cardRole`). Fields with a subtitle below get two lines in a card.
+- **Gallery view (`layout: 'gallery'`):** cards side by side, as many per line as fit (`galleryLayout.minCardWidth`), with the picture on top, the title, a few fields and the buttons. Virtual scrolling per line of cards; the first card in view stays in view when the number per line changes; arrow keys move between cards; sorting, filters, search, selection and links work as in the table. `layout: 'list'` shows one card per line at any width. Tree data and grouping stay a table.
+- **`layoutToggle`:** Table / Gallery (/ List) buttons in the toolbar; the choice is saved in the grid state. `api.getLayout()` / `api.setLayout()`.
+- **Filter panel (`filterPanel`):** filters in a sidebar: checkboxes with counts per value (each counted over the other filters, as in a web shop), min–max for numbers, from–to for dates, "Contains…" for listed text columns. It uses the ordinary column filters, so column menus and floating filters stay in step. A Filters button shows and hides it; below 760px it opens as a drawer.
+- **Demos:** a Products tab: a store catalogue as a table or a gallery, with the filter panel, thumbnails, sale prices, ratings with review counts, stock levels, Add to cart, and product cards on phones.
+
 ## [0.17.0] - 2026-12-01
 
 ### Added

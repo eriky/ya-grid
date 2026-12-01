@@ -69,6 +69,12 @@ import { INSTANT_SAMPLE, parseInstantJson, SHOWCASES, showcaseOptions } from './
             [serverSideDatasource]="o.serverSideDatasource"
             [paginationPageSize]="o.paginationPageSize"
             [heightMode]="o.heightMode"
+            [rowHeight]="o.rowHeight"
+            [enableCellChangeFlash]="o.enableCellChangeFlash"
+            [layoutToggle]="o.layoutToggle"
+            [galleryLayout]="o.galleryLayout"
+            [filterPanel]="o.filterPanel"
+            [layout]="o.layout"
             (gridReady)="onGridReady($event.api)"
           />
         }

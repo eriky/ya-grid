@@ -118,6 +118,26 @@ export const fr: CompleteLocaleText = {
   summaryNotContains: `pas «${NBSP}{value}${NBSP}»`,
   summaryFiltered: 'Filtré',
 
+  // Filter panel and layouts
+  filterPanelTitle: 'Filtres',
+  filterPanelClear: 'Tout effacer',
+  filterPanelClearOne: 'Effacer',
+  filterPanelClose: 'Fermer les filtres',
+  filterPanelToggle: 'Filtres',
+  filterPanelToggleActive: 'Filtres ({count})',
+  filterPanelShowMore: plural('Afficher {count} de plus', 'Afficher {count} de plus'),
+  filterPanelShowLess: 'Afficher moins',
+  filterPanelMin: 'Min',
+  filterPanelMax: 'Max',
+  filterPanelFrom: 'Du',
+  filterPanelTo: 'Au',
+  filterPanelContains: 'Contient…',
+  filterPanelCustom: 'Filtre personnalisé',
+  layoutToggle: 'Affichage',
+  layoutTable: 'Tableau',
+  layoutList: 'Liste',
+  layoutGallery: 'Galerie',
+
   // Card layout
   cardSortBy: 'Trier par',
   cardSortNone: 'Aucun',

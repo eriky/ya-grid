@@ -31,6 +31,7 @@ Most AG Grid column and grid options have the same name in Stramien: `field`, `h
 | `cellClassRules` with colors | `cellTone` / `toneColumn({ below, above, negative, positive, map })`: the value is colored, not the cell. |
 | `rowDragManaged`, `rowDrag`, `onRowDragEnd` | The same names: `rowDrag: true` on a column, `rowDragManaged: true`, `onRowDragEnd({ node, fromIndex, toIndex })`. |
 | `animateRows` | The same, on by default. |
+| Side bar with the filters tool panel | `filterPanel`: a filter sidebar with counts per value (faceted), min–max and from–to, a drawer on narrow grids. |
 | Status bar `agAggregationComponent` | Built in: `cellSelectionSummary` shows Sum / Avg / Min / Max / Count of the selected cells. |
 | Infinite row model with `getRows({ startRow })` | For cursor APIs: `serverSideDatasource: { getRowsAfter({ cursor }) }`. For offsets, `getRows` with pagination. |
 | `getContextMenuItems` | The same idea: `getContextMenuItems({ data, node, colDef, value, defaultItems })` returns `'copy'`, `'copyWithHeaders'`, `'exportCsv'`, `'separator'` and `{ label, action, disabled, danger, shortcut }` items. No sub-menus. |

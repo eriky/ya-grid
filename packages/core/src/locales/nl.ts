@@ -107,6 +107,26 @@ export const nl: CompleteLocaleText = {
   summaryNotContains: 'niet “{value}”',
   summaryFiltered: 'Gefilterd',
 
+  // Filter panel and layouts
+  filterPanelTitle: 'Filters',
+  filterPanelClear: 'Alles wissen',
+  filterPanelClearOne: 'Wissen',
+  filterPanelClose: 'Filters sluiten',
+  filterPanelToggle: 'Filters',
+  filterPanelToggleActive: 'Filters ({count})',
+  filterPanelShowMore: plural('Nog {count} tonen', 'Nog {count} tonen'),
+  filterPanelShowLess: 'Minder tonen',
+  filterPanelMin: 'Min',
+  filterPanelMax: 'Max',
+  filterPanelFrom: 'Van',
+  filterPanelTo: 'Tot',
+  filterPanelContains: 'Bevat…',
+  filterPanelCustom: 'Eigen filter',
+  layoutToggle: 'Weergave',
+  layoutTable: 'Tabel',
+  layoutList: 'Lijst',
+  layoutGallery: 'Galerij',
+
   // Card layout
   cardSortBy: 'Sorteren op',
   cardSortNone: 'Geen',

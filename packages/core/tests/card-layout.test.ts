@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createGrid, type GridOptions } from '../src/index.js';
+import { actionsColumn, createGrid, type GridOptions, imageColumn } from '../src/index.js';
 
 type Row = {
   id: number;
@@ -29,7 +29,9 @@ beforeEach(() => {
   vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(function (
     this: HTMLElement,
   ) {
-    return this.classList.contains('st-grid') ? gridWidth : 0;
+    return this.classList.contains('st-grid') || this.classList.contains('st-grid-surface')
+      ? gridWidth
+      : 0;
   });
 });
 
@@ -105,6 +107,29 @@ describe('cardLayout', () => {
     expect((document.activeElement as HTMLElement).dataset.stColId).toBe('battery');
     press('ArrowLeft');
     expect((document.activeElement as HTMLElement).dataset.stColId).toBe('city');
+  });
+
+  it('puts an image column on the left and the buttons at the bottom of the card', () => {
+    const { root, cell } = setup({
+      columnDefs: [
+        { field: 'notes', headerName: 'Photo', ...imageColumn<Row>({ src: () => '/a.png' }) },
+        { field: 'name', cellSubtitle: () => 'sub', cellSubtitlePosition: 'below' },
+        { field: 'city' },
+        {
+          colId: 'act',
+          ...actionsColumn<Row>({ actions: [{ id: 'go', label: 'Go', onClick: () => {} }] }),
+        },
+      ],
+    });
+    expect(root.classList.contains('st-card-has-image')).toBe(true);
+    expect(cell(1, 'notes').classList.contains('st-card-image')).toBe(true);
+    expect(cell(1, 'notes').querySelector('.st-card-label')).toBeNull();
+    expect(cell(1, 'name').classList.contains('st-card-title')).toBe(true);
+    expect(cell(1, 'name').classList.contains('st-card-two-line')).toBe(true);
+    expect(cell(1, 'act').classList.contains('st-card-actions')).toBe(true);
+    // Title with a subtitle (44), one field (24), buttons (40), padding (20)
+    expect(root.style.getPropertyValue('--st-card-height')).toBe('128px');
+    expect(root.style.getPropertyValue('--st-card-lines')).toBe('3');
   });
 
   it('sorts from the Sort by bar', () => {

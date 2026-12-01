@@ -8,14 +8,14 @@ A modern, framework-agnostic TypeScript data grid built with a **zero-dependency
 
 ### Live Playgrounds
 
-Try all four identical interactive playgrounds directly on GitHub Pages. Each has six tabs: Employees (the full feature tour), Devices, Tasks, Sales, Audit log and Instant grid:
+Try all four identical interactive playgrounds directly on GitHub Pages. Each has seven tabs: Employees (the full feature tour), Devices, Products, Tasks, Sales, Audit log and Instant grid:
 
 - **[Angular 19 Playground (Signals + Zoneless)](https://stramien.github.io/stramien/angular/)**
 - **[React 19 Playground (Portals)](https://stramien.github.io/stramien/react/)**
 - **[Vue 3 Playground (Teleport + Scoped Slots)](https://stramien.github.io/stramien/vue/)**
 - **[Vanilla TypeScript Playground](https://stramien.github.io/stramien/vanilla/)**
 
-[![Stramien React playground with its six demo tabs: grouped column headers, a pinned sparkline trend column, an expanded detail row, row actions and a pinned summary row](./docs/demo-screenshot.png)](https://stramien.github.io/stramien/)
+[![Stramien React playground with its demo tabs: grouped column headers, a pinned sparkline trend column, an expanded detail row, row actions and a pinned summary row](./docs/demo-screenshot.png)](https://stramien.github.io/stramien/)
 
 ## Packages
 
@@ -28,7 +28,7 @@ Try all four identical interactive playgrounds directly on GitHub Pages. Each ha
 
 ## Features
 
-- **Built-in Column Types, Sparklines & Row Actions:** Reusable `columnTypes` registry (`type: 'currency'` or `type: [...]`) plus tree-shakeable zero-dependency presets: `currencyColumn` (including accounting notation & sign coloring), `percentColumn`, `barColumn` (accessible threshold progress bars), `badgeColumn` (tones from a value map or a function), `booleanColumn`, `sparklineColumn` (inline SVG area/line/bar charts with trend coloring), `relativeTimeColumn` ("5 minutes ago" in any locale, kept current), `actionsColumn` (icon/text row action buttons with per-row disabled/hidden state), and `createBuiltInColumnTypes()`.
+- **Built-in Column Types, Sparklines & Row Actions:** Reusable `columnTypes` registry (`type: 'currency'` or `type: [...]`) plus tree-shakeable zero-dependency presets: `currencyColumn` (including accounting notation & sign coloring), `percentColumn`, `barColumn` (accessible threshold progress bars), `badgeColumn` (tones from a value map or a function), `booleanColumn`, `sparklineColumn` (inline SVG area/line/bar charts with trend coloring), `imageColumn` (lazy thumbnails with placeholders), `ratingColumn` (stars with review counts), `relativeTimeColumn` ("5 minutes ago" in any locale, kept current), `actionsColumn` (icon/text row action buttons with per-row disabled/hidden state), and `createBuiltInColumnTypes()`.
 - **Built-in Global Search:** One toolbar search box to filter across all searchable fields (multi-term, case- & diacritic-insensitive, debounced, with result count, clear button, `Escape` to clear, and per-column `searchable` / `getQuickFilterText` controls).
 - **Text Wrap & Auto Row Height:** Per-column `wrapText: true` and `autoHeight: true` (plus grid-level defaults) with synchronized row height measurement across pinned-left, center, and pinned-right zones.
 - **Multi-Level Column Headers:** Arbitrary nested `ColGroupDef` (`{ headerName, children: [...] }`) in `columnDefs` with sticky group headers aligned across pinned-left, center, and pinned-right zones, preserving leaf sort, filter, resize, and drag-reorder.
@@ -44,6 +44,7 @@ Try all four identical interactive playgrounds directly on GitHub Pages. Each ha
 - **Cell Range Selection & Paste:** `cellSelection: true` selects blocks of cells by drag, Shift+click or Shift+arrows, copies them as tab-separated text and pastes spreadsheet blocks into editable cells as one undo step.
 - **Colored Values & Spreadsheet Feel:** `cellTone` / `toneColumn()` color values by thresholds or sign (red low battery, green margin), selected cells show their Sum, Avg, Min, Max and Count, column menus summarize what a column holds, and copying several cells pastes as a table in documents and chat apps.
 - **Find & Follow:** search with column terms (`battery<20 status:offline`), rows that slide into place when sorting or live data moves them, and placeholder rows while loading.
+- **Gallery View & Filter Sidebar:** switch between a table and a gallery of cards (`layout`, `layoutToggle`), and filter from a shop-style sidebar with counts per value (`filterPanel`).
 - **Drag to Reorder, Cards on Phones, Instant Grids:** drag rows by a grip (or Alt+↑/↓), show rows as cards on narrow screens (`cardLayout`), and leave out `columnDefs` to have the grid pick typed columns from any JSON.
 - **Cursor Pagination:** `serverSideDatasource: { getRowsAfter({ cursor }) }` for APIs that page with cursors, with infinite scroll, retry and a fresh start on sort or search.
 - **Row Styles, Tooltips & Context Menu:** color rows from their data with `getRowClass` / `rowClassRules`, show the full text of cut-off cells on hover (or your own `tooltip` per column), and a keyboard-accessible right-click menu (`contextMenu`) with Copy, Copy with headers, Export CSV and items of your own (`getContextMenuItems`).
