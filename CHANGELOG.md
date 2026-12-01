@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.16.0] - 2026-12-01
+
 ### Added
 - **`getRowClass` and `rowClassRules`:** CSS classes on body rows from their data, e.g. `rowClassRules: { 'row-overdue': ({ data }) => data.overdue }`. The classes go on the row in every zone, follow data changes (also of fields no column shows), and a new rule applies to the rendered rows without rebuilding them. For backgrounds, set `--st-row-odd` / `--st-row-even` in the class so hover and selection keep their colors (see the theming docs).
 - **Tooltips:** cell and header text cut off with an ellipsis shows its full text on hover (`truncatedTextTooltip`, on by default). `ColDef.tooltip` sets a tooltip of your own: `true` for the formatted value, or a function of the cell.
