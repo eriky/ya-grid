@@ -1,9 +1,9 @@
+@import "@stramien/core/styles.css";
+
 /* Keep the page scrollbar's space, so the header doesn't shift between short and long tabs */
 html {
   scrollbar-gutter: stable;
 }
-
-@import "@stramien/core/styles.css";
 
 body {
   margin: 0;
