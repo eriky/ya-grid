@@ -36,6 +36,7 @@ import {
   type RowModelType,
   type RowNode,
   type RowSelectionConfig,
+  type RowsNearEndEvent,
   type SelectionChangedEvent,
   type ServerSideDatasource,
   type SortChangedEvent,
@@ -420,6 +421,7 @@ const OPTION_KEYS = [
   'getRowHeight',
   'getRowHref',
   'asyncTransactionWaitMillis',
+  'rowsNearEndThreshold',
   'headerHeight',
   'theme',
   'density',
@@ -549,6 +551,7 @@ export const StramienGrid = defineComponent({
       default: undefined,
     },
     asyncTransactionWaitMillis: { type: Number, default: undefined },
+    rowsNearEndThreshold: { type: Number, default: undefined },
     headerHeight: { type: Number, default: undefined },
     theme: { type: String as PropType<GridThemeMode>, default: undefined },
     density: { type: String as PropType<GridDensity>, default: undefined },
@@ -581,6 +584,7 @@ export const StramienGrid = defineComponent({
     treeNodeToggled: (_e: TreeNodeToggledEvent<any>) => true,
     treeExpansionChanged: (_e: TreeExpansionChangedEvent<any>) => true,
     cellSelectionChanged: (_e: CellSelectionChangedEvent<any>) => true,
+    rowsNearEnd: (_e: RowsNearEndEvent<any>) => true,
   },
   setup(props, { emit, slots, expose, attrs }) {
     const hostRef = ref<HTMLDivElement | null>(null);
@@ -733,6 +737,7 @@ export const StramienGrid = defineComponent({
       onTreeNodeToggled: (e) => emit('treeNodeToggled', e),
       onTreeExpansionChanged: (e) => emit('treeExpansionChanged', e),
       onCellSelectionChanged: (e) => emit('cellSelectionChanged', e),
+      onRowsNearEnd: (e) => emit('rowsNearEnd', e),
     };
 
     /** Grid options for the current props. Reads props shallowly (tracked by the watcher). */

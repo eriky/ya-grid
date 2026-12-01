@@ -224,6 +224,38 @@ const serverDatasource: ServerSideDatasource<Employee> = {
 - While loading, a non-disruptive top progress bar is shown without hiding headers or filters.
 - On error, a retryable error overlay is rendered inside the grid body; call `api.refreshServerSide()` to trigger a manual refresh.
 
+### Loading more rows as the user scrolls
+
+For an API that pages with a cursor ("give me the next 50 after this one"), keep the client-side row model and add rows when the user gets near the end. `onRowsNearEnd` fires when the last visible row is within `rowsNearEndThreshold` rows (default 10) of the last row:
+
+```ts
+let cursor = '';
+let done = false;
+let loading = false;
+
+const api = createGrid(el, {
+  columnDefs,
+  rowData: [],
+  getRowId: ({ data }) => data.id,
+  onRowsNearEnd: async () => {
+    if (loading || done) return;
+    loading = true;
+    try {
+      const page = await fetch(`/api/audit?after=${cursor}`).then((r) => r.json());
+      api.applyTransaction({ add: page.items });
+      cursor = page.nextCursor;
+      done = !page.nextCursor;
+    } finally {
+      loading = false;
+    }
+  },
+});
+```
+
+It fires once per row count, so scrolling around near the end doesn't repeat it. It fires again after rows are added (`applyTransaction`, `applyTransactionAsync`), after the row data is replaced (`setRowData`, a new `rowData` prop), and when the user scrolls away from the end and back, which retries a load that failed. Keep a `loading` flag as above, because that can happen while a load is still running. It also fires when the rows don't fill the grid yet, so an empty or short grid loads until it is full (with no rows, `lastVisibleRowIndex` is `-1`). An empty grid therefore asks for the first page as soon as it mounts: don't fetch that page separately as well. It waits while the grid's `loading` option is on. A filter that leaves only a few rows counts too: check what your handler loads in that case. It is not called with `pagination` or the server-side row model. The grid needs a height (a fixed height, or `heightMode: 'content'` with the page scrolling); a grid that grows with every row it gets never has rows out of view and keeps asking for more.
+
+Sorting and filtering stay client-side, over the rows loaded so far. When the API sorts or filters, reload with `setRowData` (from `onSortChanged` / `onFilterChanged`) and keep loading from there.
+
 ---
 
 ## 4. Master–Detail Rows

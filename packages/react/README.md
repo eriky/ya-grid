@@ -75,7 +75,7 @@ The same goes for `rowData`: pass the array from state, not `items.map(...)` in 
 
 ### React 19 and Tailwind CSS
 
-The adapter works with React 18 and 19, including StrictMode's double mount. With Tailwind, declare the cascade layer order so Tailwind's preflight doesn't reset the grid's buttons and inputs: see [Using Stramien with Tailwind CSS](../../docs/theming.md#using-stramien-with-tailwind-css-or-another-css-reset). The grid has no Tailwind dependency; style it through the `--st-*` tokens or with utilities on a wrapper element.
+The adapter works with React 18 and 19, including StrictMode's double mount. With Tailwind, declare the cascade layer order so Tailwind's preflight doesn't reset the grid's buttons and inputs: see [Using Stramien with Tailwind CSS](../../docs/theming.md#using-stramien-with-tailwind-css-or-another-css-reset). Tailwind 3's preflight is not in a layer, so there import `@stramien/core/reset-guard.css` right after `tailwindcss/base` instead. The grid has no Tailwind dependency; style it through the `--st-*` tokens or with utilities on a wrapper element.
 
 ### Custom cell renderers
 

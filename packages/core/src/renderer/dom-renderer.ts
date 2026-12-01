@@ -207,6 +207,10 @@ export interface RendererCallbacks<TData> {
   onGoToPage: (page: number) => void;
   onSetPageSize: (size: number) => void;
   onViewportResize: (width: number) => void;
+  /** Index of the last row the user can see (in displayed rows), after a scroll or render. */
+  onVisibleRowsEnd: (lastVisibleRowIndex: number, rowCount: number) => void;
+  /** Whether anything listens to `onVisibleRowsEnd` (skips the check when not). */
+  wantsVisibleRowsEnd: () => boolean;
 }
 
 const SEARCH_ICON_SVG = `<svg class="st-search-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M9 3.5a5.5 5.5 0 1 0 3.47 9.77l3.63 3.63a.75.75 0 1 0 1.06-1.06l-3.63-3.63A5.5 5.5 0 0 0 9 3.5ZM5 9a4 4 0 1 1 8 0 4 4 0 0 1-8 0Z" fill="currentColor"/></svg>`;
@@ -437,6 +441,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
   /** Content height without `maxHeight`: the page (or a scrolling ancestor) scrolls the rows. */
   private pageScroll = false;
   private pageScrollHandler: (() => void) | null = null;
+  private nearEndRafId: number | null = null;
   private pageResizeHandler: (() => void) | null = null;
   private headerStackEl!: HTMLDivElement;
   private rowHeightProbeEl: HTMLDivElement | null = null;
@@ -817,7 +822,10 @@ export class DomRenderer<TData = Record<string, unknown>> {
     if (pageScroll) {
       // Scroll events do not bubble; a capturing listener on the window sees the page and
       // any scrolling ancestor
-      this.pageScrollHandler = () => this.rewindowIfNeeded();
+      this.pageScrollHandler = () => {
+        this.rewindowIfNeeded();
+        this.scheduleVisibleEndCheck();
+      };
       this.pageResizeHandler = () => {
         // A responsive layout may change the scroll container's padding
         this.syncStickyInset();
@@ -1438,6 +1446,32 @@ export class DomRenderer<TData = Record<string, unknown>> {
 
   private handleVerticalScroll(): void {
     this.rewindowIfNeeded();
+    this.scheduleVisibleEndCheck();
+  }
+
+  /** Reports the last visible row once per frame (see `onVisibleRowsEnd`). */
+  scheduleVisibleEndCheck(): void {
+    if (this.nearEndRafId !== null || !this.callbacks.wantsVisibleRowsEnd()) return;
+    this.nearEndRafId = requestAnimationFrame(() => {
+      this.nearEndRafId = null;
+      this.reportVisibleRowsEnd();
+    });
+  }
+
+  private reportVisibleRowsEnd(): void {
+    if (this.destroyed || this.callbacks.getLoading()) return;
+    const rowCount = this.callbacks.getDisplayedRows().length;
+    if (rowCount === 0) {
+      this.callbacks.onVisibleRowsEnd(-1, 0);
+      return;
+    }
+    if (this.heightIndex.getCount() !== rowCount) return;
+    const top = this.pageScroll ? this.getPageScrollPastBody() : this.getBodyScrollTop();
+    const bottom = top + this.getBodyViewportHeight();
+    // In page-scroll mode the body can still be below the fold
+    if (bottom <= 0) return;
+    const last = this.heightIndex.findRowAtOffset(Math.max(0, bottom - 1));
+    this.callbacks.onVisibleRowsEnd(last, rowCount);
   }
 
   /** Re-renders the body when the visible row range changed (scroll or viewport resize). */
@@ -2604,6 +2638,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
 
     if (rows.length === 0) {
       const suspended = clearToOverlay();
+      this.scheduleVisibleEndCheck();
       this.overlayEl.hidden = false;
       this.overlayEl.innerHTML = '';
       const msg = document.createElement('span');
@@ -2702,6 +2737,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
     };
     this.renderedRowIds = visibleRows.map((r) => r.id);
     this.renderedZoneColSig = nextColSig;
+    this.scheduleVisibleEndCheck();
 
     const leftOffset = 0;
     const centerOffset = zones.left.length;
@@ -5559,6 +5595,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
     // Drop an open editor without committing: removing it would fire blur → commit
     this.editingCell?.suspend();
     if (this.scrollRafId !== null) cancelAnimationFrame(this.scrollRafId);
+    if (this.nearEndRafId !== null) cancelAnimationFrame(this.nearEndRafId);
     if (this.hScrollLeaderTimer !== null) clearTimeout(this.hScrollLeaderTimer);
     if (this.searchDebounceTimer) clearTimeout(this.searchDebounceTimer);
     for (const timer of this.floatingDebounceTimers.values()) clearTimeout(timer);

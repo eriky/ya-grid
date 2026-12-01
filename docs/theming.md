@@ -65,6 +65,26 @@ Tailwind's preflight resets buttons, inputs and borders inside `@layer base`. Ca
 
 Stramien's layers (`stramien.base`, `stramien.theme`) then sit above Tailwind's reset but below its utilities, so utility classes on your own elements still win. The same applies to any reset or design system that uses cascade layers.
 
+### Tailwind CSS 3 and other resets outside a layer
+
+Tailwind 3's preflight, normalize.css and most hand-written resets are not in a cascade layer. CSS outside a layer beats CSS in any layer, whatever the order, so declaring a layer order doesn't help. Import `@stramien/core/reset-guard.css` right after the reset instead:
+
+```css
+/* app.css (Tailwind 3) */
+@import "tailwindcss/base";
+@import "@stramien/core/reset-guard.css";
+@import "tailwindcss/components";
+@import "tailwindcss/utilities";
+```
+
+```ts
+// main.ts
+import '@stramien/core/styles.css';
+import './app.css';
+```
+
+The guard rolls the grid's own elements (the root and everything with an `st-` class) back to the grid's styles, so the reset no longer reaches them. What you render inside cells keeps the reset. The guard has the specificity of one class, so your own CSS, utility classes and `cellClass` after it still win. If your CSS uses `@tailwind base;` directives, switch to the three imports above: CSS `@import` has to come before other rules, so the guard can't go between the directives.
+
 ## CSS Custom Properties
 
 Override any `--st-*` token on `.st-grid` (or a wrapper class) to match your brand palette. Light/dark pairs resolve automatically via CSS `light-dark()` with a `@media (prefers-color-scheme: dark)` fallback.

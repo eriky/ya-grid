@@ -383,3 +383,46 @@ describe('React custom cell editors', () => {
     expect(errors).toEqual([]);
   });
 });
+
+const feed: { setRows?: (rows: Row[]) => void; seen: number[] } = { seen: [] };
+
+function Feed() {
+  const [rows, set] = useState<Row[]>([{ id: 1, v: 1 }]);
+  feed.setRows = set;
+  return (
+    <div style={{ height: 400 }}>
+      <StramienGrid<Row>
+        rowData={rows}
+        columnDefs={[{ field: 'v' }]}
+        getRowId={({ data }) => String(data.id)}
+        onRowsNearEnd={(e) => feed.seen.push(e.rowCount)}
+      />
+    </div>
+  );
+}
+
+describe('onRowsNearEnd', () => {
+  it('fires for a short grid and again when the rowData prop grows', () => {
+    feed.seen = [];
+    const frames: FrameRequestCallback[] = [];
+    vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => {
+      frames.push(cb);
+      return frames.length;
+    });
+    const flush = () => {
+      while (frames.length) frames.shift()!(0);
+    };
+    mount(<Feed />);
+    act(flush);
+    expect(feed.seen).toEqual([1]);
+    act(() =>
+      feed.setRows!([
+        { id: 1, v: 1 },
+        { id: 2, v: 2 },
+      ]),
+    );
+    act(flush);
+    expect(feed.seen).toEqual([1, 2]);
+    vi.restoreAllMocks();
+  });
+});
