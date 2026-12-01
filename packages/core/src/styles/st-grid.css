@@ -2093,9 +2093,12 @@
   }
 
   /* Pinned top/bottom rows are table rows: cards leave them out */
-  /* biome-ignore lint/style/noDescendingSpecificity: cards hide these; specificity, not order, decides */
   .st-grid.st-card-layout .st-pinned-top-root,
-  .st-grid.st-card-layout .st-pinned-bottom-root,
+  .st-grid.st-card-layout .st-pinned-bottom-root {
+    display: none;
+  }
+
+  /* biome-ignore lint/style/noDescendingSpecificity: the gallery hides these; specificity, not order, decides */
   .st-grid.st-card-gallery .st-cell[data-st-col-id="__st_detail__"],
   .st-grid.st-card-gallery .st-row-drag-handle {
     display: none;
