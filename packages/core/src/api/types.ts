@@ -1333,6 +1333,13 @@ export interface GridOptions<TData = Record<string, unknown>> {
    */
   loadingSkeleton?: boolean;
   /**
+   * Rows slide to their new place when sorting, filtering or new data moves them, and rows
+   * that come into view fade in, so you can follow what moved. Not while scrolling or
+   * paging, with an open detail panel or editor, or when the system asks for reduced
+   * motion. Default: `true`.
+   */
+  animateRows?: boolean;
+  /**
    * Overrides for the grid's built-in text: labels, placeholders, menus, filter operators and
    * screen reader announcements. Keys and English defaults are in `DEFAULT_LOCALE_TEXT`;
    * values are strings with `{name}` placeholders or functions of those values. Options that

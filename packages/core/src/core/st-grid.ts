@@ -443,6 +443,7 @@ export class StramienGridCore<TData = Record<string, unknown>> {
         this.handleCopy(rowIndex, colIndex, { fromMenu: true, withHeaders }),
       getRowClasses: (node, rowIndex) => this.resolveRowClasses(node, rowIndex),
       isLoadingSkeleton: () => this.options.loadingSkeleton !== false,
+      isAnimateRows: () => this.options.animateRows !== false,
       getCellRangeSummary: () =>
         this.options.cellSelectionSummary === false ? null : this.computeCellRangeSummary(),
       getColumnInsights: (colId) =>

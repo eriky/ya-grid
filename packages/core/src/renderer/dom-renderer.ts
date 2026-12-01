@@ -215,6 +215,8 @@ export interface RendererCallbacks<TData> {
   onVisibleRowsEnd: (lastVisibleRowIndex: number, rowCount: number) => void;
   /** Whether anything listens to `onVisibleRowsEnd` (skips the check when not). */
   wantsVisibleRowsEnd: () => boolean;
+  /** `animateRows`: rows slide to their new place on sort, filter and data changes. */
+  isAnimateRows: () => boolean;
   /** Cursor datasource: try loading the next page again after it failed. */
   onRetryLoadMore: () => void;
   /** `loadingSkeleton`: placeholder rows instead of the "Loading…" text. */
@@ -531,6 +533,8 @@ export class DomRenderer<TData = Record<string, unknown>> {
   private rangeSummaryRafId: number | null = null;
   /** Cursor datasource: the "could not load more" bar. */
   private loadMoreErrorEl: HTMLDivElement | null = null;
+  /** `animateRows`: running row animations, cancelled by the next render. */
+  private rowAnimations: Animation[] = [];
   /** Placeholder rows shown while loading (`loadingSkeleton`). */
   private skeletonEls: HTMLElement[] = [];
   /** Cell the open context menu belongs to (focus returns there). */
@@ -2628,6 +2632,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
     mode: RenderBodyMode = 'full',
   ): SuspendedEdit | null {
     this.removeSkeletonRows();
+    const flipFrom = this.captureRowPositions(mode);
     // Capture scroll & focused body element before re-rendering so live updates stay seamless
     const prevScrollTop = this.pendingScrollTop ?? this.getBodyScrollTop();
     const prevScrollLeft = this.bodyCenterEl.scrollLeft;
@@ -3004,8 +3009,76 @@ export class DomRenderer<TData = Record<string, unknown>> {
       }
     }
     this.syncCellRange();
+    if (flipFrom) this.animateRowMoves(flipFrom);
 
     return suspended;
+  }
+
+  /**
+   * `animateRows`: where each rendered row is on screen before a render that can move rows
+   * (sort, filter, new data), keyed by row id. `null` when there is nothing to animate:
+   * scrolling, expanding, no rows, reduced motion, an open detail panel or an editor.
+   */
+  private captureRowPositions(mode: RenderBodyMode): Map<string, number> | null {
+    // A new render cancels the previous animations; rows were measured where they are now
+    for (const a of this.rowAnimations) a.cancel();
+    this.rowAnimations = [];
+    if (mode === 'scroll' || mode === 'expand' || this.rowPool.size === 0) return null;
+    if (!this.callbacks.isAnimateRows() || !this.overlayEl.hidden) return null;
+    if (this.callbacks.hasExpandedRows() || this.editingCell) return null;
+    if (typeof Element === 'undefined' || typeof Element.prototype.animate !== 'function') {
+      return null;
+    }
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return null;
+    const tops = new Map<string, number>();
+    for (const entry of this.rowPool.values()) {
+      const el = entry.centerEl ?? entry.leftEl ?? entry.rightEl;
+      if (el?.isConnected) tops.set(entry.rowId, el.getBoundingClientRect().top);
+    }
+    return tops.size > 0 ? tops : null;
+  }
+
+  /**
+   * Slides rows that moved from their old to their new place (all zones of a row together),
+   * and fades in rows that came into view, when some rows stayed (not a page change).
+   */
+  private animateRowMoves(from: Map<string, number>): void {
+    const maxShift = Math.max(this.bodyViewportEl.clientHeight, 400) * 1.5;
+    const moves: Array<[HTMLElement[], number]> = [];
+    const entering: HTMLElement[][] = [];
+    for (const entry of this.rowPool.values()) {
+      const el = entry.centerEl ?? entry.leftEl ?? entry.rightEl;
+      if (!el) continue;
+      const before = from.get(entry.rowId);
+      if (before === undefined) {
+        entering.push(entry.linkedRows);
+        continue;
+      }
+      const delta = before - el.getBoundingClientRect().top;
+      if (Math.abs(delta) >= 1 && Math.abs(delta) <= maxShift)
+        moves.push([entry.linkedRows, delta]);
+    }
+    // Nothing stayed in view (a page change, a new data set): no animation
+    if (entering.length > 0 && entering.length === this.rowPool.size) return;
+    const timing: KeyframeAnimationOptions = {
+      duration: 260,
+      easing: 'cubic-bezier(0.2, 0, 0, 1)',
+    };
+    for (const [els, delta] of moves) {
+      for (const el of els) {
+        this.rowAnimations.push(
+          el.animate(
+            [{ transform: `translateY(${delta}px)` }, { transform: 'translateY(0)' }],
+            timing,
+          ),
+        );
+      }
+    }
+    for (const els of entering) {
+      for (const el of els) {
+        this.rowAnimations.push(el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 220 }));
+      }
+    }
   }
 
   private createPooledRow(
