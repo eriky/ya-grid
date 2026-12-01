@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **`getRowClass` and `rowClassRules`:** CSS classes on body rows from their data, e.g. `rowClassRules: { 'row-overdue': ({ data }) => data.overdue }`. The classes go on the row in every zone, follow data changes (also of fields no column shows), and a new rule applies to the rendered rows without rebuilding them. For backgrounds, set `--st-row-odd` / `--st-row-even` in the class so hover and selection keep their colors (see the theming docs).
+- **Tooltips:** cell and header text cut off with an ellipsis shows its full text on hover (`truncatedTextTooltip`, on by default). `ColDef.tooltip` sets a tooltip of your own: `true` for the formatted value, or a function of the cell.
+- **Context menu:** `contextMenu: true` opens the grid's own menu on a right-click on a body cell, or with the context menu key or Shift+F10: Copy, Copy with headers and Export CSV. `getContextMenuItems({ data, node, colDef, value, defaultItems, … })` adds items of your own (`{ label, action, disabled, danger, shortcut }`) and separators. The menu works with the keyboard (arrows, Home/End, Enter, Escape back to the cell). Cells being edited, links and detail panels keep the browser's menu. New labels are translated in the Dutch, German, French and Spanish locales.
+- **`onCellContextMenu` / `cellContextMenu` event** on every right-click on a body cell, with or without the grid's menu.
+- **Demos:** rows of people on leave are tinted (`rowClassRules`), and a right-click opens a menu with Show details, Duplicate row, Copy, Export CSV and Delete row.
+
 ## [0.15.0] - 2026-12-01
 
 ### Added

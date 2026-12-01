@@ -5,6 +5,8 @@ import type {
   CellRendererParams,
   ColumnFilterModel,
   ComponentMountAdapter,
+  ContextMenuItemDef,
+  ContextMenuParams,
   DateFilterOperator,
   DetailCellRenderer,
   DetailCellRendererParams,
@@ -211,6 +213,28 @@ export interface RendererCallbacks<TData> {
   onVisibleRowsEnd: (lastVisibleRowIndex: number, rowCount: number) => void;
   /** Whether anything listens to `onVisibleRowsEnd` (skips the check when not). */
   wantsVisibleRowsEnd: () => boolean;
+  /** Classes from `getRowClass` and `rowClassRules` for a body row. */
+  getRowClasses: (node: RowNode<TData>, rowIndex: number) => string[];
+  /** `truncatedTextTooltip`: full text on hover for text cut off with an ellipsis. */
+  isTruncatedTextTooltipEnabled: () => boolean;
+  /**
+   * Items of the context menu for a body cell, or `null` for the browser's own menu (no
+   * `contextMenu`, or `getContextMenuItems` returned nothing).
+   */
+  getContextMenuItems: (
+    node: RowNode<TData>,
+    colDef: ResolvedColDef<TData, unknown>,
+    rowIndex: number,
+  ) => ContextMenuItemDef<TData>[] | null;
+  /** `cellContextMenu` event, before the grid's menu opens. */
+  onCellContextMenu: (
+    node: RowNode<TData>,
+    colDef: ResolvedColDef<TData, unknown>,
+    rowIndex: number,
+    event: MouseEvent | KeyboardEvent,
+  ) => void;
+  /** Context menu "Copy" / "Copy with headers" for the cell it was opened on. */
+  onContextMenuCopy: (rowIndex: number, colIndex: number, withHeaders: boolean) => void;
 }
 
 const SEARCH_ICON_SVG = `<svg class="st-search-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M9 3.5a5.5 5.5 0 1 0 3.47 9.77l3.63 3.63a.75.75 0 1 0 1.06-1.06l-3.63-3.63A5.5 5.5 0 0 0 9 3.5ZM5 9a4 4 0 1 1 8 0 4 4 0 0 1-8 0Z" fill="currentColor"/></svg>`;
@@ -303,6 +327,8 @@ interface PooledRowEntry<TData> {
   /** Center column range whose cells this row renders (see `ColumnWindow`). */
   centerColStart: number;
   centerColEnd: number;
+  /** Classes from `getRowClass` / `rowClassRules` currently on the row's elements. */
+  userRowClasses: string[];
 }
 
 /**
@@ -336,6 +362,7 @@ export function dependsOnRowData<TData>(col: ResolvedColDef<TData, unknown>): bo
     col.valueFormatter !== undefined ||
     col.cellRenderer !== undefined ||
     typeof col.cellClass === 'function' ||
+    typeof col.tooltip === 'function' ||
     typeof col.editable === 'function' ||
     typeof col.cellSubtitle === 'function' ||
     typeof col.cellEditor === 'function' ||
@@ -486,6 +513,13 @@ export class DomRenderer<TData = Record<string, unknown>> {
   private readonly anchorName: string;
   private activePopoverTrigger: HTMLElement | null = null;
   private outsideClickHandler: ((e: MouseEvent) => void) | null = null;
+  /** The context menu (`contextMenu`): its own element, as it opens at the pointer. */
+  private contextMenuEl!: HTMLDivElement;
+  /** Cell the open context menu belongs to (focus returns there). */
+  private contextMenuCell: HTMLElement | null = null;
+  private contextMenuDismissHandler: ((e: Event) => void) | null = null;
+  /** Shift+F10 opens the menu on keydown; the `contextmenu` event some browsers send next is skipped. */
+  private contextMenuKeyOpenedAt = 0;
   private keydownEscapeHandler: ((e: KeyboardEvent) => void) | null = null;
 
   constructor(host: HTMLElement, callbacks: RendererCallbacks<TData>) {
@@ -522,6 +556,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
     this.surfaceEl.className = 'st-grid-surface';
     this.surfaceEl.setAttribute('role', 'grid');
     this.surfaceEl.addEventListener('keydown', (e) => this.handleGridKeyDown(e));
+    this.rootEl.addEventListener('mouseover', (e) => this.syncTruncatedTextTooltip(e));
 
     // Subtle top progress bar for non-disruptive server-side / async reloads
     this.loadingBarEl = document.createElement('div');
@@ -586,6 +621,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
     this.bodyViewportEl = document.createElement('div');
     this.bodyViewportEl.className = 'st-body-viewport';
     this.bodyViewportEl.setAttribute('role', 'rowgroup');
+    this.bodyViewportEl.addEventListener('contextmenu', (e) => this.handleBodyContextMenu(e));
 
     this.bodyLeftEl = document.createElement('div');
     this.bodyLeftEl.className = 'st-body-left';
@@ -703,6 +739,12 @@ export class DomRenderer<TData = Record<string, unknown>> {
       this.popoverEl.style.position = 'fixed';
     }
     this.rootEl.appendChild(this.popoverEl);
+
+    this.contextMenuEl = document.createElement('div');
+    this.contextMenuEl.className = 'st-popover st-context-menu';
+    if (supportsNativePopover()) this.contextMenuEl.setAttribute('popover', 'manual');
+    this.contextMenuEl.hidden = !supportsNativePopover();
+    this.rootEl.appendChild(this.contextMenuEl);
 
     this.outsideClickHandler = (e: MouseEvent) => {
       if (supportsNativePopover()) return;
@@ -823,6 +865,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
       // Scroll events do not bubble; a capturing listener on the window sees the page and
       // any scrolling ancestor
       this.pageScrollHandler = () => {
+        this.closeContextMenu(false);
         this.rewindowIfNeeded();
         this.scheduleVisibleEndCheck();
       };
@@ -1445,6 +1488,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
   }
 
   private handleVerticalScroll(): void {
+    this.closeContextMenu(false);
     this.rewindowIfNeeded();
     this.scheduleVisibleEndCheck();
   }
@@ -1538,6 +1582,8 @@ export class DomRenderer<TData = Record<string, unknown>> {
       if (entry) {
         entry.node = node;
         entry.rowIdx = win.start + idx;
+        // New data can mean new row classes, also from fields that have no column
+        this.syncUserRowClasses(entry);
       }
       const rowEls = this.bodyViewportEl.querySelectorAll<HTMLElement>(
         `.st-row[data-st-row-id="${escapeAttr(node.id)}"]`,
@@ -1618,6 +1664,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
     let patched = false;
     for (const entry of this.rowPool.values()) {
       if (rowIds && !rowIds.has(entry.rowId)) continue;
+      if (!colIds) this.syncUserRowClasses(entry);
       for (const [colId, cellEl] of entry.cellElsByColId) {
         if (colIds && !colIds.has(colId)) continue;
         const col = colById.get(colId);
@@ -2965,6 +3012,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
       rightSpacerEl: null,
       centerColStart: 0,
       centerColEnd: zones.center.length,
+      userRowClasses: [],
     };
 
     const createZoneRow = (
@@ -3040,7 +3088,318 @@ export class DomRenderer<TData = Record<string, unknown>> {
     return entry;
   }
 
+  /** Right-click (or the context menu key) in the body: the grid's menu, when enabled. */
+  private handleBodyContextMenu(event: MouseEvent): void {
+    if (Date.now() - this.contextMenuKeyOpenedAt < 300) {
+      // Shift+F10 already opened it
+      event.preventDefault();
+      return;
+    }
+    const target = event.target as HTMLElement | null;
+    if (!target) return;
+    // A keyboard-opened menu (context menu key) has no pointer position inside the cell
+    const cell = target.closest<HTMLElement>('.st-cell');
+    const rect = cell?.getBoundingClientRect();
+    const atPointer =
+      rect &&
+      (event.clientX !== 0 || event.clientY !== 0) &&
+      event.clientX >= rect.left &&
+      event.clientX <= rect.right &&
+      event.clientY >= rect.top &&
+      event.clientY <= rect.bottom;
+    const point = atPointer ? { x: event.clientX, y: event.clientY } : null;
+    if (this.openContextMenuForTarget(target, event, point)) event.preventDefault();
+  }
+
+  /**
+   * Emits `cellContextMenu` for the body cell at `target` and opens the grid's menu there.
+   * Returns false (browser menu) outside a data cell, in an editor, a detail panel or a link,
+   * and when the menu is off or has no items for the cell.
+   */
+  private openContextMenuForTarget(
+    target: HTMLElement,
+    event: MouseEvent | KeyboardEvent,
+    point: { x: number; y: number } | null,
+  ): boolean {
+    const cell = target.closest<HTMLElement>('.st-cell[data-st-row-index]');
+    if (!cell || !this.bodyViewportEl.contains(cell)) return false;
+    // Content of a detail panel (even a nested grid) is the app's own
+    const detail = target.closest('.st-detail-row');
+    if (detail && this.bodyViewportEl.contains(detail)) return false;
+    if (cell.classList.contains('st-cell-editing')) return false;
+    if (target.closest('a[href], input, textarea, select')) return false;
+    const rowIndex = Number(cell.dataset.stRowIndex);
+    const colIndex = Number(cell.dataset.stColIndex);
+    if (!(rowIndex >= 0)) return false;
+    const node = this.callbacks.getDisplayedRows()[rowIndex];
+    const col = this.callbacks.getDisplayedColumnsFlat()[colIndex];
+    if (!node || !col) return false;
+    this.callbacks.onCellContextMenu(node, col, rowIndex, event);
+    if (col.isSelectionColumn || col.isDetailColumn) return false;
+    const items = this.callbacks.getContextMenuItems(node, col, rowIndex);
+    if (!items || items.length === 0) return false;
+
+    // Like a spreadsheet: a right-click outside the selected block selects the cell
+    const range = this.callbacks.getCellRangeBounds();
+    const inRange =
+      range &&
+      rowIndex >= range.top &&
+      rowIndex <= range.bottom &&
+      colIndex >= range.left &&
+      colIndex <= range.right;
+    if (!inRange) {
+      if (range) this.callbacks.onClearCellRange();
+      this.keyboardNav.setPosition({ rowIndex, colIndex });
+      this.focusGridCell({ rowIndex, colIndex });
+    }
+    this.openContextMenu(cell, node.id, col.colId, rowIndex, colIndex, items, point);
+    return true;
+  }
+
+  private openContextMenu(
+    cell: HTMLElement,
+    rowId: string,
+    colId: string,
+    rowIndex: number,
+    colIndex: number,
+    items: ContextMenuItemDef<TData>[],
+    point: { x: number; y: number } | null,
+  ): void {
+    this.closeContextMenu(false);
+    this.closePopover();
+    const menu = this.contextMenuEl;
+    menu.innerHTML = '';
+    const list = document.createElement('div');
+    list.className = 'st-menu-list';
+    list.setAttribute('role', 'menu');
+    list.setAttribute('aria-label', this.t('contextMenu'));
+
+    // The row and column at the time the item is chosen (data may have changed meanwhile)
+    const currentParams = (): ContextMenuParams<TData> | null => {
+      const api = this.callbacks.getApi();
+      const node = api.getRowNode(rowId);
+      const col = this.callbacks.getAllColumns().find((c) => c.colId === colId);
+      if (!node || !col) return null;
+      return {
+        api,
+        node,
+        data: node.data,
+        colDef: col,
+        value: getRawCellValue(node, col, api),
+        rowIndex: this.callbacks.getDisplayedRows().findIndex((n) => n.id === rowId),
+      };
+    };
+    const isMac = typeof navigator !== 'undefined' && /Mac|iP(hone|ad)/.test(navigator.platform);
+
+    let lastWasSeparator = true;
+    for (const item of items) {
+      if (item === 'separator') {
+        if (lastWasSeparator) continue;
+        const div = document.createElement('div');
+        div.className = 'st-menu-divider';
+        div.setAttribute('role', 'separator');
+        list.appendChild(div);
+        lastWasSeparator = true;
+        continue;
+      }
+      let label: string;
+      let run: () => void;
+      let disabled = false;
+      let danger = false;
+      let shortcut: string | undefined;
+      if (item === 'copy' || item === 'copyWithHeaders') {
+        const withHeaders = item === 'copyWithHeaders';
+        label = this.t(withHeaders ? 'contextMenuCopyWithHeaders' : 'contextMenuCopy');
+        if (!withHeaders) shortcut = isMac ? '⌘C' : 'Ctrl+C';
+        run = () => this.callbacks.onContextMenuCopy(rowIndex, colIndex, withHeaders);
+      } else if (item === 'exportCsv') {
+        label = this.t('contextMenuExportCsv');
+        run = () => this.callbacks.onExportCsv();
+      } else if (typeof item === 'object' && item) {
+        label = item.label;
+        disabled = Boolean(item.disabled);
+        danger = Boolean(item.danger);
+        shortcut = item.shortcut;
+        run = () => {
+          const params = currentParams();
+          if (params) item.action(params);
+        };
+      } else {
+        continue;
+      }
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = danger ? 'st-menu-item st-menu-item-danger' : 'st-menu-item';
+      btn.setAttribute('role', 'menuitem');
+      btn.tabIndex = -1;
+      btn.disabled = disabled;
+      const text = document.createElement('span');
+      text.textContent = label;
+      btn.appendChild(text);
+      if (shortcut) {
+        const hint = document.createElement('span');
+        hint.className = 'st-menu-shortcut';
+        hint.setAttribute('aria-hidden', 'true');
+        hint.textContent = shortcut;
+        btn.appendChild(hint);
+      }
+      btn.addEventListener('click', () => {
+        this.closeContextMenu(true);
+        run();
+      });
+      list.appendChild(btn);
+      lastWasSeparator = false;
+    }
+    if (list.lastElementChild?.classList.contains('st-menu-divider')) {
+      list.lastElementChild.remove();
+    }
+    const menuItems = () => [
+      ...list.querySelectorAll<HTMLButtonElement>('.st-menu-item:not(:disabled)'),
+    ];
+    if (menuItems().length === 0 && !list.querySelector('.st-menu-item')) return;
+
+    list.addEventListener('keydown', (e) => {
+      const enabled = menuItems();
+      const idx = enabled.indexOf(document.activeElement as HTMLButtonElement);
+      let next: HTMLButtonElement | undefined;
+      if (e.key === 'ArrowDown') next = enabled[(idx + 1) % enabled.length];
+      else if (e.key === 'ArrowUp') next = enabled[(idx - 1 + enabled.length) % enabled.length];
+      else if (e.key === 'Home') next = enabled[0];
+      else if (e.key === 'End') next = enabled[enabled.length - 1];
+      else if (e.key === 'Escape' || e.key === 'Tab') {
+        e.preventDefault();
+        e.stopPropagation();
+        this.closeContextMenu(true);
+        return;
+      } else return;
+      e.preventDefault();
+      e.stopPropagation();
+      next?.focus();
+    });
+    menu.appendChild(list);
+    this.contextMenuCell = cell;
+
+    if (supportsNativePopover()) {
+      try {
+        (menu as unknown as { showPopover: () => void }).showPopover();
+      } catch {
+        // Already open or unsupported environment
+      }
+    } else {
+      menu.hidden = false;
+    }
+    const anchor =
+      point ??
+      (() => {
+        const r = cell.getBoundingClientRect();
+        return { x: r.left + 8, y: r.bottom };
+      })();
+    this.positionContextMenu(anchor.x, anchor.y);
+
+    // Close on a press outside the menu, on blur of the window, or on a resize
+    const dismiss = (e: Event) => {
+      if (e.type === 'pointerdown' && menu.contains(e.target as Node)) return;
+      this.closeContextMenu(false);
+    };
+    this.contextMenuDismissHandler = dismiss;
+    document.addEventListener('pointerdown', dismiss, true);
+    window.addEventListener('blur', dismiss);
+    window.addEventListener('resize', dismiss);
+
+    (menuItems()[0] ?? list).focus();
+  }
+
+  /** Places the context menu at a point, kept inside the window. */
+  private positionContextMenu(x: number, y: number): void {
+    const menu = this.contextMenuEl;
+    menu.style.position = 'fixed';
+    menu.style.margin = '0';
+    menu.style.inset = 'auto';
+    const rect = menu.getBoundingClientRect();
+    const vw = window.innerWidth || 1024;
+    const vh = window.innerHeight || 768;
+    const width = rect.width || 200;
+    const height = rect.height || 120;
+    const left = x + width > vw - 8 ? Math.max(8, x - width) : x;
+    const top = y + height > vh - 8 ? Math.max(8, y - height) : y;
+    menu.style.left = `${left}px`;
+    menu.style.top = `${top}px`;
+  }
+
+  /** Closes the context menu; `restoreFocus` returns focus to its cell (Escape, an item). */
+  private closeContextMenu(restoreFocus: boolean): void {
+    const cell = this.contextMenuCell;
+    if (!cell) return;
+    this.contextMenuCell = null;
+    const menu = this.contextMenuEl;
+    if (this.contextMenuDismissHandler) {
+      document.removeEventListener('pointerdown', this.contextMenuDismissHandler, true);
+      window.removeEventListener('blur', this.contextMenuDismissHandler);
+      window.removeEventListener('resize', this.contextMenuDismissHandler);
+      this.contextMenuDismissHandler = null;
+    }
+    const hadFocus = menu.contains(document.activeElement);
+    if (supportsNativePopover()) {
+      try {
+        (menu as unknown as { hidePopover: () => void }).hidePopover();
+      } catch {
+        // Already closed
+      }
+    } else {
+      menu.hidden = true;
+    }
+    menu.innerHTML = '';
+    if ((restoreFocus || hadFocus) && cell.isConnected) cell.focus();
+  }
+
+  /**
+   * `truncatedTextTooltip`: when the pointer enters text cut off with an ellipsis (a cell
+   * value, header label or group header), its full text becomes the native tooltip. Checked
+   * on each hover, as widths and values change. Text with a tooltip of its own (`ColDef.tooltip`,
+   * the `cellSubtitle` wrap) is left alone.
+   */
+  private syncTruncatedTextTooltip(event: MouseEvent): void {
+    if (!this.callbacks.isTruncatedTextTooltipEnabled()) return;
+    const target = event.target;
+    if (!(target instanceof Element)) return;
+    const el = target.closest<HTMLElement>(
+      '.st-cell-value, .st-header-label, .st-header-group-cell',
+    );
+    if (!el || !this.rootEl.contains(el)) return;
+    const auto = el.dataset.stAutoTitle !== undefined;
+    if (!auto && el.hasAttribute('title')) return;
+    const owner = el.parentElement?.closest('[title]');
+    if (owner && this.rootEl.contains(owner)) return;
+    const truncated = el.scrollWidth > el.clientWidth + 1;
+    const text = el.textContent?.trim() ?? '';
+    if (truncated && text) {
+      el.title = text;
+      el.dataset.stAutoTitle = '';
+    } else if (auto) {
+      el.removeAttribute('title');
+      delete el.dataset.stAutoTitle;
+    }
+  }
+
+  /** Puts the classes from `getRowClass` / `rowClassRules` on the row's elements. */
+  private syncUserRowClasses(entry: PooledRowEntry<TData>): void {
+    const next = this.callbacks.getRowClasses(entry.node, entry.rowIdx);
+    const prev = entry.userRowClasses;
+    if (next.length === prev.length && next.every((c, i) => c === prev[i])) return;
+    for (const rowEl of entry.linkedRows) {
+      if (prev.length) rowEl.classList.remove(...prev);
+      if (next.length) rowEl.classList.add(...next);
+    }
+    entry.userRowClasses = next;
+  }
+
+  /** Evaluates `getRowClass` / `rowClassRules` again for the rendered rows. */
+  refreshRowClasses(): void {
+    for (const entry of this.rowPool.values()) this.syncUserRowClasses(entry);
+  }
+
   private syncTreeRowAriaAndClasses(entry: PooledRowEntry<TData>): void {
+    this.syncUserRowClasses(entry);
     const isTree = this.callbacks.isTreeDataEnabled();
     const node = entry.node;
     for (const rowEl of entry.linkedRows) {
@@ -4410,6 +4769,27 @@ export class DomRenderer<TData = Record<string, unknown>> {
     const displayText =
       isTreeCell && node.isGroupRow && !formattedValue ? (node.treeGroupKey ?? '') : formattedValue;
 
+    // ColDef.tooltip: the cell's own hover text, set (or cleared) on every render
+    if (col.tooltip) {
+      const text =
+        typeof col.tooltip === 'function'
+          ? col.tooltip({
+              value: rawValue,
+              formattedValue: displayText,
+              data: node.data,
+              node,
+              colDef: col,
+              api,
+            })
+          : displayText;
+      if (text) cell.title = text;
+      else cell.removeAttribute('title');
+      cell.dataset.stTooltip = '';
+    } else if (cell.dataset.stTooltip !== undefined) {
+      cell.removeAttribute('title');
+      delete cell.dataset.stTooltip;
+    }
+
     let contentTarget: HTMLElement = cell;
     if (isTreeCell) {
       if (existingHandle?.update) {
@@ -4894,6 +5274,21 @@ export class DomRenderer<TData = Record<string, unknown>> {
   }
 
   private handleGridKeyDown(event: KeyboardEvent): void {
+    // Shift+F10 opens the context menu (the context menu key sends a `contextmenu` event)
+    if (
+      event.key === 'F10' &&
+      event.shiftKey &&
+      !event.ctrlKey &&
+      !event.metaKey &&
+      !event.altKey
+    ) {
+      const target = event.target as HTMLElement | null;
+      if (target && this.openContextMenuForTarget(target, event, null)) {
+        event.preventDefault();
+        this.contextMenuKeyOpenedAt = Date.now();
+        return;
+      }
+    }
     if (this.handleRowLinkKeys(event)) return;
     if (this.handleActionCellKeys(event)) return;
     if (this.handleCheckboxCellKeys(event)) return;
@@ -5609,6 +6004,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
     if (this.rangeMouseUpHandler) {
       document.removeEventListener('mouseup', this.rangeMouseUpHandler);
     }
+    this.closeContextMenu(false);
     this.resizeObserver?.disconnect();
     this.removePageScrollListeners();
     this.detailResizeObserver?.disconnect();

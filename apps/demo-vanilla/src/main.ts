@@ -10,7 +10,9 @@ import {
   createBuiltInColumnTypes,
   createGrid,
   currencyColumn,
+  type GridApi,
   type GridDensity,
+  type RowNode,
   relativeTimeColumn,
   sparklineColumn,
 } from '@stramien/core';
@@ -132,6 +134,28 @@ const statusColors: Record<Employee['status'], { bg: string; fg: string }> = {
 let wrapText = true;
 let datasetMode: DatasetMode = 'standard';
 let nextCloneId = 90001;
+
+function duplicateRow(gridApi: GridApi<Employee>, data: Employee, node: RowNode<Employee>): void {
+  const copyName = `${data.name} (Copy)`;
+  const clone: Employee = {
+    ...data,
+    id: nextCloneId++,
+    name: copyName,
+    quarterlyTrend: [...data.quarterlyTrend],
+    ...(data.orgPath ? { orgPath: [...data.orgPath.slice(0, -1), copyName] } : {}),
+  };
+  const idx = rows.findIndex((r) => r.id === data.id);
+  rows.splice(idx >= 0 ? idx + 1 : 0, 0, clone);
+  gridApi.applyTransaction({ add: [clone], addIndex: node.sourceIndex + 1 });
+}
+
+/** VPs are protected; server-side rows are read-only. */
+const canDeleteRow = (data: Employee) => datasetMode !== 'serverSide' && data.level !== 'VP';
+
+function deleteRow(gridApi: GridApi<Employee>, data: Employee): void {
+  rows = rows.filter((r) => r.id !== data.id);
+  gridApi.applyTransaction({ remove: [data] });
+}
 
 function buildColumnDefs(): ColumnDefItem<Employee>[] {
   const wrap = wrapText;
@@ -460,19 +484,7 @@ function buildColumnDefs(): ColumnDefItem<Employee>[] {
                 icon: 'copy',
                 iconOnly: true,
                 disabled: () => datasetMode === 'serverSide',
-                onClick: ({ api: gridApi, data, node }) => {
-                  const copyName = `${data.name} (Copy)`;
-                  const clone: Employee = {
-                    ...data,
-                    id: nextCloneId++,
-                    name: copyName,
-                    quarterlyTrend: [...data.quarterlyTrend],
-                    ...(data.orgPath ? { orgPath: [...data.orgPath.slice(0, -1), copyName] } : {}),
-                  };
-                  const idx = rows.findIndex((r) => r.id === data.id);
-                  rows.splice(idx >= 0 ? idx + 1 : 0, 0, clone);
-                  gridApi.applyTransaction({ add: [clone], addIndex: node.sourceIndex + 1 });
-                },
+                onClick: ({ api: gridApi, data, node }) => duplicateRow(gridApi, data, node),
               },
               {
                 id: 'delete',
@@ -481,11 +493,8 @@ function buildColumnDefs(): ColumnDefItem<Employee>[] {
                 iconOnly: true,
                 tone: 'danger',
                 title: 'Delete row (VPs protected)',
-                disabled: ({ data }) => datasetMode === 'serverSide' || data.level === 'VP',
-                onClick: ({ api: gridApi, data }) => {
-                  rows = rows.filter((r) => r.id !== data.id);
-                  gridApi.applyTransaction({ remove: [data] });
-                },
+                disabled: ({ data }) => !canDeleteRow(data),
+                onClick: ({ api: gridApi, data }) => deleteRow(gridApi, data),
               },
             ],
           }),
@@ -579,6 +588,29 @@ const api = createGrid<Employee>(document.getElementById('grid')!, {
   },
   onStateChanged: ({ state }) => saveGridState(STATE_KEY, state),
   onRowsNearEnd: () => void loadNextBatch(),
+  // Rows of people on leave get a tinted background (see styles.css)
+  rowClassRules: { 'demo-row-on-leave': ({ data }) => data.status === 'On Leave' },
+  // Right-click a cell: row actions around the built-in Copy and Export items
+  getContextMenuItems: ({ defaultItems, data }) => [
+    {
+      label: 'Show details',
+      action: ({ api: gridApi, node }) => gridApi.toggleRowExpanded(node.id),
+    },
+    {
+      label: 'Duplicate row',
+      disabled: datasetMode === 'serverSide',
+      action: ({ api: gridApi, data: row, node }) => duplicateRow(gridApi, row, node),
+    },
+    'separator',
+    ...defaultItems,
+    'separator',
+    {
+      label: data.level === 'VP' ? 'Delete row (VPs protected)' : 'Delete row',
+      danger: true,
+      disabled: !canDeleteRow(data),
+      action: ({ api: gridApi, data: row }) => deleteRow(gridApi, row),
+    },
+  ],
 });
 
 const wrapBtn = document.getElementById('wrapBtn') as HTMLButtonElement;

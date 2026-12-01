@@ -598,3 +598,70 @@ Columns are as wide as their `width` (default 160px), and the grid scrolls sidew
 
 Leave all three off for grids with many columns, where narrow, unreadable columns are worse than a horizontal scrollbar.
 
+## 16. Row Styles from Data
+
+`getRowClass` and `rowClassRules` put CSS classes on body rows, from their data. Use either or both:
+
+```ts
+getRowClass: ({ data }) => (data.archived ? 'row-archived' : undefined),
+rowClassRules: {
+  'row-overdue': ({ data }) => data.dueAt < Date.now(),
+  'row-mine': ({ data }) => data.ownerId === currentUserId,
+},
+```
+
+- The classes go on the row in every zone, so a pinned column gets the background too. They follow the data: an `applyTransaction` update, a new `rowData` or a live tick re-checks the row, also for fields that no column shows. `refreshCells()` re-checks them too, for rules that read something other than the row, such as the clock.
+- A new `getRowClass` or `rowClassRules` (from `updateOptions` or a changed prop) applies to the rendered rows straight away, without rebuilding them.
+- They apply to body rows, including tree and group rows (`node.isGroupRow`), not to pinned top/bottom rows.
+
+Set the row background through the row tokens, so hover and selection keep their colors:
+
+```css
+.row-overdue {
+  --st-row-odd: color-mix(in srgb, var(--st-danger) 8%, var(--st-surface-elevated));
+  --st-row-even: color-mix(in srgb, var(--st-danger) 11%, var(--st-surface-elevated));
+}
+.row-archived {
+  color: var(--st-text-secondary);
+}
+```
+
+## 17. Tooltips
+
+When text doesn't fit, a cell or header ends in "…". Resting the pointer on it shows the full text. Turn this off with `truncatedTextTooltip: false`.
+
+For a tooltip of your own, set `tooltip` on the column:
+
+```ts
+{ field: 'email', tooltip: true },                                // the formatted value
+{ field: 'status', tooltip: ({ data }) => data.statusReason },    // text from the row
+```
+
+A function that returns nothing shows no tooltip for that cell. Both are the browser's native tooltip (`title`), shown on hover with the mouse only. Screen readers read the cell's full text anyway, as an ellipsis only hides it visually.
+
+## 18. Context Menu
+
+`contextMenu: true` opens the grid's own menu when a body cell is right-clicked, or with the context menu key or Shift+F10 on the focused cell. It has **Copy**, **Copy with headers** and **Export CSV**. Arrow keys, Home and End move through it, Enter chooses, and Escape closes it and returns focus to the cell.
+
+To add your own items, use `getContextMenuItems`. It gets the cell (`data`, `node`, `colDef`, `value`, `rowIndex`, `api`) and the default items, and turns the menu on by itself:
+
+```ts
+getContextMenuItems: ({ data, defaultItems }) => [
+  { label: 'Open', action: ({ data }) => router.navigate(`/orders/${data.id}`) },
+  { label: 'Mark as paid', disabled: data.paid, action: ({ data }) => markPaid(data.id) },
+  'separator',
+  ...defaultItems,
+  'separator',
+  { label: 'Delete', danger: true, action: ({ data }) => deleteOrder(data.id) },
+],
+```
+
+- Built-in items go by name: `'copy'`, `'copyWithHeaders'`, `'exportCsv'` and `'separator'`.
+- An item's `action` gets the row as it is when the item is chosen, so data that changed while the menu was open is current.
+- `shortcut: '⌘D'` shows a hint at the right of an item. It doesn't bind the key.
+- Return an empty array to show the browser's own menu for that cell.
+- Copy copies the cell that was right-clicked. When that cell is inside a selected block of cells (`cellSelection`), or its row is one of several selected rows, it copies the block or the selected rows, as Ctrl/Cmd+C does. A right-click outside the selected block selects the cell first, as in a spreadsheet.
+- Cells being edited, links (with `getRowHref`) and detail panels keep the browser's menu, for paste, spellcheck and "Open link in new tab".
+
+`onCellContextMenu` (`cellContextMenu` in Vue and Angular) fires on every right-click on a body cell, with or without `contextMenu`. Use it to build a menu of your own; call `event.preventDefault()` to stop the browser's menu.
+

@@ -118,6 +118,12 @@ export const fr: CompleteLocaleText = {
   summaryNotContains: `pas «${NBSP}{value}${NBSP}»`,
   summaryFiltered: 'Filtré',
 
+  // Context menu
+  contextMenu: 'Actions de la cellule',
+  contextMenuCopy: 'Copier',
+  contextMenuCopyWithHeaders: 'Copier avec les en-têtes',
+  contextMenuExportCsv: 'Exporter en CSV',
+
   // Screen reader announcements
   copied: 'Copié dans le presse-papiers',
   copyFailed: 'Échec de la copie dans le presse-papiers',

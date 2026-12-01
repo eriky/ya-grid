@@ -1561,6 +1561,31 @@
     font-weight: 600;
   }
 
+  /* Context menu (contextMenu): opens at the pointer, so narrower and tighter */
+  .st-popover.st-context-menu {
+    min-width: 180px;
+    padding: 4px;
+  }
+
+  .st-popover.st-context-menu[hidden] {
+    display: none;
+  }
+
+  .st-menu-item:focus-visible:not(:disabled) {
+    outline: none;
+    background-color: var(--st-row-hover);
+  }
+
+  .st-menu-item.st-menu-item-danger:not(:disabled) {
+    color: var(--st-danger);
+  }
+
+  .st-menu-shortcut {
+    margin-inline-start: 24px;
+    color: var(--st-text-secondary);
+    font-size: 12px;
+  }
+
   .st-menu-divider {
     height: 1px;
     margin: 4px 0;

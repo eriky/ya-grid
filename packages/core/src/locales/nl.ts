@@ -107,6 +107,12 @@ export const nl: CompleteLocaleText = {
   summaryNotContains: 'niet “{value}”',
   summaryFiltered: 'Gefilterd',
 
+  // Context menu
+  contextMenu: 'Celacties',
+  contextMenuCopy: 'Kopiëren',
+  contextMenuCopyWithHeaders: 'Kopiëren met kolomnamen',
+  contextMenuExportCsv: 'CSV exporteren',
+
   // Screen reader announcements
   copied: 'Gekopieerd naar het klembord',
   copyFailed: 'Kopiëren naar het klembord mislukt',

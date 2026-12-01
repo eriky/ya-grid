@@ -148,6 +148,62 @@ export interface RowHeightParams<TData = Record<string, unknown>> {
   api: GridApi<TData>;
 }
 
+/** Params of `GridOptions.getRowClass` and the functions in `GridOptions.rowClassRules`. */
+export interface RowClassParams<TData = Record<string, unknown>> {
+  data: TData;
+  node: RowNode<TData>;
+  /** Displayed position of the row (on the current page with pagination). */
+  rowIndex: number;
+  api: GridApi<TData>;
+}
+
+/** Params of a `ColDef.tooltip` function. */
+export interface CellTooltipParams<TData = Record<string, unknown>, TValue = unknown> {
+  value: TValue;
+  formattedValue: string;
+  data: TData;
+  node: RowNode<TData>;
+  colDef: ResolvedColDef<TData, TValue>;
+  api: GridApi<TData>;
+}
+
+/** What a context menu was opened on: a body cell. */
+export interface ContextMenuParams<TData = Record<string, unknown>> {
+  api: GridApi<TData>;
+  node: RowNode<TData>;
+  data: TData;
+  colDef: ResolvedColDef<TData, unknown>;
+  value: unknown;
+  rowIndex: number;
+}
+
+/** Built-in context menu items. */
+export type ContextMenuBuiltInItem = 'copy' | 'copyWithHeaders' | 'exportCsv' | 'separator';
+
+/** An item of your own in the context menu. */
+export interface ContextMenuItem<TData = Record<string, unknown>> {
+  label: string;
+  /** Runs when the item is chosen; the menu closes first. */
+  action: (params: ContextMenuParams<TData>) => void;
+  /** Shown greyed out, and cannot be chosen. */
+  disabled?: boolean;
+  /** Red text, for actions such as delete. */
+  danger?: boolean;
+  /** Hint shown at the right, e.g. `'⌘C'`. Display only: it does not bind the key. */
+  shortcut?: string;
+}
+
+export type ContextMenuItemDef<TData = Record<string, unknown>> =
+  | ContextMenuBuiltInItem
+  | ContextMenuItem<TData>;
+
+/** Params of `GridOptions.getContextMenuItems`. */
+export interface GetContextMenuItemsParams<TData = Record<string, unknown>>
+  extends ContextMenuParams<TData> {
+  /** The items the menu shows without `getContextMenuItems`, to extend or reorder. */
+  defaultItems: ContextMenuBuiltInItem[];
+}
+
 /** Which cells `api.refreshCells` renders again; leave both out for every rendered cell. */
 export interface RefreshCellsParams {
   /** Column ids. */
@@ -743,6 +799,13 @@ export interface ColDef<TData = Record<string, unknown>, TValue = unknown> {
 
   // Styling & Text Wrap
   cellClass?: string | string[] | ((params: CellClassParams<TData, TValue>) => string | string[]);
+  /**
+   * Text shown when the pointer rests on a cell: `true` shows the cell's formatted value, a
+   * function returns the text (nothing for no tooltip). Without it, cells whose text is cut
+   * off show their full text (see `GridOptions.truncatedTextTooltip`). A native `title`, so
+   * it shows for the mouse only.
+   */
+  tooltip?: boolean | ((params: CellTooltipParams<TData, TValue>) => string | null | undefined);
   headerClass?: string | string[];
   enableCellChangeFlash?: boolean;
   /** Wraps cell text onto multiple lines instead of truncating with an ellipsis. */
@@ -850,6 +913,13 @@ export interface CellClickedEvent<TData = Record<string, unknown>> {
   event: MouseEvent;
 }
 
+/** A right-click (or the context menu key) on a body cell. */
+export interface CellContextMenuEvent<TData = Record<string, unknown>>
+  extends ContextMenuParams<TData> {
+  /** `contextmenu` for the mouse and the context menu key, `keydown` for Shift+F10. */
+  event: MouseEvent | KeyboardEvent;
+}
+
 export interface SelectionChangedEvent<TData = Record<string, unknown>> {
   api: GridApi<TData>;
   selectedNodes: RowNode<TData>[];
@@ -916,6 +986,7 @@ export interface GridEventMap<TData = Record<string, unknown>> {
   gridReady: GridReadyEvent<TData>;
   rowClicked: RowClickedEvent<TData>;
   cellClicked: CellClickedEvent<TData>;
+  cellContextMenu: CellContextMenuEvent<TData>;
   selectionChanged: SelectionChangedEvent<TData>;
   sortChanged: SortChangedEvent<TData>;
   filterChanged: FilterChangedEvent<TData>;
@@ -1103,6 +1174,37 @@ export interface GridOptions<TData = Record<string, unknown>> {
    * `onRowClicked` and navigate with your router.
    */
   getRowHref?: (params: RowHrefParams<TData>) => string | null | undefined;
+  /**
+   * CSS class(es) for a body row, from its data, e.g. `({ data }) => data.overdue ? 'overdue'
+   * : undefined`. Set on the row in every zone (pinned and center), and updated when the
+   * row's data changes. Not used for pinned top/bottom rows. Row backgrounds: see
+   * docs/theming.md.
+   */
+  getRowClass?: (params: RowClassParams<TData>) => string | string[] | null | undefined;
+  /**
+   * Classes that body rows get while their rule returns true, e.g.
+   * `{ 'row-overdue': ({ data }) => data.dueAt < Date.now() }`. Combined with `getRowClass`.
+   */
+  rowClassRules?: Record<string, (params: RowClassParams<TData>) => boolean>;
+  /**
+   * Shows the full text when the pointer rests on a cell or header whose text is cut off
+   * with an ellipsis. Cells with a `tooltip` or a `cellRenderer` are left alone. Default:
+   * `true`.
+   */
+  truncatedTextTooltip?: boolean;
+  /**
+   * Opens the grid's own menu on a right-click on a body cell (and with the context menu key
+   * or Shift+F10 on the focused cell): Copy, Copy with headers and Export CSV, or the items
+   * from `getContextMenuItems`. Cells being edited and detail panels keep the browser's
+   * menu. Default: `false`, or `true` when `getContextMenuItems` is set.
+   */
+  contextMenu?: boolean;
+  /**
+   * The items of the context menu for a cell: built-in items by name (`'copy'`,
+   * `'copyWithHeaders'`, `'exportCsv'`, `'separator'`) and items of your own. Return an empty
+   * array to show the browser's menu for that cell instead.
+   */
+  getContextMenuItems?: (params: GetContextMenuItemsParams<TData>) => ContextMenuItemDef<TData>[];
   headerHeight?: number;
   theme?: GridThemeMode;
   density?: GridDensity;
@@ -1127,6 +1229,8 @@ export interface GridOptions<TData = Record<string, unknown>> {
   onGridReady?: (event: GridReadyEvent<TData>) => void;
   onRowClicked?: (event: RowClickedEvent<TData>) => void;
   onCellClicked?: (event: CellClickedEvent<TData>) => void;
+  /** Right-click (or the context menu key) on a body cell, with or without `contextMenu`. */
+  onCellContextMenu?: (event: CellContextMenuEvent<TData>) => void;
   onCellValueChanged?: (event: CellValueChangedEvent<TData, any>) => void;
   onSelectionChanged?: (event: SelectionChangedEvent<TData>) => void;
   onSortChanged?: (event: SortChangedEvent<TData>) => void;

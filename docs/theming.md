@@ -127,6 +127,19 @@ Override any `--st-*` token on `.st-grid` (or a wrapper class) to match your bra
 | `--st-detail-label-text-transform` | `uppercase` | Labels of the default detail panel |
 | `--st-detail-label-letter-spacing` | `0.03em` | Letter spacing of those labels |
 
+### Row backgrounds from data
+
+To color rows by their data (overdue, archived, mine), give them a class with `getRowClass` or `rowClassRules`, and set the row tokens in that class rather than `background`. Hover and selected rows then keep their own colors:
+
+```css
+.row-overdue {
+  --st-row-odd: color-mix(in srgb, var(--st-danger) 8%, var(--st-surface-elevated));
+  --st-row-even: color-mix(in srgb, var(--st-danger) 11%, var(--st-surface-elevated));
+}
+```
+
+The semantic tokens (`--st-danger`, `--st-warning`, `--st-success`, `--st-info`) follow the light or dark theme, so the tint works in both.
+
 ## Custom Brand Example
 
 Because `@stramien/core/styles.css` lives inside `@layer stramien.base, stramien.theme`, unlayered CSS rules in your app override any `--st-*` token or structural selector cleanly without `!important`. When forcing a light or dark scheme on a custom theme wrapper, pair `color-scheme` with explicit `background-color`, `color`, and `accent-color` declarations on `.st-grid` so inherited color properties re-resolve cleanly:

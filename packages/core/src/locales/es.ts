@@ -107,6 +107,12 @@ export const es: CompleteLocaleText = {
   summaryNotContains: 'no «{value}»',
   summaryFiltered: 'Filtrado',
 
+  // Context menu
+  contextMenu: 'Acciones de la celda',
+  contextMenuCopy: 'Copiar',
+  contextMenuCopyWithHeaders: 'Copiar con encabezados',
+  contextMenuExportCsv: 'Exportar CSV',
+
   // Screen reader announcements
   copied: 'Copiado al portapapeles',
   copyFailed: 'No se pudo copiar al portapapeles',

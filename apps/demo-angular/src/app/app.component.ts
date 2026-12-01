@@ -14,11 +14,14 @@ import {
   type ColDef,
   type ColumnDefItem,
   type ColumnTypeDef,
+  type ContextMenuItemDef,
   createBuiltInColumnTypes,
   currencyColumn,
+  type GetContextMenuItemsParams,
   type GridApi,
   type GridDensity,
   type GridState,
+  type RowClassParams,
   relativeTimeColumn,
   type SelectionChangedEvent,
   type StateChangedEvent,
@@ -191,6 +194,8 @@ const COLUMN_TYPES: Record<string, ColumnTypeDef<Employee>> = {
           (selectionChanged)="onSelectionChanged($event)"
           (stateChanged)="onStateChanged($event)"
           (rowsNearEnd)="loadNextBatch()"
+          [rowClassRules]="rowClassRules"
+          [getContextMenuItems]="getContextMenuItems"
           [loading]="firstBatchLoading()"
         >
           <ng-template stCell="status" let-status>
@@ -494,6 +499,59 @@ export class AppComponent {
   private gridApi: GridApi<Employee> | null = null;
   private liveTimer: ReturnType<typeof setInterval> | null = null;
   private nextCloneId = 90001;
+
+  // Rows of people on leave get a tinted background (see styles.css)
+  readonly rowClassRules: Record<string, (p: RowClassParams<Employee>) => boolean> = {
+    'demo-row-on-leave': ({ data }) => data.status === 'On Leave',
+  };
+
+  // Right-click a cell: row actions around the built-in Copy and Export items
+  readonly getContextMenuItems = ({
+    defaultItems,
+    data,
+  }: GetContextMenuItemsParams<Employee>): ContextMenuItemDef<Employee>[] => [
+    { label: 'Show details', action: ({ api, node }) => api.toggleRowExpanded(node.id) },
+    {
+      label: 'Duplicate row',
+      disabled: this.datasetMode() === 'serverSide',
+      action: ({ data: row }) => this.duplicateRow(row),
+    },
+    'separator',
+    ...defaultItems,
+    'separator',
+    {
+      label: data.level === 'VP' ? 'Delete row (VPs protected)' : 'Delete row',
+      danger: true,
+      disabled: !this.canDeleteRow(data),
+      action: ({ data: row }) => this.deleteRow(row),
+    },
+  ];
+
+  private duplicateRow(data: Employee): void {
+    const copyName = `${data.name} (Copy)`;
+    const clone: Employee = {
+      ...data,
+      id: this.nextCloneId++,
+      name: copyName,
+      quarterlyTrend: [...data.quarterlyTrend],
+      ...(data.orgPath ? { orgPath: [...data.orgPath.slice(0, -1), copyName] } : {}),
+    };
+    this.employees.update((prev) => {
+      const idx = prev.findIndex((r) => r.id === data.id);
+      const next = [...prev];
+      next.splice(idx >= 0 ? idx + 1 : 0, 0, clone);
+      return next;
+    });
+  }
+
+  /** VPs are protected; server-side rows are read-only. */
+  private canDeleteRow(data: Employee): boolean {
+    return this.datasetMode() !== 'serverSide' && data.level !== 'VP';
+  }
+
+  private deleteRow(data: Employee): void {
+    this.employees.update((prev) => prev.filter((r) => r.id !== data.id));
+  }
 
   // Infinite-scroll mode: load the next batch when the user nears the last row
   readonly firstBatchLoading = signal(false);
@@ -813,24 +871,7 @@ export class AppComponent {
                   icon: 'copy',
                   iconOnly: true,
                   disabled: () => this.datasetMode() === 'serverSide',
-                  onClick: ({ data }) => {
-                    const copyName = `${data.name} (Copy)`;
-                    const clone: Employee = {
-                      ...data,
-                      id: this.nextCloneId++,
-                      name: copyName,
-                      quarterlyTrend: [...data.quarterlyTrend],
-                      ...(data.orgPath
-                        ? { orgPath: [...data.orgPath.slice(0, -1), copyName] }
-                        : {}),
-                    };
-                    this.employees.update((prev) => {
-                      const idx = prev.findIndex((r) => r.id === data.id);
-                      const next = [...prev];
-                      next.splice(idx >= 0 ? idx + 1 : 0, 0, clone);
-                      return next;
-                    });
-                  },
+                  onClick: ({ data }) => this.duplicateRow(data),
                 },
                 {
                   id: 'delete',
@@ -839,11 +880,8 @@ export class AppComponent {
                   iconOnly: true,
                   tone: 'danger',
                   title: 'Delete row (VPs protected)',
-                  disabled: ({ data }) =>
-                    this.datasetMode() === 'serverSide' || data.level === 'VP',
-                  onClick: ({ data }) => {
-                    this.employees.update((prev) => prev.filter((r) => r.id !== data.id));
-                  },
+                  disabled: ({ data }) => !this.canDeleteRow(data),
+                  onClick: ({ data }) => this.deleteRow(data),
                 },
               ],
             }),
