@@ -1,3 +1,8 @@
+/* Keep the page scrollbar's space, so the header doesn't shift between short and long tabs */
+html {
+  scrollbar-gutter: stable;
+}
+
 body {
   margin: 0;
   font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
@@ -63,6 +68,9 @@ body {
       transform: rotate(180deg);
     }
     .demo-select::picker(select) {
+      /* Reserve the scrollbar space: otherwise Chrome sometimes adds one while opening,
+         and the list narrows when it goes */
+      scrollbar-gutter: stable;
       margin-top: 4px;
       padding: 4px;
       border: 1px solid #cbd5e1;

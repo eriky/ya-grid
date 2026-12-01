@@ -903,6 +903,9 @@ onBeforeUnmount(() => {
       transform: rotate(180deg);
     }
     .controls select::picker(select) {
+      /* Reserve the scrollbar space: otherwise Chrome sometimes adds one while opening,
+         and the list narrows when it goes */
+      scrollbar-gutter: stable;
       margin-top: 4px;
       padding: 4px;
       border: 1px solid #cbd5e1;
