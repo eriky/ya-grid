@@ -1586,6 +1586,28 @@
     font-size: 12px;
   }
 
+  /* columnMenuInsights: what the column holds, above the menu items */
+  .st-column-insights {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    margin: 0 0 6px;
+    padding: 7px 8px;
+    border-radius: 6px;
+    background-color: color-mix(in srgb, var(--st-text-secondary) 9%, transparent);
+    color: var(--st-text-secondary);
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .st-column-insights-line {
+    color: var(--st-text-primary);
+  }
+
+  .st-column-insights-note {
+    font-size: 11px;
+  }
+
   .st-menu-divider {
     height: 1px;
     margin: 4px 0;

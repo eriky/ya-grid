@@ -4,6 +4,7 @@ import type {
   CellEditorType,
   CellRendererParams,
   ColumnFilterModel,
+  ColumnInsights,
   ComponentMountAdapter,
   ContextMenuItemDef,
   ContextMenuParams,
@@ -213,6 +214,8 @@ export interface RendererCallbacks<TData> {
   onVisibleRowsEnd: (lastVisibleRowIndex: number, rowCount: number) => void;
   /** Whether anything listens to `onVisibleRowsEnd` (skips the check when not). */
   wantsVisibleRowsEnd: () => boolean;
+  /** Summary for the top of the column menu, or null to leave it out. */
+  getColumnInsights: (colId: string) => ColumnInsights | null;
   /** Classes from `getRowClass` and `rowClassRules` for a body row. */
   getRowClasses: (node: RowNode<TData>, rowIndex: number) => string[];
   /** `truncatedTextTooltip`: full text on hover for text cut off with an ellipsis. */
@@ -5620,6 +5623,11 @@ export class DomRenderer<TData = Record<string, unknown>> {
     title.textContent = col.headerName;
     wrap.appendChild(title);
 
+    const insights = this.callbacks.getColumnInsights(col.colId);
+    if (insights && insights.rowCount > 0) {
+      wrap.appendChild(this.createColumnInsights(insights));
+    }
+
     const addItem = (
       label: string,
       onClick: () => void,
@@ -5723,6 +5731,41 @@ export class DomRenderer<TData = Record<string, unknown>> {
     }
 
     this.openPopover(trigger, wrap);
+  }
+
+  /** The column summary at the top of the column menu (`columnMenuInsights`). */
+  private createColumnInsights(insights: ColumnInsights): HTMLElement {
+    const box = document.createElement('div');
+    box.className = 'st-column-insights';
+    box.setAttribute('role', 'group');
+    box.setAttribute('aria-label', this.t('insightsLabel'));
+    const line = (parts: string[]) => {
+      const p = document.createElement('div');
+      p.className = 'st-column-insights-line';
+      p.textContent = parts.join(' · ');
+      box.appendChild(p);
+    };
+    const counts = [
+      this.t('insightsValues', { count: insights.rowCount - insights.emptyCount }),
+      this.t('insightsDistinct', { count: insights.distinctCount }),
+    ];
+    if (insights.emptyCount > 0) {
+      counts.push(this.t('insightsEmpty', { count: insights.emptyCount }));
+    }
+    line(counts);
+    if (insights.min !== undefined && insights.max !== undefined) {
+      const range = [`${this.t('insightsMin')} ${insights.min}`];
+      if (insights.avg !== undefined) range.push(`${this.t('insightsAvg')} ${insights.avg}`);
+      range.push(`${this.t('insightsMax')} ${insights.max}`);
+      line(range);
+    }
+    if (insights.filtered) {
+      const note = document.createElement('div');
+      note.className = 'st-column-insights-note';
+      note.textContent = this.t('insightsFiltered');
+      box.appendChild(note);
+    }
+    return box;
   }
 
   private openFilterPopover(col: ResolvedColDef<TData, unknown>, trigger: HTMLElement): void {

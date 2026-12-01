@@ -107,6 +107,16 @@ export const nl: CompleteLocaleText = {
   summaryNotContains: 'niet “{value}”',
   summaryFiltered: 'Gefilterd',
 
+  // Column insights
+  insightsValues: plural('{count} waarde', '{count} waarden'),
+  insightsDistinct: '{count} verschillend',
+  insightsEmpty: '{count} leeg',
+  insightsMin: 'Min',
+  insightsMax: 'Max',
+  insightsAvg: 'Gem.',
+  insightsFiltered: 'In de gefilterde rijen',
+  insightsLabel: 'Kolomoverzicht',
+
   // Context menu
   contextMenu: 'Celacties',
   contextMenuCopy: 'Kopiëren',

@@ -166,6 +166,19 @@ export const DEFAULT_LOCALE_TEXT = {
   summaryNotContains: 'not “{value}”',
   summaryFiltered: 'Filtered',
 
+  // Column insights (columnMenuInsights)
+  /** Placeholders: `{count}`. */
+  insightsValues: plural('{count} value', '{count} values'),
+  /** Placeholders: `{count}`. */
+  insightsDistinct: '{count} distinct',
+  /** Placeholders: `{count}`. */
+  insightsEmpty: '{count} empty',
+  insightsMin: 'Min',
+  insightsMax: 'Max',
+  insightsAvg: 'Avg',
+  insightsFiltered: 'In the filtered rows',
+  insightsLabel: 'Column summary',
+
   // Context menu (contextMenu)
   contextMenu: 'Cell actions',
   contextMenuCopy: 'Copy',

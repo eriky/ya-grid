@@ -177,6 +177,22 @@ export interface ContextMenuParams<TData = Record<string, unknown>> {
   rowIndex: number;
 }
 
+/** What a column holds, as shown at the top of its column menu (`columnMenuInsights`). */
+export interface ColumnInsights {
+  /** Rows counted (data rows that pass the filters). */
+  rowCount: number;
+  /** Rows with no value (empty text, `null`, `undefined`). */
+  emptyCount: number;
+  /** Distinct non-empty values. */
+  distinctCount: number;
+  /** For number and date columns: lowest, highest and (numbers) average, formatted. */
+  min?: string;
+  max?: string;
+  avg?: string;
+  /** Whether filters or the global search limit the rows counted. */
+  filtered: boolean;
+}
+
 /** Built-in context menu items. */
 export type ContextMenuBuiltInItem = 'copy' | 'copyWithHeaders' | 'exportCsv' | 'separator';
 
@@ -1104,6 +1120,12 @@ export interface GridOptions<TData = Record<string, unknown>> {
   globalSearch?: boolean | GlobalSearchConfig;
   quickFilterText?: string;
   columnChooser?: boolean;
+  /**
+   * Shows what is in a column at the top of its column menu: how many values, distinct and
+   * empty ones, and for numbers and dates the lowest, highest (and average) value. Counted
+   * over the rows that pass the filters (client-side rows only). Default: `true`.
+   */
+  columnMenuInsights?: boolean;
   csvExport?: boolean | CsvExportParams;
 
   // Selection
@@ -1373,6 +1395,12 @@ export interface GridApi<TData = Record<string, unknown>> {
   setColumnVisible: (colId: string, visible: boolean) => void;
   sizeColumnsToFit: () => void;
   autoSizeColumn: (colId: string) => void;
+  /**
+   * What a column holds over the rows that pass the filters: counts, and lowest / highest /
+   * average for numbers and dates (formatted like the column). `null` with server-side rows
+   * or an unknown column.
+   */
+  getColumnInsights: (colId: string) => ColumnInsights | null;
   autoSizeAllColumns: () => void;
 
   // Selection

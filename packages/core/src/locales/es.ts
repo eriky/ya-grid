@@ -107,6 +107,16 @@ export const es: CompleteLocaleText = {
   summaryNotContains: 'no «{value}»',
   summaryFiltered: 'Filtrado',
 
+  // Column insights
+  insightsValues: plural('{count} valor', '{count} valores'),
+  insightsDistinct: '{count} distintos',
+  insightsEmpty: '{count} vacíos',
+  insightsMin: 'Mín.',
+  insightsMax: 'Máx.',
+  insightsAvg: 'Media',
+  insightsFiltered: 'En las filas filtradas',
+  insightsLabel: 'Resumen de la columna',
+
   // Context menu
   contextMenu: 'Acciones de la celda',
   contextMenuCopy: 'Copiar',

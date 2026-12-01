@@ -118,6 +118,16 @@ export const fr: CompleteLocaleText = {
   summaryNotContains: `pas «${NBSP}{value}${NBSP}»`,
   summaryFiltered: 'Filtré',
 
+  // Column insights
+  insightsValues: plural('{count} valeur', '{count} valeurs'),
+  insightsDistinct: '{count} distinctes',
+  insightsEmpty: '{count} vides',
+  insightsMin: 'Min',
+  insightsMax: 'Max',
+  insightsAvg: 'Moy.',
+  insightsFiltered: 'Dans les lignes filtrées',
+  insightsLabel: 'Résumé de la colonne',
+
   // Context menu
   contextMenu: 'Actions de la cellule',
   contextMenuCopy: 'Copier',

@@ -6,6 +6,7 @@ import type {
   CellValueChangedEvent,
   ColumnDefItem,
   ColumnFilterModel,
+  ColumnInsights,
   ContextMenuBuiltInItem,
   ContextMenuItemDef,
   CsvExportParams,
@@ -430,6 +431,8 @@ export class StramienGridCore<TData = Record<string, unknown>> {
       onContextMenuCopy: (rowIndex, colIndex, withHeaders) =>
         this.handleCopy(rowIndex, colIndex, { fromMenu: true, withHeaders }),
       getRowClasses: (node, rowIndex) => this.resolveRowClasses(node, rowIndex),
+      getColumnInsights: (colId) =>
+        this.options.columnMenuInsights === false ? null : this.computeColumnInsights(colId),
       isTruncatedTextTooltipEnabled: () => this.options.truncatedTextTooltip !== false,
       getContextMenuItems: (node, colDef, rowIndex) =>
         this.resolveContextMenuItems(node, colDef, rowIndex),
@@ -1190,6 +1193,91 @@ export class StramienGridCore<TData = Record<string, unknown>> {
       return match ? { ok: true, value: match.value } : { ok: false };
     }
     return { ok: true, value: this.parseCellValue(node, col, oldValue, text, type) };
+  }
+
+  /** `api.getColumnInsights` and the column menu's summary. */
+  private computeColumnInsights(colId: string): ColumnInsights | null {
+    if (this.rowModel.getMode() !== 'clientSide') return null;
+    const col = this.columnController.getAllColumns().find((c) => c.colId === colId);
+    if (!col || col.isSelectionColumn || col.isDetailColumn) return null;
+    const nodes = this.rowModel.getRealFilteredNodes().filter((n) => !n.isGroupRow);
+    const distinct = new Set<string>();
+    let empty = 0;
+    let numCount = 0;
+    let sum = 0;
+    let min: { key: number; raw: unknown } | null = null;
+    let max: { key: number; raw: unknown } | null = null;
+    const isDate = col.dataType === 'date';
+    const toKey = (raw: unknown): number | null => {
+      if (isDate) {
+        if (raw instanceof Date) return Number.isNaN(raw.getTime()) ? null : raw.getTime();
+        if (typeof raw === 'number') return raw;
+        if (typeof raw === 'string') {
+          const d = parseLocalDate(raw) ?? new Date(raw);
+          return Number.isNaN(d.getTime()) ? null : d.getTime();
+        }
+        return null;
+      }
+      if (typeof raw === 'number') return Number.isFinite(raw) ? raw : null;
+      if (col.dataType === 'number' && typeof raw === 'string' && raw.trim() !== '') {
+        const n = Number(raw);
+        return Number.isFinite(n) ? n : null;
+      }
+      return null;
+    };
+    for (const node of nodes) {
+      const raw = getRawCellValue(node, col, this.api);
+      if (raw === null || raw === undefined || raw === '' || (Array.isArray(raw) && !raw.length)) {
+        empty++;
+        continue;
+      }
+      distinct.add(
+        raw instanceof Date
+          ? String(raw.getTime())
+          : typeof raw === 'object'
+            ? JSON.stringify(raw)
+            : String(raw),
+      );
+      const key = toKey(raw);
+      if (key === null) continue;
+      numCount++;
+      sum += key;
+      if (!min || key < min.key) min = { key, raw };
+      if (!max || key > max.key) max = { key, raw };
+    }
+    const filtered = Object.keys(this.filterModel).length > 0 || this.quickFilterText.trim() !== '';
+    const out: ColumnInsights = {
+      rowCount: nodes.length,
+      emptyCount: empty,
+      distinctCount: distinct.size,
+      filtered,
+    };
+    // Numbers and dates only when (nearly) all values are: a text column with one number
+    // in it is not a number column
+    const nonEmpty = nodes.length - empty;
+    if (min && max && numCount >= Math.max(1, nonEmpty * 0.9)) {
+      const dummyNode: RowNode<TData> = {
+        id: '__st_insights__',
+        data: {} as TData,
+        sourceIndex: -1,
+        rowIndex: -1,
+        selected: false,
+      };
+      const format = (raw: unknown) => {
+        try {
+          return getFormattedCellValue(dummyNode, col, raw, this.api);
+        } catch {
+          return String(raw);
+        }
+      };
+      out.min = format(min.raw);
+      out.max = format(max.raw);
+      if (!isDate) {
+        const avg = sum / numCount;
+        out.avg = col.valueFormatter ? format(avg) : String(Math.round(avg * 100) / 100);
+      }
+    }
+    return out;
   }
 
   /** Classes from `getRowClass` and `rowClassRules` for a body row. */
@@ -2501,6 +2589,7 @@ export class StramienGridCore<TData = Record<string, unknown>> {
         }
       },
 
+      getColumnInsights: (colId: string) => this.computeColumnInsights(colId),
       autoSizeColumn: (colId: string) => {
         const col = this.columnController.getColumn(colId);
         if (!col?.resizable) return;
