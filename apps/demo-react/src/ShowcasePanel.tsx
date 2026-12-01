@@ -1,5 +1,6 @@
-import { type GridApi, type GridOptions, StramienGrid } from '@stramien/react';
+import { type GridApi, type GridDensity, type GridOptions, StramienGrid } from '@stramien/react';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { DEMO_THEME_BASE, type DemoThemeId, getDemoThemeClass } from './demo-data';
 import {
   type AnyRow,
   INSTANT_SAMPLE,
@@ -48,12 +49,22 @@ export function DemoTabs({ current }: { current: string }) {
 }
 
 /** One showcase grid: its intro, the grid, and for the instant grid a JSON box. */
-export function ShowcasePanel({ id }: { id: string }) {
+export function ShowcasePanel({
+  id,
+  theme,
+  density,
+}: {
+  id: string;
+  theme: DemoThemeId;
+  density: GridDensity;
+}) {
   const sc = SHOWCASES.find((s) => s.id === id)!;
   const [rows, setRows] = useState<Record<string, unknown>[] | null>(null);
   const [json, setJson] = useState(INSTANT_SAMPLE);
   const [error, setError] = useState('');
   const [version, setVersion] = useState(0);
+  // Theme and density come from the pickers next to the tabs
+  const look = { theme: DEMO_THEME_BASE[theme], density };
   const options = useMemo(
     () => showcaseOptions(sc, rows ? { rowData: rows } : {}) as GridOptions<AnyRow>,
     [sc, rows],
@@ -111,9 +122,11 @@ export function ShowcasePanel({ id }: { id: string }) {
           </div>
         </div>
       )}
-      <section className={`demo-showcase-grid${sc.fitContent ? ' demo-showcase-grid-fit' : ''}`}>
+      <section
+        className={`demo-showcase-grid${sc.fitContent ? ' demo-showcase-grid-fit' : ''} ${getDemoThemeClass(theme)}`}
+      >
         {/* A new key mounts a fresh grid for new instant rows (columns are picked again) */}
-        <StramienGrid key={version} {...options} onGridReady={onGridReady} />
+        <StramienGrid key={version} {...options} {...look} onGridReady={onGridReady} />
       </section>
     </div>
   );

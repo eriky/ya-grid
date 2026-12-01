@@ -95,24 +95,9 @@ app.innerHTML = `
       <h1>Stramien — Vanilla TypeScript Playground</h1>
       <p>One grid library, seven demos. Each tab shows a different side of it.</p>
     </header>
-    <div class="demo-tabs" role="tablist" aria-label="Demos" id="demoTabs"></div>
-    <div id="tab-employees" role="tabpanel" aria-labelledby="tab-btn-employees">
-      <div class="demo-employees-head">
-        <p class="demo-feature-list">
-          25 columns · Org Tree · Sparklines · Relative times · Bars · Accounting currency · Row actions · Infinite scroll · 500–50k rows · Server-side 100k
-        </p>
-        <div class="demo-controls">
-        <select id="datasetSelect" class="demo-select" aria-label="Dataset mode">
-          <option value="standard">Data: 500 rows (Paginated)</option>
-          <option value="grouped">Data: 500 rows grouped (Department → Team)</option>
-          <option value="orgTree">Data: Org Tree (VP → Lead → Team)</option>
-          <option value="virtual10k">Data: 10,000 rows (Virtualized)</option>
-          <option value="virtual50k">Data: 50,000 rows (Virtualized)</option>
-          <option value="infinite">Data: Infinite scroll (50 at a time)</option>
-          <option value="serverSide">Data: Server-Side (100k async)</option>
-        </select>
-        <button id="wrapBtn" type="button" style="height:32px; padding:0 11px; border-radius:6px; border:1px solid #2563eb; background:#2563eb; color:#fff; font-size:13px; font-weight:600; cursor:pointer;">Wrap Text: On</button>
-        <button id="liveBtn" type="button" style="height:32px; padding:0 11px; border-radius:6px; border:1px solid #cbd5e1; background:#fff; color:#0f172a; font-size:13px; font-weight:600; cursor:pointer;">▶ Live Updates</button>
+    <div class="demo-tabbar">
+      <div class="demo-tabs" role="tablist" aria-label="Demos" id="demoTabs"></div>
+      <div class="demo-view-controls">
         <select id="themeSelect" class="demo-select" aria-label="Grid theme">
           <optgroup label="Built-in">
             <option value="auto">Theme: Auto</option>
@@ -130,6 +115,25 @@ app.innerHTML = `
           <option value="default">Density: Default</option>
           <option value="compact">Density: Compact</option>
         </select>
+      </div>
+    </div>
+    <div id="tab-employees" role="tabpanel" aria-labelledby="tab-btn-employees">
+      <div class="demo-employees-head">
+        <p class="demo-feature-list">
+          25 columns · Org Tree · Sparklines · Relative times · Bars · Accounting currency · Row actions · Infinite scroll · 500–50k rows · Server-side 100k
+        </p>
+        <div class="demo-controls">
+        <select id="datasetSelect" class="demo-select" aria-label="Dataset mode">
+          <option value="standard">Data: 500 rows (Paginated)</option>
+          <option value="grouped">Data: 500 rows grouped (Department → Team)</option>
+          <option value="orgTree">Data: Org Tree (VP → Lead → Team)</option>
+          <option value="virtual10k">Data: 10,000 rows (Virtualized)</option>
+          <option value="virtual50k">Data: 50,000 rows (Virtualized)</option>
+          <option value="infinite">Data: Infinite scroll (50 at a time)</option>
+          <option value="serverSide">Data: Server-Side (100k async)</option>
+        </select>
+        <button id="wrapBtn" type="button" style="height:32px; padding:0 11px; border-radius:6px; border:1px solid #2563eb; background:#2563eb; color:#fff; font-size:13px; font-weight:600; cursor:pointer;">Wrap Text: On</button>
+        <button id="liveBtn" type="button" style="height:32px; padding:0 11px; border-radius:6px; border:1px solid #cbd5e1; background:#fff; color:#0f172a; font-size:13px; font-weight:600; cursor:pointer;">▶ Live Updates</button>
         <span id="selectedBadge" style="font-size:13px; color:#2563eb; font-weight:600;">0 selected</span>
       </div>
       </div>
@@ -748,15 +752,21 @@ document.getElementById('datasetSelect')!.addEventListener('change', (e) => {
   api.setColumnWidth('name', isTree ? 256 : 172);
 });
 
+// Theme and density, next to the tabs: they apply to every demo grid
 const gridHost = document.getElementById('grid')!;
+let themeId: DemoThemeId = 'auto';
+let density: GridDensity = 'default';
 document.getElementById('themeSelect')!.addEventListener('change', (e) => {
-  const themeId = (e.target as HTMLSelectElement).value as DemoThemeId;
+  themeId = (e.target as HTMLSelectElement).value as DemoThemeId;
   gridHost.className = getDemoThemeClass(themeId);
   api.setTheme(DEMO_THEME_BASE[themeId]);
   requestAnimationFrame(() => api.refreshCells());
+  applyShowcaseLook();
 });
 document.getElementById('densitySelect')!.addEventListener('change', (e) => {
-  api.setDensity((e.target as HTMLSelectElement).value as GridDensity);
+  density = (e.target as HTMLSelectElement).value as GridDensity;
+  api.setDensity(density);
+  applyShowcaseLook();
 });
 
 // ---------------------------------------------------------------- Tabs: the showcase grids
@@ -785,6 +795,23 @@ const jsonError = document.getElementById('scJsonError')!;
 let showcaseApi: GridApi<AnyRow> | null = null;
 let stopShowcase: (() => void) | null = null;
 let currentShowcase: string | null = null;
+let currentFit = false;
+
+/** The chosen theme (and its custom CSS class) and density on the open showcase grid. */
+function applyShowcaseLook(): void {
+  const custom = getDemoThemeClass(themeId);
+  showcaseHost.className = [
+    'demo-showcase-grid',
+    currentFit ? 'demo-showcase-grid-fit' : '',
+    custom,
+  ]
+    .filter(Boolean)
+    .join(' ');
+  if (!showcaseApi) return;
+  showcaseApi.setTheme(DEMO_THEME_BASE[themeId]);
+  showcaseApi.setDensity(density);
+  requestAnimationFrame(() => showcaseApi?.refreshCells());
+}
 
 function unmountShowcase(): void {
   stopShowcase?.();
@@ -796,8 +823,13 @@ function unmountShowcase(): void {
 
 function mountShowcase(sc: Showcase, override: Partial<GridOptions<AnyRow>> = {}): void {
   unmountShowcase();
-  showcaseHost.classList.toggle('demo-showcase-grid-fit', Boolean(sc.fitContent));
-  showcaseApi = createGrid(showcaseHost, showcaseOptions(sc, override) as GridOptions<AnyRow>);
+  currentFit = Boolean(sc.fitContent);
+  applyShowcaseLook();
+  showcaseApi = createGrid(showcaseHost, {
+    ...showcaseOptions(sc, override),
+    theme: DEMO_THEME_BASE[themeId],
+    density,
+  } as GridOptions<AnyRow>);
   stopShowcase = sc.start?.(showcaseApi) ?? null;
 }
 

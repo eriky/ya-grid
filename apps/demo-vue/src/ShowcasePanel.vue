@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { type GridApi, type GridOptions, StramienGrid } from '@stramien/vue';
+import { type GridApi, type GridDensity, type GridOptions, StramienGrid } from '@stramien/vue';
 import { computed, onBeforeUnmount, ref } from 'vue';
+import { DEMO_THEME_BASE, type DemoThemeId, getDemoThemeClass } from './demo-data';
 import {
   type AnyRow,
   INSTANT_SAMPLE,
@@ -9,7 +10,7 @@ import {
   showcaseOptions,
 } from './showcases';
 
-const props = defineProps<{ id: string }>();
+const props = defineProps<{ id: string; theme: DemoThemeId; density: GridDensity }>();
 const sc = SHOWCASES.find((s) => s.id === props.id)!;
 
 const rows = ref<Record<string, unknown>[] | null>(null);
@@ -56,8 +57,17 @@ function showJson(): void {
         <span role="alert">{{ error }}</span>
       </div>
     </div>
-    <section class="demo-showcase-grid" :class="{ 'demo-showcase-grid-fit': sc.fitContent }">
-      <StramienGrid :key="version" v-bind="options" @grid-ready="onGridReady" />
+    <section
+      class="demo-showcase-grid"
+      :class="[{ 'demo-showcase-grid-fit': sc.fitContent }, getDemoThemeClass(theme)]"
+    >
+      <StramienGrid
+        :key="version"
+        v-bind="options"
+        :theme="DEMO_THEME_BASE[theme]"
+        :density="density"
+        @grid-ready="onGridReady"
+      />
     </section>
   </div>
 </template>

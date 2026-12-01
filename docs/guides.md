@@ -834,7 +834,7 @@ A gallery card shows the `cardRole: 'image'` column (an `imageColumn`) as its pi
 filterPanel: { columns: ['category', 'brand', 'price', 'rating'], position: 'left' },
 ```
 
-- **Checkboxes with counts** for set filter columns. Each count is the number of rows that pass the search and every *other* filter, so ticking "Audio" narrows the brand counts but leaves the other categories' counts, and you can tick more than one. The first 8 values show, with "Show N more".
+- **Checkboxes with counts** for set filter columns. Each count is the number of rows that pass the search and every *other* filter, so ticking "Audio" narrows the brand counts but leaves the other categories' counts, and you can tick more than one. Values are in alphabetical order, so nothing moves while you tick; the first 8 show, with "Show N more" (a ticked value further down stays visible).
 - **Min – max** for number columns, **from – to** for date columns, and a **Contains…** field for text columns you list.
 - It uses the ordinary column filters: column menus, floating filters, Clear filters, `setFilterModel` and `getState` stay in step with it. A filter the panel can't show (say "not equal" from a column menu) is named, with a Clear button.
 

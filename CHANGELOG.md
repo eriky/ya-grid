@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- **Filter panel:** ticking a value no longer moves it. Values keep a fixed alphabetical order (blanks last) in every section, and the panel header keeps its height when "Clear all" appears.
+
 ## [0.18.0] - 2026-12-01
 
 ### Added

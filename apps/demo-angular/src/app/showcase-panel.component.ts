@@ -6,7 +6,8 @@ import {
   type OnDestroy,
   signal,
 } from '@angular/core';
-import { type GridApi, StramienGridComponent } from '@stramien/angular';
+import { type GridApi, type GridDensity, StramienGridComponent } from '@stramien/angular';
+import { DEMO_THEME_BASE, type DemoThemeId, getDemoThemeClass } from './demo-data';
 import { INSTANT_SAMPLE, parseInstantJson, SHOWCASES, showcaseOptions } from './showcases';
 
 /** One showcase grid: its intro, the grid, and for the instant grid a JSON box. */
@@ -40,7 +41,9 @@ import { INSTANT_SAMPLE, parseInstantJson, SHOWCASES, showcaseOptions } from './
           </div>
         </div>
       }
-      <section class="demo-showcase-grid" [class.demo-showcase-grid-fit]="sc().fitContent">
+      <section
+        [class]="'demo-showcase-grid ' + (sc().fitContent ? 'demo-showcase-grid-fit ' : '') + themeClass()"
+      >
         <!-- A new version mounts a fresh grid (the instant grid picks its columns again) -->
         @for (v of [version()]; track v) {
           @let o = opts();
@@ -75,6 +78,8 @@ import { INSTANT_SAMPLE, parseInstantJson, SHOWCASES, showcaseOptions } from './
             [galleryLayout]="o.galleryLayout"
             [filterPanel]="o.filterPanel"
             [layout]="o.layout"
+            [theme]="baseTheme()"
+            [density]="density()"
             (gridReady)="onGridReady($event.api)"
           />
         }
@@ -84,6 +89,11 @@ import { INSTANT_SAMPLE, parseInstantJson, SHOWCASES, showcaseOptions } from './
 })
 export class ShowcasePanelComponent implements OnDestroy {
   readonly id = input.required<string>();
+  /** From the pickers next to the tabs. */
+  readonly theme = input<DemoThemeId>('auto');
+  readonly density = input<GridDensity>('default');
+  readonly baseTheme = computed(() => DEMO_THEME_BASE[this.theme()]);
+  readonly themeClass = computed(() => getDemoThemeClass(this.theme()));
   readonly sc = computed(() => SHOWCASES.find((s) => s.id === this.id())!);
   readonly rows = signal<Record<string, unknown>[] | null>(null);
   readonly version = signal(0);

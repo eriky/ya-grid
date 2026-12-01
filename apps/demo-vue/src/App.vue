@@ -629,6 +629,7 @@ onBeforeUnmount(() => {
       <h1>Stramien — Vue Playground</h1>
       <p>One grid library, seven demos. Each tab shows a different side of it.</p>
     </header>
+    <div class="demo-tabbar">
     <div class="demo-tabs" role="tablist" aria-label="Demos">
       <a
         v-for="t in TABS"
@@ -641,8 +642,37 @@ onBeforeUnmount(() => {
         >{{ t.title }}</a
       >
     </div>
+      <!-- Theme and density apply to every tab's grid -->
+      <div class="demo-view-controls controls">
+        <select :value="theme" aria-label="Grid theme" @change="onThemeChange">
+          <optgroup label="Built-in">
+            <option value="auto">Theme: Auto</option>
+            <option value="light">Theme: Light</option>
+            <option value="dark">Theme: Dark</option>
+          </optgroup>
+          <optgroup label="Custom CSS Examples">
+            <option value="nordic">Custom: Nordic Teal</option>
+            <option value="blueprint">Custom: Blueprint</option>
+            <option value="terminal">Custom: Trading Desk</option>
+            <option value="plum">Custom: Midnight Plum</option>
+          </optgroup>
+        </select>
 
-    <ShowcasePanel v-if="tab !== 'employees'" :id="tab" :key="tab" />
+        <select v-model="density" aria-label="Grid density">
+          <option value="default">Density: Default</option>
+          <option value="compact">Density: Compact</option>
+        </select>
+
+      </div>
+    </div>
+
+    <ShowcasePanel
+      v-if="tab !== 'employees'"
+      :id="tab"
+      :key="tab"
+      :theme="theme"
+      :density="density"
+    />
     <div v-else role="tabpanel" aria-labelledby="tab-btn-employees">
     <header class="header">
       <div>
@@ -687,25 +717,6 @@ onBeforeUnmount(() => {
         >
           {{ liveUpdates ? '⏸ Pause Live' : '▶ Live Updates' }}
         </button>
-
-        <select :value="theme" aria-label="Grid theme" @change="onThemeChange">
-          <optgroup label="Built-in">
-            <option value="auto">Theme: Auto</option>
-            <option value="light">Theme: Light</option>
-            <option value="dark">Theme: Dark</option>
-          </optgroup>
-          <optgroup label="Custom CSS Examples">
-            <option value="nordic">Custom: Nordic Teal</option>
-            <option value="blueprint">Custom: Blueprint</option>
-            <option value="terminal">Custom: Trading Desk</option>
-            <option value="plum">Custom: Midnight Plum</option>
-          </optgroup>
-        </select>
-
-        <select v-model="density" aria-label="Grid density">
-          <option value="default">Density: Default</option>
-          <option value="compact">Density: Compact</option>
-        </select>
 
         <span class="badge">{{ selectedCount }} selected</span>
       </div>
@@ -892,6 +903,9 @@ onBeforeUnmount(() => {
       transform: rotate(180deg);
     }
     .controls select::picker(select) {
+      /* Reserve the scrollbar space: otherwise Chrome sometimes adds one while opening,
+         and the list narrows when it goes */
+      scrollbar-gutter: stable;
       margin-top: 4px;
       padding: 4px;
       border: 1px solid #cbd5e1;

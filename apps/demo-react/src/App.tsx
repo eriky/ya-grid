@@ -733,10 +733,46 @@ export function App() {
         <h1>Stramien — React Playground</h1>
         <p>One grid library, seven demos. Each tab shows a different side of it.</p>
       </header>
-      <DemoTabs current={tab} />
+      <div className="demo-tabbar">
+        <DemoTabs current={tab} />
+        {/* Theme and density apply to every tab's grid */}
+        <div className="demo-view-controls">
+          <select
+            className="demo-select"
+            aria-label="Grid theme"
+            value={theme}
+            onChange={(e) => {
+              setTheme(e.target.value as DemoThemeId);
+              requestAnimationFrame(() => gridApiRef.current?.refreshCells());
+            }}
+          >
+            <optgroup label="Built-in">
+              <option value="auto">Theme: Auto</option>
+              <option value="light">Theme: Light</option>
+              <option value="dark">Theme: Dark</option>
+            </optgroup>
+            <optgroup label="Custom CSS Examples">
+              <option value="nordic">Custom: Nordic Teal</option>
+              <option value="blueprint">Custom: Blueprint</option>
+              <option value="terminal">Custom: Trading Desk</option>
+              <option value="plum">Custom: Midnight Plum</option>
+            </optgroup>
+          </select>
+
+          <select
+            className="demo-select"
+            aria-label="Grid density"
+            value={density}
+            onChange={(e) => setDensity(e.target.value as GridDensity)}
+          >
+            <option value="default">Density: Default</option>
+            <option value="compact">Density: Compact</option>
+          </select>
+        </div>
+      </div>
 
       {tab !== 'employees' ? (
-        <ShowcasePanel key={tab} id={tab} />
+        <ShowcasePanel key={tab} id={tab} theme={theme} density={density} />
       ) : (
         <div role="tabpanel" aria-labelledby="tab-btn-employees">
           <div className="demo-employees-head">
@@ -795,38 +831,6 @@ export function App() {
               >
                 {liveUpdates ? '⏸ Pause Live' : '▶ Live Updates'}
               </button>
-
-              <select
-                className="demo-select"
-                aria-label="Grid theme"
-                value={theme}
-                onChange={(e) => {
-                  setTheme(e.target.value as DemoThemeId);
-                  requestAnimationFrame(() => gridApiRef.current?.refreshCells());
-                }}
-              >
-                <optgroup label="Built-in">
-                  <option value="auto">Theme: Auto</option>
-                  <option value="light">Theme: Light</option>
-                  <option value="dark">Theme: Dark</option>
-                </optgroup>
-                <optgroup label="Custom CSS Examples">
-                  <option value="nordic">Custom: Nordic Teal</option>
-                  <option value="blueprint">Custom: Blueprint</option>
-                  <option value="terminal">Custom: Trading Desk</option>
-                  <option value="plum">Custom: Midnight Plum</option>
-                </optgroup>
-              </select>
-
-              <select
-                className="demo-select"
-                aria-label="Grid density"
-                value={density}
-                onChange={(e) => setDensity(e.target.value as GridDensity)}
-              >
-                <option value="default">Density: Default</option>
-                <option value="compact">Density: Compact</option>
-              </select>
 
               <span style={{ fontSize: 13, fontWeight: 600, color: '#2563eb' }}>
                 {selectedCount} selected
