@@ -288,10 +288,20 @@ describe('filterPanel', () => {
     }
   });
 
+  it('keeps every value in place when one is ticked, in its own and the other sections', () => {
+    const { section, values } = setup({ filterPanel: true });
+    const order = (colId: string) => values(colId).map((v) => v[0]);
+    const before = { cat: order('cat'), brand: order('brand') };
+    section('cat').querySelector<HTMLInputElement>('input[value="Office"]')!.click();
+    expect(order('cat')).toEqual(before.cat);
+    expect(order('brand')).toEqual(before.brand);
+    expect(values('cat')[2]).toEqual(['Office', '4', true]);
+  });
+
   it('keeps a ticked value listed when no row has it any more', () => {
     const { api, values } = setup({ filterPanel: true });
     api.setColumnFilter('cat', { filterType: 'set', values: ['Garden'] });
-    expect(values('cat')[0]).toEqual(['Garden', '0', true]);
+    expect(values('cat').find((v) => v[0] === 'Garden')).toEqual(['Garden', '0', true]);
   });
 
   it('opens as a drawer on a narrow grid, and Escape closes it back to the button', () => {

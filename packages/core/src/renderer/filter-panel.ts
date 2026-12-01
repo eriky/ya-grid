@@ -220,14 +220,16 @@ export class FilterPanel<TData> {
     for (const key of checked) {
       if (!all.some((v) => v.key === key)) all.push({ key, count: 0 });
     }
+    // A fixed order (alphabetical, blanks last), so nothing moves when a box is ticked or
+    // the counts change
     all.sort(
       (a, b) =>
-        Number(checked.has(b.key)) - Number(checked.has(a.key)) ||
-        (b.count ?? 0) - (a.count ?? 0) ||
-        a.key.localeCompare(b.key),
+        Number(a.key === BLANK_SET_KEY) - Number(b.key === BLANK_SET_KEY) ||
+        a.key.localeCompare(b.key, undefined, { numeric: true, sensitivity: 'base' }),
     );
     const expanded = this.expanded.has(col.colId);
-    const shown = expanded ? all : all.slice(0, Math.max(VISIBLE_VALUES, checked.size));
+    // The first values, plus any ticked value further down
+    const shown = expanded ? all : all.filter((v, i) => i < VISIBLE_VALUES || checked.has(v.key));
     const sig = JSON.stringify([shown.map((v) => [v.key, v.count]), [...checked]]);
     if (list.dataset.stSig !== sig) {
       list.dataset.stSig = sig;
