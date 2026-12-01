@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.17.0] - 2026-12-01
+
 ### Added
 - **Colored values (`cellTone`, `toneColumn()`):** color a cell's value by what it means (`'danger'`, `'warning'`, `'success'`, `'info'`, `'purple'`, `'neutral'`), without coloring the cell. `toneColumn({ below: { 15: 'danger', 30: 'warning' } })`, `{ negative, positive }` and `{ map }` write the function. `cellToneStyle: 'dot'` puts a marker before the value instead, shaped per tone (circle, diamond, triangle) for readers who don't tell the colors apart.
 - **Totals of selected cells:** with `cellSelection`, two or more selected cells show their Sum, Avg, Min, Max and Count at the bottom right, formatted like the column. `api.getCellRangeSummary()`; `cellSelectionSummary: false` hides the bar.
