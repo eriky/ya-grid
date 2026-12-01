@@ -173,6 +173,10 @@ export class StramienGridComponent<TData = Record<string, unknown>> {
   readonly animateRows = input<boolean | undefined>(undefined);
   readonly rowDragManaged = input<boolean | undefined>(undefined);
   readonly cardLayout = input<GridOptions<TData>['cardLayout']>(undefined);
+  readonly layout = input<GridOptions<TData>['layout']>(undefined);
+  readonly galleryLayout = input<GridOptions<TData>['galleryLayout']>(undefined);
+  readonly layoutToggle = input<GridOptions<TData>['layoutToggle']>(undefined);
+  readonly filterPanel = input<GridOptions<TData>['filterPanel']>(undefined);
   readonly getContextMenuItems = input<GridOptions<TData>['getContextMenuItems']>(undefined);
   readonly asyncTransactionWaitMillis = input<number | undefined>(undefined);
   readonly rowsNearEndThreshold = input<number | undefined>(undefined);
@@ -386,6 +390,10 @@ export class StramienGridComponent<TData = Record<string, unknown>> {
       animateRows: this.animateRows(),
       rowDragManaged: this.rowDragManaged(),
       cardLayout: this.cardLayout(),
+      layout: this.layout(),
+      galleryLayout: this.galleryLayout(),
+      layoutToggle: this.layoutToggle(),
+      filterPanel: this.filterPanel(),
       getContextMenuItems: this.getContextMenuItems(),
       asyncTransactionWaitMillis: this.asyncTransactionWaitMillis(),
       rowsNearEndThreshold: this.rowsNearEndThreshold(),

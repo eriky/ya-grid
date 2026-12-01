@@ -650,12 +650,12 @@ const productsShowcase: Showcase = {
   id: 'products',
   title: 'Products',
   tagline:
-    'A store catalogue: thumbnails, sale prices, star ratings with review counts, stock levels.',
+    'A store catalogue as a table or a gallery, with shop-style filters: thumbnails, sale prices, ratings, stock.',
   tryThis: [
-    'Search for price<50 rating>=4.5, category:audio or brand:fjord.',
-    'Sort by rating, reviews or price; filter by category in the column menu.',
-    'Add to cart lowers the stock; sold-out products can’t be added.',
-    'Make the window narrow: each product becomes a card with its picture.',
+    'Switch between Table and Gallery at the top right.',
+    'Tick categories and brands in the filters: the counts follow the other filters.',
+    'Search for price<50 rating>=4.5; sort from the column headers or Sort by.',
+    'Add to cart lowers the stock; on a phone the filters open as a drawer.',
   ],
   createOptions: () => {
     const columnDefs: ColumnDefItem<Product>[] = [
@@ -738,6 +738,9 @@ const productsShowcase: Showcase = {
       columnChooser: true,
       getRowHref: ({ data }) => `#products/${data.id}`,
       cardLayout: { fields: 4 },
+      layoutToggle: ['table', 'gallery'],
+      galleryLayout: { minCardWidth: 210, imageHeight: 140, fields: 3 },
+      filterPanel: { columns: ['category', 'brand', 'price', 'rating', 'stock'] },
       enableCellChangeFlash: true,
       contextMenu: true,
     };

@@ -814,3 +814,28 @@ columnDefs: [
 **`ratingColumn({ max, count, showValue, locale })`** draws the value as stars, partly filled for 4.6, with the number before them and the review count after: **4.6 ★★★★★ (1,284)**. Screen readers hear "4.6 out of 5, 1,284 reviews". It sorts and filters as a number; search, copy and CSV use "4.6 (1,284)", so `rating>=4.5` works in the search box.
 
 In cards (`cardLayout`), an image column becomes the card's picture on the left and an `actionsColumn` its buttons at the bottom (`ColDef.cardRole: 'image' | 'actions' | 'title'` sets this for any column).
+
+## 31. Gallery View
+
+`layout: 'gallery'` shows the rows as cards side by side, as many per line as fit, with the picture on top: a catalogue, a media library, a team page. `layoutToggle` adds Table and Gallery buttons to the toolbar, and the choice is part of the grid state.
+
+```ts
+layoutToggle: ['table', 'gallery'],            // or true; or set layout: 'gallery'
+galleryLayout: { minCardWidth: 220, imageHeight: 150, fields: 3 },
+```
+
+A gallery card shows the `cardRole: 'image'` column (an `imageColumn`) as its picture, the title, the next `fields` columns as values (their labels stay for screen readers), and the `actionsColumn` buttons at the bottom. Cards are as wide as the space allows, at least `minCardWidth`; when the grid gets wider or narrower, the number per line follows and the first card in view stays in view. Virtual scrolling works per line of cards, so large catalogues stay fast. Sorting (with a Sort by control), filters, the search, selection, links, the context menu and the row animation all work as in the table. The arrow keys move to the next card (←/→) or line (↑/↓). Tree data and row grouping always show as a table. `layout: 'list'` shows one card per line at any width, as `cardLayout` does on narrow screens.
+
+## 32. Filter Panel
+
+`filterPanel` puts the filters in a sidebar next to the rows, as in a web shop:
+
+```ts
+filterPanel: { columns: ['category', 'brand', 'price', 'rating'], position: 'left' },
+```
+
+- **Checkboxes with counts** for set filter columns. Each count is the number of rows that pass the search and every *other* filter, so ticking "Audio" narrows the brand counts but leaves the other categories' counts, and you can tick more than one. The first 8 values show, with "Show N more".
+- **Min – max** for number columns, **from – to** for date columns, and a **Contains…** field for text columns you list.
+- It uses the ordinary column filters: column menus, floating filters, Clear filters, `setFilterModel` and `getState` stay in step with it. A filter the panel can't show (say "not equal" from a column menu) is named, with a Clear button.
+
+Without `columns`, every column with a set, number or date filter gets a section, hidden columns too. A **Filters** button in the toolbar (with the number of active filters) shows and hides the panel; on a grid narrower than 760px the panel opens as a drawer over the rows instead, which Escape and × close. With server-side rows the checkboxes list the known values without counts.

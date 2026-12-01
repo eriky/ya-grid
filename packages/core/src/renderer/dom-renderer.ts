@@ -17,6 +17,7 @@ import type {
   GlobalSearchConfig,
   GridApi,
   GridDensity,
+  GridLayout,
   GridThemeMode,
   MountedComponentHandle,
   NumberFilterOperator,
@@ -54,6 +55,7 @@ import {
   parseNumberFilterText,
 } from '../pipeline/filter-text.js';
 import type { HeaderCheckboxState } from '../selection/selection-controller.js';
+import { type FacetKind, FilterPanel } from './filter-panel.js';
 import { VirtualHeightIndex } from './virtual-height-index.js';
 
 export type RenderBodyMode = 'full' | 'scroll' | 'expand' | 'data';
@@ -215,10 +217,33 @@ export interface RendererCallbacks<TData> {
   onVisibleRowsEnd: (lastVisibleRowIndex: number, rowCount: number) => void;
   /** Whether anything listens to `onVisibleRowsEnd` (skips the check when not). */
   wantsVisibleRowsEnd: () => boolean;
-  /** `cardLayout`, resolved; null when off. */
-  getCardLayoutConfig: () => { breakpoint: number; fields: number } | null;
+  /**
+   * `layout`, `cardLayout` and `galleryLayout`, resolved. `breakpoint` is null without
+   * `cardLayout`; `hierarchical` (tree data, grouping) keeps the table.
+   */
+  getViewLayout: () => {
+    mode: GridLayout;
+    breakpoint: number | null;
+    fields: number;
+    galleryFields: number;
+    minCardWidth: number;
+    imageHeight: number;
+    hierarchical: boolean;
+  };
   /** Card layout turned on or off (the grid's width crossed the breakpoint). */
   onCardLayoutChange: (on: boolean) => void;
+  /** `filterPanel`, resolved; null when off. */
+  getFilterPanelConfig: () => { position: 'left' | 'right'; open: boolean } | null;
+  /** Columns with a section in the filter panel, and how they filter. */
+  getFilterPanelColumns: () => Array<{ col: ResolvedColDef<TData, unknown>; kind: FacetKind }>;
+  /** Checkbox values with counts (see `FilterPanelDeps.getFacetValues`). */
+  getFacetValues: (
+    colIds: string[],
+  ) => Record<string, Array<{ key: string; count: number | null }>>;
+  /** `layoutToggle`: the layouts offered in the toolbar, or null for no toggle. */
+  getLayoutToggle: () => GridLayout[] | null;
+  getLayout: () => GridLayout;
+  onSetLayout: (layout: GridLayout) => void;
   onSetSortModel: (model: SortModelItem[]) => void;
   /** `rowDrag`: why rows can't be dragged now (sorted, filtered…), or null when they can. */
   getRowDragBlockedReason: () => string | null;
@@ -261,6 +286,9 @@ export interface RendererCallbacks<TData> {
 const SEARCH_ICON_SVG = `<svg class="st-search-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M9 3.5a5.5 5.5 0 1 0 3.47 9.77l3.63 3.63a.75.75 0 1 0 1.06-1.06l-3.63-3.63A5.5 5.5 0 0 0 9 3.5ZM5 9a4 4 0 1 1 8 0 4 4 0 0 1-8 0Z" fill="currentColor"/></svg>`;
 const FILTER_ICON_SVG = `<svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M2 3.25A.75.75 0 0 1 2.75 2.5h10.5a.75.75 0 0 1 .58 1.22L9.75 8.75v3.75a.75.75 0 0 1-1.15.63l-2-1.25a.75.75 0 0 1-.35-.63V8.75L2.17 3.72A.75.75 0 0 1 2 3.25Z" fill="currentColor"/></svg>`;
 const MENU_ICON_SVG = `<svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true"><circle cx="8" cy="3.5" r="1.25" fill="currentColor"/><circle cx="8" cy="8" r="1.25" fill="currentColor"/><circle cx="8" cy="12.5" r="1.25" fill="currentColor"/></svg>`;
+/** Space between gallery cards (px), across and down. */
+const GALLERY_GAP = 14;
+
 const DRAG_ICON_SVG = `<svg width="12" height="14" viewBox="0 0 12 14" fill="none" aria-hidden="true"><circle cx="4" cy="3" r="1.2" fill="currentColor"/><circle cx="8" cy="3" r="1.2" fill="currentColor"/><circle cx="4" cy="7" r="1.2" fill="currentColor"/><circle cx="8" cy="7" r="1.2" fill="currentColor"/><circle cx="4" cy="11" r="1.2" fill="currentColor"/><circle cx="8" cy="11" r="1.2" fill="currentColor"/></svg>`;
 const CHEVRON_ICON_SVG = `<svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M6 3.75 10.25 8 6 12.25" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 
@@ -545,9 +573,23 @@ export class DomRenderer<TData = Record<string, unknown>> {
   private loadMoreErrorEl: HTMLDivElement | null = null;
   /** `cardLayout`: rows show as cards (the grid is narrower than the breakpoint). */
   private cardMode = false;
+  /** `cardLayout` / `layout`: one card per line, or a gallery of several. */
+  private cardVariant: 'list' | 'gallery' | null = null;
+  /** Cards per line in the gallery. */
+  private galleryCols = 1;
+  /** Gallery: the first card in view before the cards per line changed. */
+  private galleryAnchorRow: number | null = null;
   /** Column of the last focused body cell (cards skip hidden fields in that direction). */
   private lastFocusedColIndex = 0;
   private cardSortBarEl: HTMLDivElement | null = null;
+  private layoutToggleEl: HTMLDivElement | null = null;
+  /** Holds the filter panel and the surface side by side. */
+  private mainEl!: HTMLDivElement;
+  private filterPanel: FilterPanel<TData> | null = null;
+  /** The panel shows (wide grid) or the drawer is open (narrow grid). */
+  private filterPanelOpen: boolean | null = null;
+  private filterDrawerOpen = false;
+  private filterPanelBtn: HTMLButtonElement | null = null;
   /** `animateRows`: running row animations, cancelled by the next render. */
   private rowAnimations: Animation[] = [];
   /** Placeholder rows shown while loading (`loadingSkeleton`). */
@@ -604,7 +646,11 @@ export class DomRenderer<TData = Record<string, unknown>> {
     this.loadingBarEl.hidden = true;
     this.surfaceEl.appendChild(this.loadingBarEl);
 
-    this.rootEl.appendChild(this.surfaceEl);
+    // The surface sits in a row with the filter panel (filterPanel)
+    this.mainEl = document.createElement('div');
+    this.mainEl.className = 'st-main';
+    this.mainEl.appendChild(this.surfaceEl);
+    this.rootEl.appendChild(this.mainEl);
 
     // Everything above the body (group headers, headers, floating filters, pinned top
     // rows). `display: contents` unless the header is sticky, which moves it as one block.
@@ -998,6 +1044,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
   }
 
   renderAll(): void {
+    this.syncFilterPanel();
     this.syncCardLayout();
     this.syncGridRole();
     this.renderToolbar();
@@ -1025,6 +1072,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
    * and patches changed cells in-place whenever the displayed row order hasn't changed.
    */
   renderDataUpdate(cellChanges?: Map<string, CellChangePatch>, bodyMode?: RenderBodyMode): void {
+    this.syncFilterPanel();
     this.syncGridRole();
     this.renderToolbar();
     this.updateHeaderCheckboxState();
@@ -1306,7 +1354,8 @@ export class DomRenderer<TData = Record<string, unknown>> {
       // The CSS height and the height index follow the shown fields (hidden columns too)
       const h = this.cardHeightPx();
       this.rootEl.style.setProperty('--st-card-height', `${h}px`);
-      return h;
+      // Gallery: N cards share a line, so each row takes 1/N of a line in the height index
+      return this.cardVariant === 'gallery' ? (h + GALLERY_GAP) / this.galleryCols : h;
     }
     // Let layout resolve the token (rem, em, calc(), ...) to pixels
     if (!this.rowHeightProbeEl) {
@@ -1369,7 +1418,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
         if (!ids.has(id)) this.measuredDetailHeights.delete(id);
       }
     }
-    const hasAutoHeight = this.callbacks.hasAutoHeightColumns();
+    const hasAutoHeight = this.callbacks.hasAutoHeightColumns() && !this.cardMode;
     this.heightIndex.build(rows.length, (i) =>
       this.getEstimatedRowSlotHeight(rows[i]!, hasAutoHeight),
     );
@@ -1531,6 +1580,28 @@ export class DomRenderer<TData = Record<string, unknown>> {
       this.getBodyViewportHeight(),
       cfg.overscan,
     );
+    if (this.cardVariant === 'gallery' && this.galleryCols > 1) {
+      // Whole lines of cards: the window starts and ends at a line, and a short last line
+      // still takes a full line's height
+      const n = this.galleryCols;
+      const start = Math.floor(range.start / n) * n;
+      const end = Math.min(totalRows, Math.ceil(range.end / n) * n);
+      // A short last line takes a full line: once rendered it does so itself, before that
+      // the padding holds the missing part (so the height stays the same near the end)
+      const missing = end < totalRows ? (n - (totalRows % n)) % n : 0;
+      return {
+        start,
+        end,
+        virtualized: true,
+        rowHeight,
+        padTop: this.heightIndex.getRowOffset(start),
+        padBottom:
+          this.heightIndex.getTotalHeight() -
+          this.heightIndex.getRowOffset(end) +
+          missing * rowHeight,
+        clampedScrollTop: range.clampedScrollTop,
+      };
+    }
     return {
       start: range.start,
       end: range.end,
@@ -1835,8 +1906,18 @@ export class DomRenderer<TData = Record<string, unknown>> {
     const showChooser = this.callbacks.getColumnChooserEnabled();
     const showExport = this.callbacks.getCsvExportEnabled();
     const showTreeButtons = Boolean(this.callbacks.getTreeExpandAllControl()?.toolbar);
+    const layouts = this.callbacks.getLayoutToggle();
+    const showLayouts = layouts !== null && layouts.length > 1;
+    const showFilterToggle = this.callbacks.getFilterPanelConfig() !== null;
 
-    if (!showSearch && !showChooser && !showExport && !showTreeButtons) {
+    if (
+      !showSearch &&
+      !showChooser &&
+      !showExport &&
+      !showTreeButtons &&
+      !showLayouts &&
+      !showFilterToggle
+    ) {
       this.toolbarEl.hidden = true;
       return;
     }
@@ -1937,7 +2018,28 @@ export class DomRenderer<TData = Record<string, unknown>> {
       collapseAllBtn.textContent = this.t('collapseAll');
       collapseAllBtn.addEventListener('click', () => this.callbacks.onCollapseAllTreeNodes());
 
-      meta.append(countSpan, clearFiltersBtn, expandAllBtn, collapseAllBtn, chooserBtn, exportBtn);
+      const layoutGroup = document.createElement('div');
+      layoutGroup.className = 'st-layout-toggle';
+      layoutGroup.setAttribute('role', 'group');
+      layoutGroup.setAttribute('aria-label', this.t('layoutToggle'));
+
+      const filtersBtn = document.createElement('button');
+      filtersBtn.type = 'button';
+      filtersBtn.className = 'st-toolbar-btn st-filter-panel-btn';
+      filtersBtn.addEventListener('click', () => this.toggleFilterPanel());
+
+      meta.append(
+        countSpan,
+        clearFiltersBtn,
+        expandAllBtn,
+        collapseAllBtn,
+        filtersBtn,
+        layoutGroup,
+        chooserBtn,
+        exportBtn,
+      );
+      this.layoutToggleEl = layoutGroup;
+      this.filterPanelBtn = filtersBtn;
       this.toolbarEl.append(box, meta);
 
       this.searchBoxEl = box;
@@ -1955,6 +2057,8 @@ export class DomRenderer<TData = Record<string, unknown>> {
     if (this.searchBoxEl) {
       this.searchBoxEl.hidden = !showSearch;
     }
+    this.renderLayoutToggle(showLayouts ? layouts : null);
+    this.syncFilterPanelButton(showFilterToggle);
     if (this.searchInputEl && config) {
       this.searchInputEl.placeholder = config.placeholder;
       this.searchInputEl.setAttribute('aria-label', config.ariaLabel);
@@ -2664,7 +2768,13 @@ export class DomRenderer<TData = Record<string, unknown>> {
     this.removeSkeletonRows();
     const flipFrom = this.captureRowPositions(mode);
     // Capture scroll & focused body element before re-rendering so live updates stay seamless
-    const prevScrollTop = this.pendingScrollTop ?? this.getBodyScrollTop();
+    let prevScrollTop = this.pendingScrollTop ?? this.getBodyScrollTop();
+    if (this.galleryAnchorRow !== null) {
+      // Gallery cards per line changed: the line of the card that was first in view
+      prevScrollTop =
+        Math.floor(this.galleryAnchorRow / this.galleryCols) * this.galleryCols * this.rowHeightPx;
+      this.galleryAnchorRow = null;
+    }
     const prevScrollLeft = this.bodyCenterEl.scrollLeft;
     let focusedCellKey: { rowId: string; colId: string; isCheckbox: boolean } | null = null;
     const activeEl = document.activeElement;
@@ -3050,18 +3160,40 @@ export class DomRenderer<TData = Record<string, unknown>> {
    * switched (the caller renders everything again).
    */
   private syncCardLayout(knownWidth?: number): boolean {
-    const cfg = this.callbacks.getCardLayoutConfig();
-    // Only measure when cards are configured
-    if (!cfg && !this.cardMode) return false;
-    const width = knownWidth ?? this.rootEl.clientWidth;
-    const next = cfg !== null && width > 0 && width < cfg.breakpoint;
-    if (next === this.cardMode) {
+    const view = this.callbacks.getViewLayout();
+    // Only measure when cards can show
+    if (view.mode === 'table' && view.breakpoint === null && !this.cardMode) return false;
+    const width = knownWidth ?? this.surfaceEl.clientWidth;
+    let variant: 'list' | 'gallery' | null = null;
+    if (!view.hierarchical) {
+      if (view.mode === 'gallery') variant = 'gallery';
+      else if (view.mode === 'list') variant = 'list';
+      else if (view.breakpoint !== null && width > 0 && width < view.breakpoint) variant = 'list';
+    }
+    const next = variant !== null;
+    const cols =
+      variant === 'gallery' && width > 0
+        ? Math.max(1, Math.floor((width - 28 + GALLERY_GAP) / (view.minCardWidth + GALLERY_GAP)))
+        : 1;
+    if (next === this.cardMode && variant === this.cardVariant && cols === this.galleryCols) {
       if (next) this.renderCardSortBar();
       return false;
     }
+    // More or fewer cards per line: keep the first card in view where it was
+    if (
+      variant === 'gallery' &&
+      this.cardVariant === 'gallery' &&
+      this.heightIndex.getCount() > 0
+    ) {
+      this.galleryAnchorRow = this.heightIndex.findRowAtOffset(this.getBodyScrollTop());
+    }
     this.cardMode = next;
+    this.cardVariant = variant;
+    this.galleryCols = cols;
     this.rootEl.classList.toggle('st-card-layout', next);
-    this.rootEl.style.setProperty('--st-card-height', `${this.cardHeightPx()}px`);
+    this.rootEl.classList.toggle('st-card-gallery', variant === 'gallery');
+    this.rootEl.style.setProperty('--st-gallery-cols', String(cols));
+    this.rootEl.style.setProperty('--st-gallery-image-height', `${view.imageHeight}px`);
     this.callbacks.onCardLayoutChange(next);
     // Rows are rebuilt for the other layout (labels, height)
     this.rowHeightPx = this.resolveRowHeightPx();
@@ -3084,8 +3216,8 @@ export class DomRenderer<TData = Record<string, unknown>> {
     fields: ResolvedColDef<TData, unknown>[];
     actions: ResolvedColDef<TData, unknown> | null;
   } {
-    const cfg = this.callbacks.getCardLayoutConfig();
-    const max = cfg?.fields ?? 5;
+    const view = this.callbacks.getViewLayout();
+    const max = this.cardVariant === 'gallery' ? view.galleryFields : view.fields;
     const cols = this.callbacks
       .getDisplayedColumnsFlat()
       .filter((c) => !c.isSelectionColumn && !c.isDetailColumn && !c.cardHidden);
@@ -3120,6 +3252,16 @@ export class DomRenderer<TData = Record<string, unknown>> {
    */
   private cardHeightPx(): number {
     const { image, title, fields, actions } = this.cardParts();
+    if (this.cardVariant === 'gallery') {
+      // Picture on top, then the title, the fields (labels hidden) and the buttons
+      let h = (image ? this.callbacks.getViewLayout().imageHeight + 10 : 12) + 12;
+      if (title) h += this.isTwoLineCardCell(title) ? 42 : 24;
+      for (const f of fields) h += this.isTwoLineCardCell(f) ? 38 : 22;
+      if (actions) h += 44;
+      this.rootEl.style.setProperty('--st-card-lines', '1');
+      this.rootEl.classList.toggle('st-card-has-image', image !== null);
+      return h;
+    }
     let lines = 0;
     let h = 20;
     if (title) {
@@ -3187,6 +3329,121 @@ export class DomRenderer<TData = Record<string, unknown>> {
     bar.append(label, select, dir);
   }
 
+  /** Below this grid width (px) the filter panel is a drawer over the grid. */
+  private static readonly FILTER_DRAWER_WIDTH = 760;
+
+  /** `filterPanel`: creates, places and refreshes the panel (or removes it when off). */
+  private syncFilterPanel(): void {
+    const cfg = this.callbacks.getFilterPanelConfig();
+    if (!cfg) {
+      if (this.filterPanel) {
+        this.filterPanel.destroy();
+        this.filterPanel = null;
+        this.rootEl.classList.remove('st-has-filter-panel', 'st-filter-drawer-mode');
+      }
+      return;
+    }
+    if (!this.filterPanel) {
+      this.filterPanel = new FilterPanel<TData>({
+        getColumns: () => this.callbacks.getFilterPanelColumns(),
+        getFilterModel: () => this.callbacks.getFilterModel(),
+        setColumnFilter: (colId, model) => this.callbacks.onColumnFilterChange(colId, model),
+        clearAll: () => this.callbacks.onClearAllFilters(),
+        getFacetValues: (colIds) => this.callbacks.getFacetValues(colIds),
+        t: (key, params) => this.t(key, params),
+        onClose: () => this.closeFilterDrawer(true),
+      });
+      this.filterPanelOpen = cfg.open;
+    }
+    const panel = this.filterPanel;
+    const drawer =
+      (this.rootEl.clientWidth || this.host.clientWidth) < DomRenderer.FILTER_DRAWER_WIDTH &&
+      (this.rootEl.clientWidth || this.host.clientWidth) > 0;
+    this.rootEl.classList.add('st-has-filter-panel');
+    this.rootEl.classList.toggle('st-filter-drawer-mode', drawer);
+    panel.el.classList.toggle('st-filter-panel-drawer', drawer);
+    panel.el.classList.toggle('st-filter-panel-right', cfg.position === 'right');
+    const shown = drawer ? this.filterDrawerOpen : Boolean(this.filterPanelOpen);
+    panel.el.hidden = !shown;
+    if (drawer) {
+      if (panel.el.parentElement !== this.rootEl) this.rootEl.appendChild(panel.el);
+    } else if (panel.el.parentElement !== this.mainEl) {
+      if (cfg.position === 'right') this.mainEl.appendChild(panel.el);
+      else this.mainEl.insertBefore(panel.el, this.surfaceEl);
+    }
+    if (shown) panel.render();
+  }
+
+  /** The toolbar's Filters button: shows or hides the panel (opens the drawer when narrow). */
+  private toggleFilterPanel(): void {
+    if (this.rootEl.classList.contains('st-filter-drawer-mode')) {
+      if (this.filterDrawerOpen) this.closeFilterDrawer(true);
+      else {
+        this.filterDrawerOpen = true;
+        this.syncFilterPanel();
+        this.syncFilterPanelButton(true);
+        this.filterPanel?.el.querySelector<HTMLElement>('input, button')?.focus();
+      }
+      return;
+    }
+    this.filterPanelOpen = !this.filterPanelOpen;
+    this.syncFilterPanel();
+    this.syncFilterPanelButton(true);
+    // The body is narrower or wider now: cards per line, column fit
+    this.callbacks.onViewportResize(this.surfaceEl.clientWidth);
+    this.renderAll();
+  }
+
+  private closeFilterDrawer(restoreFocus: boolean): void {
+    this.filterDrawerOpen = false;
+    this.syncFilterPanel();
+    this.syncFilterPanelButton(true);
+    if (restoreFocus) this.filterPanelBtn?.focus();
+  }
+
+  /** "Filters" with the number of active filters; pressed while the panel shows. */
+  private syncFilterPanelButton(show: boolean): void {
+    const btn = this.filterPanelBtn;
+    if (!btn) return;
+    btn.hidden = !show;
+    if (!show) return;
+    const count = Object.keys(this.callbacks.getFilterModel()).length;
+    btn.textContent =
+      count > 0 ? this.t('filterPanelToggleActive', { count }) : this.t('filterPanelToggle');
+    const drawer = this.rootEl.classList.contains('st-filter-drawer-mode');
+    btn.setAttribute(
+      'aria-expanded',
+      String(drawer ? this.filterDrawerOpen : Boolean(this.filterPanelOpen)),
+    );
+  }
+
+  /** `layoutToggle`: one pressed button per layout. */
+  private renderLayoutToggle(layouts: GridLayout[] | null): void {
+    const group = this.layoutToggleEl;
+    if (!group) return;
+    group.hidden = layouts === null;
+    if (!layouts) return;
+    const current = this.callbacks.getLayout();
+    const sig = `${layouts.join(',')}|${current}`;
+    if (group.dataset.stSig === sig) return;
+    group.dataset.stSig = sig;
+    const hadFocus = group.contains(document.activeElement);
+    group.innerHTML = '';
+    for (const layout of layouts) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'st-toolbar-btn st-layout-btn';
+      btn.dataset.layout = layout;
+      btn.textContent = this.t(
+        layout === 'gallery' ? 'layoutGallery' : layout === 'list' ? 'layoutList' : 'layoutTable',
+      );
+      btn.setAttribute('aria-pressed', layout === current ? 'true' : 'false');
+      btn.addEventListener('click', () => this.callbacks.onSetLayout(layout));
+      group.appendChild(btn);
+      if (hadFocus && layout === current) queueMicrotask(() => btn.focus());
+    }
+  }
+
   /** The grip of a `rowDrag` cell. */
   private createRowDragHandle(rowId: string): HTMLButtonElement {
     const btn = document.createElement('button');
@@ -3206,6 +3463,38 @@ export class DomRenderer<TData = Record<string, unknown>> {
     // A click on the grip is not a row click (selection, expand)
     btn.addEventListener('click', (e) => e.stopPropagation());
     return btn;
+  }
+
+  /**
+   * Gallery: the arrow keys move between cards, Left/Right to the previous or next card and
+   * Up/Down a line of cards, keeping the field. Returns true when handled.
+   */
+  private handleGalleryKeys(event: KeyboardEvent): boolean {
+    if (this.cardVariant !== 'gallery') return false;
+    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return false;
+    const step =
+      event.key === 'ArrowLeft'
+        ? -1
+        : event.key === 'ArrowRight'
+          ? 1
+          : event.key === 'ArrowUp'
+            ? -this.galleryCols
+            : event.key === 'ArrowDown'
+              ? this.galleryCols
+              : 0;
+    if (step === 0) return false;
+    const target = event.target as HTMLElement | null;
+    if (target?.closest('input, select, textarea, .st-cell-editing')) return false;
+    const cell = target?.closest<HTMLElement>('.st-cell[data-st-row-index]');
+    if (!cell || !this.bodyViewportEl.contains(cell)) return false;
+    event.preventDefault();
+    const rowIndex = Number(cell.dataset.stRowIndex) + step;
+    const count = this.callbacks.getDisplayedRows().length;
+    if (rowIndex < 0 || rowIndex >= count) return true;
+    const pos = { rowIndex, colIndex: Number(cell.dataset.stColIndex) };
+    this.keyboardNav.setPosition(pos);
+    this.focusGridCell(pos);
+    return true;
   }
 
   /**
@@ -3390,7 +3679,9 @@ export class DomRenderer<TData = Record<string, unknown>> {
    * (sort, filter, new data), keyed by row id. `null` when there is nothing to animate:
    * scrolling, expanding, no rows, reduced motion, an open detail panel or an editor.
    */
-  private captureRowPositions(mode: RenderBodyMode): Map<string, number> | null {
+  private captureRowPositions(
+    mode: RenderBodyMode,
+  ): Map<string, { top: number; left: number }> | null {
     // A new render cancels the previous animations; rows were measured where they are now
     for (const a of this.rowAnimations) a.cancel();
     this.rowAnimations = [];
@@ -3401,10 +3692,12 @@ export class DomRenderer<TData = Record<string, unknown>> {
       return null;
     }
     if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return null;
-    const tops = new Map<string, number>();
+    const tops = new Map<string, { top: number; left: number }>();
     for (const entry of this.rowPool.values()) {
       const el = entry.centerEl ?? entry.leftEl ?? entry.rightEl;
-      if (el?.isConnected) tops.set(entry.rowId, el.getBoundingClientRect().top);
+      if (!el?.isConnected) continue;
+      const r = el.getBoundingClientRect();
+      tops.set(entry.rowId, { top: r.top, left: r.left });
     }
     return tops.size > 0 ? tops : null;
   }
@@ -3413,9 +3706,9 @@ export class DomRenderer<TData = Record<string, unknown>> {
    * Slides rows that moved from their old to their new place (all zones of a row together),
    * and fades in rows that came into view, when some rows stayed (not a page change).
    */
-  private animateRowMoves(from: Map<string, number>): void {
+  private animateRowMoves(from: Map<string, { top: number; left: number }>): void {
     const maxShift = Math.max(this.bodyViewportEl.clientHeight, 400) * 1.5;
-    const moves: Array<[HTMLElement[], number]> = [];
+    const moves: Array<[HTMLElement[], number, number]> = [];
     const entering: HTMLElement[][] = [];
     for (const entry of this.rowPool.values()) {
       const el = entry.centerEl ?? entry.leftEl ?? entry.rightEl;
@@ -3425,9 +3718,13 @@ export class DomRenderer<TData = Record<string, unknown>> {
         entering.push(entry.linkedRows);
         continue;
       }
-      const delta = before - el.getBoundingClientRect().top;
-      if (Math.abs(delta) >= 1 && Math.abs(delta) <= maxShift)
-        moves.push([entry.linkedRows, delta]);
+      const now = el.getBoundingClientRect();
+      const delta = before.top - now.top;
+      // Gallery cards also move sideways
+      const dx = before.left - now.left;
+      if ((Math.abs(delta) >= 1 || Math.abs(dx) >= 1) && Math.abs(delta) <= maxShift) {
+        moves.push([entry.linkedRows, delta, dx]);
+      }
     }
     // Nothing stayed in view (a page change, a new data set): no animation
     if (entering.length > 0 && entering.length === this.rowPool.size) return;
@@ -3435,14 +3732,12 @@ export class DomRenderer<TData = Record<string, unknown>> {
       duration: 260,
       easing: 'cubic-bezier(0.2, 0, 0, 1)',
     };
-    for (const [els, delta] of moves) {
+    for (const [els, delta, dx] of moves) {
+      // Rows only move down or up (pinned zones line up); cards in a gallery move both ways
+      const from = dx ? `translate(${dx}px, ${delta}px)` : `translateY(${delta}px)`;
+      const to = dx ? 'translate(0, 0)' : 'translateY(0)';
       for (const el of els) {
-        this.rowAnimations.push(
-          el.animate(
-            [{ transform: `translateY(${delta}px)` }, { transform: 'translateY(0)' }],
-            timing,
-          ),
-        );
+        this.rowAnimations.push(el.animate([{ transform: from }, { transform: to }], timing));
       }
     }
     for (const els of entering) {
@@ -4144,7 +4439,8 @@ export class DomRenderer<TData = Record<string, unknown>> {
   }
 
   private syncAutoRowHeightsAndDetails(anchorScrollTop = this.getBodyScrollTop()): void {
-    const hasAutoHeight = this.callbacks.hasAutoHeightColumns();
+    // Cards have a fixed height
+    const hasAutoHeight = this.callbacks.hasAutoHeightColumns() && !this.cardMode;
     const minHeight = this.rowHeightPx;
 
     if (hasAutoHeight && this.renderedRowIds.length > 0) {
@@ -5021,7 +5317,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
   /** Mouse selection of cell blocks (drag, Shift+click) and paste (`cellSelection`). */
   private attachCellRangeListeners(): void {
     this.bodyViewportEl.addEventListener('mousedown', (e) => {
-      if (e.button !== 0 || !this.callbacks.isCellSelectionEnabled()) return;
+      if (e.button !== 0 || !this.isCellSelectionOn()) return;
       const target = e.target as HTMLElement;
       if (target.closest('button, a, input, select, textarea, .st-cell-editing')) return;
       const pos = this.bodyCellPosition(target);
@@ -5071,7 +5367,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
       true,
     );
     this.rootEl.addEventListener('paste', (e) => {
-      if (!this.callbacks.isCellSelectionEnabled()) return;
+      if (!this.isCellSelectionOn()) return;
       const target = e.target as HTMLElement;
       if (!this.bodyViewportEl.contains(target)) return;
       if (target.closest('input, textarea, select, [contenteditable="true"], .st-cell-editing')) {
@@ -5347,6 +5643,11 @@ export class DomRenderer<TData = Record<string, unknown>> {
       this.bodyViewportEl.scrollTop = nextTop;
     }
     this.renderBodyAt(nextTop, 'scroll');
+  }
+
+  /** `cellSelection`, except in cards (blocks of cells don't map onto cards). */
+  private isCellSelectionOn(): boolean {
+    return this.callbacks.isCellSelectionEnabled() && !this.cardMode;
   }
 
   /** Scrolls the body back to the first row (not the page in page-scroll mode). */
@@ -5978,6 +6279,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
         }
       }
     }
+    if (this.handleGalleryKeys(event)) return;
     if (this.handleRowDragKeys(event)) return;
     if (this.handleRowLinkKeys(event)) return;
     if (this.handleActionCellKeys(event)) return;
@@ -6025,13 +6327,13 @@ export class DomRenderer<TData = Record<string, unknown>> {
       },
       onCopy: (rowIndex, colIndex) => this.callbacks.onCopy(rowIndex, colIndex),
       onExtendSelection: (from, to) => {
-        if (!this.callbacks.isCellSelectionEnabled()) return false;
+        if (!this.isCellSelectionOn()) return false;
         const anchor = this.callbacks.getCellRangeBounds()?.anchor ?? from;
         this.callbacks.onSetCellRange(anchor, to);
         return true;
       },
       onMoveSelection: (to) => {
-        if (!this.callbacks.isCellSelectionEnabled()) return;
+        if (!this.isCellSelectionOn()) return;
         if (to.rowIndex >= 0) this.callbacks.onSetCellRange(to, to);
         else this.callbacks.onClearCellRange();
       },
@@ -6767,6 +7069,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
       document.removeEventListener('mouseup', this.rangeMouseUpHandler);
     }
     this.closeContextMenu(false);
+    this.filterPanel?.destroy();
     this.resizeObserver?.disconnect();
     this.removePageScrollListeners();
     this.detailResizeObserver?.disconnect();

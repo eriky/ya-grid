@@ -29,7 +29,9 @@ beforeEach(() => {
   vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(function (
     this: HTMLElement,
   ) {
-    return this.classList.contains('st-grid') ? gridWidth : 0;
+    return this.classList.contains('st-grid') || this.classList.contains('st-grid-surface')
+      ? gridWidth
+      : 0;
   });
 });
 

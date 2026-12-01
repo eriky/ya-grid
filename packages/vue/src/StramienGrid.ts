@@ -434,6 +434,10 @@ const OPTION_KEYS = [
   'animateRows',
   'rowDragManaged',
   'cardLayout',
+  'layout',
+  'galleryLayout',
+  'layoutToggle',
+  'filterPanel',
   'contextMenu',
   'getContextMenuItems',
   'asyncTransactionWaitMillis',
@@ -586,6 +590,19 @@ export const StramienGrid = defineComponent({
     rowDragManaged: { type: Boolean as PropType<boolean | undefined>, default: undefined },
     cardLayout: {
       type: [Boolean, Object] as PropType<GridOptions<any>['cardLayout']>,
+      default: undefined,
+    },
+    layout: { type: String as PropType<GridOptions<any>['layout']>, default: undefined },
+    galleryLayout: {
+      type: Object as PropType<GridOptions<any>['galleryLayout']>,
+      default: undefined,
+    },
+    layoutToggle: {
+      type: [Boolean, Array] as PropType<GridOptions<any>['layoutToggle']>,
+      default: undefined,
+    },
+    filterPanel: {
+      type: [Boolean, Object] as PropType<GridOptions<any>['filterPanel']>,
       default: undefined,
     },
     getContextMenuItems: {
