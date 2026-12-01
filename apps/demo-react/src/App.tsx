@@ -12,6 +12,7 @@ import {
   type DetailCellRendererParams,
   type GridApi,
   type GridDensity,
+  relativeTimeColumn,
   StramienGrid,
   sparklineColumn,
 } from '@stramien/react';
@@ -24,6 +25,7 @@ import {
   DEPARTMENTS,
   type DemoThemeId,
   type Employee,
+  fetchEmployeeBatch,
   formatCompactSalary,
   formatPercent,
   formatRating,
@@ -42,7 +44,7 @@ import {
   WORK_MODES,
 } from './demo-data';
 
-const STATE_KEY = 'st-grid-demo-state-v6';
+const STATE_KEY = 'st-grid-demo-state-v7';
 const DEFAULT_COL_DEF: Partial<ColDef<Employee>> = {
   sortable: true,
   resizable: true,
@@ -71,6 +73,7 @@ const COLUMN_TYPES: Record<string, ColumnTypeDef<Employee>> = {
     trendColor: true,
     showLastValue: true,
   }),
+  lastActive: relativeTimeColumn<Employee>(),
   certifiedBool: booleanColumn<Employee>({
     trueLabel: 'Certified',
     falseLabel: 'Pending',
@@ -245,6 +248,36 @@ export function App() {
   const [selectedCount, setSelectedCount] = useState(0);
   const gridApiRef = useRef<GridApi<Employee> | null>(null);
   const nextCloneIdRef = useRef(90001);
+  // Infinite-scroll mode
+  const [firstBatchLoading, setFirstBatchLoading] = useState(false);
+  const infiniteRef = useRef({ mode: datasetMode, loading: false, done: false, generation: 0 });
+  const rowCountRef = useRef(employees.length);
+  rowCountRef.current = employees.length;
+  infiniteRef.current.mode = datasetMode;
+
+  const loadNextBatch = async () => {
+    const inf = infiniteRef.current;
+    if (inf.mode !== 'infinite' || inf.loading || inf.done) return;
+    inf.loading = true;
+    const generation = inf.generation;
+    // The grid's loading overlay only for the first batch; later batches append quietly
+    if (rowCountRef.current === 0) setFirstBatchLoading(true);
+    try {
+      const batch = await fetchEmployeeBatch(rowCountRef.current);
+      if (generation !== inf.generation) return; // the user switched datasets meanwhile
+      if (batch.length === 0) {
+        inf.done = true;
+        return;
+      }
+      rowCountRef.current += batch.length;
+      setEmployees((rows) => [...rows, ...batch]);
+    } finally {
+      if (generation === inf.generation) {
+        inf.loading = false;
+        setFirstBatchLoading(false);
+      }
+    }
+  };
 
   const serverDatasource = useMemo(() => createMockServerDatasource(100000), []);
   const savedState = useMemo(() => loadSavedGridState(STATE_KEY), []);
@@ -260,6 +293,13 @@ export function App() {
   const handleDatasetChange = (mode: DatasetMode) => {
     setLiveUpdates(false);
     setDatasetMode(mode);
+    Object.assign(infiniteRef.current, {
+      mode,
+      loading: false,
+      done: false,
+      generation: infiniteRef.current.generation + 1,
+    });
+    setFirstBatchLoading(false);
     if (mode === 'standard') {
       setEmployees(SAMPLE_EMPLOYEES.map((e) => ({ ...e })));
     } else if (mode === 'orgTree') {
@@ -268,6 +308,9 @@ export function App() {
       setEmployees(generateLargeEmployees(10000));
     } else if (mode === 'virtual50k') {
       setEmployees(generateLargeEmployees(50000));
+    } else if (mode === 'infinite') {
+      // Starts empty: the grid reports that the end is in view, which loads the first batch
+      setEmployees([]);
     }
     gridApiRef.current?.setColumnWidth('name', mode === 'orgTree' ? 256 : 172);
   };
@@ -298,6 +341,19 @@ export function App() {
             floatingFilter: true,
             editable: true,
             validator: ({ value }) => (!String(value ?? '').trim() ? 'Name is required' : null),
+          },
+        ],
+      },
+      {
+        groupId: 'trend',
+        headerName: 'Trend',
+        children: [
+          {
+            field: 'quarterlyTrend',
+            headerName: '8Q Trend',
+            type: 'trendSparkline',
+            width: 146,
+            pinned: 'left',
           },
         ],
       },
@@ -398,6 +454,12 @@ export function App() {
             cellEditor: 'select',
             cellEditorParams: { values: WORK_MODES },
           },
+          {
+            field: 'lastActiveAt',
+            headerName: 'Last Active',
+            type: 'lastActive',
+            width: 140,
+          },
         ],
       },
       {
@@ -426,12 +488,6 @@ export function App() {
             cellEditorParams: { min: 0, max: 100, step: 5 },
             aggFunc: 'avg',
             summaryFormatter: ({ value }) => `Avg ${formatPercent(value)}`,
-          },
-          {
-            field: 'quarterlyTrend',
-            headerName: '8Q Trend',
-            type: 'trendSparkline',
-            width: 146,
           },
           {
             field: 'projects',
@@ -638,8 +694,8 @@ export function App() {
         <div>
           <h1 style={{ margin: 0, fontSize: 22 }}>Stramien — React Playground</h1>
           <p style={{ margin: '4px 0 0', color: '#64748b', fontSize: 13.5 }}>
-            24 columns · Org Tree · Sparklines · Bars · Accounting currency · Row actions · 500–50k
-            rows · Server-side 100k
+            25 columns · Org Tree · Sparklines · Relative times · Bars · Accounting currency · Row
+            actions · Infinite scroll · 500–50k rows · Server-side 100k
           </p>
         </div>
 
@@ -654,6 +710,7 @@ export function App() {
             <option value="orgTree">Data: Org Tree (VP → Lead → Team)</option>
             <option value="virtual10k">Data: 10,000 rows (Virtualized)</option>
             <option value="virtual50k">Data: 50,000 rows (Virtualized)</option>
+            <option value="infinite">Data: Infinite scroll (50 at a time)</option>
             <option value="serverSide">Data: Server-Side (100k async)</option>
           </select>
 
@@ -767,6 +824,8 @@ export function App() {
           }}
           onSelectionChanged={({ selectedRows }) => setSelectedCount(selectedRows.length)}
           onStateChanged={({ state }) => saveGridState(STATE_KEY, state)}
+          onRowsNearEnd={() => void loadNextBatch()}
+          loading={firstBatchLoading}
         />
       </section>
     </main>
