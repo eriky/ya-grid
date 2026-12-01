@@ -1,7 +1,13 @@
 <script setup lang="ts">
 import { type GridApi, type GridOptions, StramienGrid } from '@stramien/vue';
 import { computed, onBeforeUnmount, ref } from 'vue';
-import { INSTANT_SAMPLE, parseInstantJson, SHOWCASES, showcaseOptions } from './showcases';
+import {
+  type AnyRow,
+  INSTANT_SAMPLE,
+  parseInstantJson,
+  SHOWCASES,
+  showcaseOptions,
+} from './showcases';
 
 const props = defineProps<{ id: string }>();
 const sc = SHOWCASES.find((s) => s.id === props.id)!;
@@ -11,11 +17,11 @@ const json = ref(INSTANT_SAMPLE);
 const error = ref('');
 const version = ref(0);
 const options = computed(
-  () => showcaseOptions(sc, rows.value ? { rowData: rows.value } : {}) as GridOptions<any>,
+  () => showcaseOptions(sc, rows.value ? { rowData: rows.value } : {}) as GridOptions<AnyRow>,
 );
 
 let stop: (() => void) | null = null;
-function onGridReady(e: { api: GridApi<any> }): void {
+function onGridReady(e: { api: GridApi<AnyRow> }): void {
   stop?.();
   stop = sc.start?.(e.api) ?? null;
 }

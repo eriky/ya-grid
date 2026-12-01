@@ -18,6 +18,10 @@ import {
   toneColumn,
 } from '@stramien/core';
 
+/** Rows of any showcase: each grid has its own row type. */
+// biome-ignore lint/suspicious/noExplicitAny: the tabs render grids with different row types
+export type AnyRow = any;
+
 export interface Showcase {
   id: string;
   title: string;
@@ -25,11 +29,11 @@ export interface Showcase {
   /** Things to try, shown above the grid. */
   tryThis: string[];
   /** Fresh grid options (new data) each time the tab opens. */
-  createOptions: () => Partial<GridOptions<any>>;
+  createOptions: () => Partial<GridOptions<AnyRow>>;
   /** Few rows: the grid takes the height of its rows (`heightMode: 'content'`). */
   fitContent?: boolean;
   /** Live updates and the like, started on grid ready; returns a stop function. */
-  start?: (api: GridApi<any>) => () => void;
+  start?: (api: GridApi<AnyRow>) => () => void;
 }
 
 function mulberry32(seed: number): () => number {
@@ -660,8 +664,8 @@ export const SHOWCASES: Showcase[] = [
 /** The grid options of a showcase, with its height mode. */
 export function showcaseOptions(
   sc: Showcase,
-  override: Partial<GridOptions<any>> = {},
-): Partial<GridOptions<any>> {
+  override: Partial<GridOptions<AnyRow>> = {},
+): Partial<GridOptions<AnyRow>> {
   return {
     ...sc.createOptions(),
     ...(sc.fitContent ? { heightMode: 'content' as const } : {}),

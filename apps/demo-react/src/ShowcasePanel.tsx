@@ -1,6 +1,7 @@
 import { type GridApi, type GridOptions, StramienGrid } from '@stramien/react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  type AnyRow,
   INSTANT_SAMPLE,
   parseInstantJson,
   SHOWCASES,
@@ -26,20 +27,23 @@ export function useHashTab(): string {
 
 export function DemoTabs({ current }: { current: string }) {
   return (
-    <nav className="demo-tabs" role="tablist" aria-label="Demos">
+    <div className="demo-tabs" role="tablist" aria-label="Demos">
       {TABS.map((t) => (
-        <a
+        <button
           key={t.id}
           id={`tab-btn-${t.id}`}
-          href={`#${t.id}`}
+          type="button"
           className="demo-tab"
           role="tab"
           aria-selected={t.id === current}
+          onClick={() => {
+            window.location.hash = t.id;
+          }}
         >
           {t.title}
-        </a>
+        </button>
       ))}
-    </nav>
+    </div>
   );
 }
 
@@ -51,7 +55,7 @@ export function ShowcasePanel({ id }: { id: string }) {
   const [error, setError] = useState('');
   const [version, setVersion] = useState(0);
   const options = useMemo(
-    () => showcaseOptions(sc, rows ? { rowData: rows } : {}) as GridOptions<any>,
+    () => showcaseOptions(sc, rows ? { rowData: rows } : {}) as GridOptions<AnyRow>,
     [sc, rows],
   );
   const stopRef = useRef<(() => void) | null>(null);
@@ -62,7 +66,7 @@ export function ShowcasePanel({ id }: { id: string }) {
     },
     [],
   );
-  const onGridReady = ({ api }: { api: GridApi<any> }) => {
+  const onGridReady = ({ api }: { api: GridApi<AnyRow> }) => {
     stopRef.current?.();
     stopRef.current = sc.start?.(api) ?? null;
   };

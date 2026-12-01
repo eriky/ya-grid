@@ -44,6 +44,7 @@ import {
   WORK_MODES,
 } from './demo-data';
 import {
+  type AnyRow,
   INSTANT_SAMPLE,
   parseInstantJson,
   SHOWCASES,
@@ -94,7 +95,7 @@ app.innerHTML = `
       <h1>Stramien — Vanilla TypeScript Playground</h1>
       <p>One grid library, six demos. Each tab shows a different side of it.</p>
     </header>
-    <nav class="demo-tabs" role="tablist" aria-label="Demos" id="demoTabs"></nav>
+    <div class="demo-tabs" role="tablist" aria-label="Demos" id="demoTabs"></div>
     <div id="tab-employees" role="tabpanel" aria-labelledby="tab-btn-employees">
       <div class="demo-employees-head">
         <p class="demo-feature-list">
@@ -781,7 +782,7 @@ const showcaseHost = document.getElementById('showcaseGrid')!;
 const instantBox = document.getElementById('scInstant')!;
 const jsonInput = document.getElementById('scJson') as HTMLTextAreaElement;
 const jsonError = document.getElementById('scJsonError')!;
-let showcaseApi: GridApi<any> | null = null;
+let showcaseApi: GridApi<AnyRow> | null = null;
 let stopShowcase: (() => void) | null = null;
 let currentShowcase: string | null = null;
 
@@ -793,10 +794,10 @@ function unmountShowcase(): void {
   showcaseHost.innerHTML = '';
 }
 
-function mountShowcase(sc: Showcase, override: Partial<GridOptions<any>> = {}): void {
+function mountShowcase(sc: Showcase, override: Partial<GridOptions<AnyRow>> = {}): void {
   unmountShowcase();
   showcaseHost.classList.toggle('demo-showcase-grid-fit', Boolean(sc.fitContent));
-  showcaseApi = createGrid(showcaseHost, showcaseOptions(sc, override) as GridOptions<any>);
+  showcaseApi = createGrid(showcaseHost, showcaseOptions(sc, override) as GridOptions<AnyRow>);
   stopShowcase = sc.start?.(showcaseApi) ?? null;
 }
 

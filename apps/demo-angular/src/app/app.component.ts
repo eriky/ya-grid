@@ -103,7 +103,7 @@ const COLUMN_TYPES: Record<string, ColumnTypeDef<Employee>> = {
         <h1>Stramien — Angular Playground</h1>
         <p>One grid library, six demos. Each tab shows a different side of it.</p>
       </header>
-      <nav class="demo-tabs" role="tablist" aria-label="Demos">
+      <div class="demo-tabs" role="tablist" aria-label="Demos">
         @for (t of tabs; track t.id) {
           <a
             [id]="'tab-btn-' + t.id"
@@ -114,7 +114,7 @@ const COLUMN_TYPES: Record<string, ColumnTypeDef<Employee>> = {
             >{{ t.title }}</a
           >
         }
-      </nav>
+      </div>
 
       @if (tab() !== 'employees') {
         @for (t of [tab()]; track t) {

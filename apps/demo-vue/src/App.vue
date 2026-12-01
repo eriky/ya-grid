@@ -629,7 +629,7 @@ onBeforeUnmount(() => {
       <h1>Stramien — Vue Playground</h1>
       <p>One grid library, six demos. Each tab shows a different side of it.</p>
     </header>
-    <nav class="demo-tabs" role="tablist" aria-label="Demos">
+    <div class="demo-tabs" role="tablist" aria-label="Demos">
       <a
         v-for="t in TABS"
         :id="`tab-btn-${t.id}`"
@@ -640,7 +640,7 @@ onBeforeUnmount(() => {
         :aria-selected="t.id === tab"
         >{{ t.title }}</a
       >
-    </nav>
+    </div>
 
     <ShowcasePanel v-if="tab !== 'employees'" :id="tab" :key="tab" />
     <div v-else role="tabpanel" aria-labelledby="tab-btn-employees">
