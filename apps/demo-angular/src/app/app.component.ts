@@ -103,6 +103,7 @@ const COLUMN_TYPES: Record<string, ColumnTypeDef<Employee>> = {
         <h1>Stramien — Angular Playground</h1>
         <p>One grid library, seven demos. Each tab shows a different side of it.</p>
       </header>
+      <div class="demo-tabbar">
       <div class="demo-tabs" role="tablist" aria-label="Demos">
         @for (t of tabs; track t.id) {
           <a
@@ -115,10 +116,33 @@ const COLUMN_TYPES: Record<string, ColumnTypeDef<Employee>> = {
           >
         }
       </div>
+        <!-- Theme and density apply to every tab's grid -->
+        <div class="demo-view-controls controls">
+          <select [value]="theme()" (change)="onThemeChange($event)" aria-label="Grid theme">
+            <optgroup label="Built-in">
+              <option value="auto">Theme: Auto</option>
+              <option value="light">Theme: Light</option>
+              <option value="dark">Theme: Dark</option>
+            </optgroup>
+            <optgroup label="Custom CSS Examples">
+              <option value="nordic">Custom: Nordic Teal</option>
+              <option value="blueprint">Custom: Blueprint</option>
+              <option value="terminal">Custom: Trading Desk</option>
+              <option value="plum">Custom: Midnight Plum</option>
+            </optgroup>
+          </select>
+
+          <select [value]="density()" (change)="onDensityChange($event)" aria-label="Grid density">
+            <option value="default">Density: Default</option>
+            <option value="compact">Density: Compact</option>
+          </select>
+
+        </div>
+      </div>
 
       @if (tab() !== 'employees') {
         @for (t of [tab()]; track t) {
-          <app-showcase-panel [id]="t" />
+          <app-showcase-panel [id]="t" [theme]="theme()" [density]="density()" />
         }
       } @else {
       <div role="tabpanel" aria-labelledby="tab-btn-employees">
@@ -163,25 +187,6 @@ const COLUMN_TYPES: Record<string, ColumnTypeDef<Employee>> = {
           >
             {{ liveUpdates() ? '⏸ Pause Live' : '▶ Live Updates' }}
           </button>
-
-          <select [value]="theme()" (change)="onThemeChange($event)" aria-label="Grid theme">
-            <optgroup label="Built-in">
-              <option value="auto">Theme: Auto</option>
-              <option value="light">Theme: Light</option>
-              <option value="dark">Theme: Dark</option>
-            </optgroup>
-            <optgroup label="Custom CSS Examples">
-              <option value="nordic">Custom: Nordic Teal</option>
-              <option value="blueprint">Custom: Blueprint</option>
-              <option value="terminal">Custom: Trading Desk</option>
-              <option value="plum">Custom: Midnight Plum</option>
-            </optgroup>
-          </select>
-
-          <select [value]="density()" (change)="onDensityChange($event)" aria-label="Grid density">
-            <option value="default">Density: Default</option>
-            <option value="compact">Density: Compact</option>
-          </select>
 
           <span class="badge">{{ selectedCount() }} selected</span>
         </div>
@@ -1044,6 +1049,8 @@ export class AppComponent {
   onThemeChange(event: Event): void {
     const val = (event.target as HTMLSelectElement).value as DemoThemeId;
     this.theme.set(val);
+    // The employees grid exists on its own tab only; the showcase grids get the input
+    if (this.tab() !== 'employees') return;
     this.gridApi?.setTheme(DEMO_THEME_BASE[val]);
     requestAnimationFrame(() => this.gridApi?.refreshCells());
   }
@@ -1051,6 +1058,6 @@ export class AppComponent {
   onDensityChange(event: Event): void {
     const val = (event.target as HTMLSelectElement).value as GridDensity;
     this.density.set(val);
-    this.gridApi?.setDensity(val);
+    if (this.tab() === 'employees') this.gridApi?.setDensity(val);
   }
 }

@@ -351,3 +351,32 @@ body {
     border-bottom-color: #2a3444;
   }
 }
+
+/* Tabs with the theme and density pickers beside them (they apply to every tab) */
+.demo-tabbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px 16px;
+  margin: 0 0 16px;
+  border-bottom: 1px solid #e2e8f0;
+}
+
+.demo-tabbar .demo-tabs {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  border-bottom: none;
+}
+
+.demo-view-controls {
+  display: flex;
+  gap: 8px;
+  padding-bottom: 6px;
+}
+
+@media (prefers-color-scheme: dark) {
+  .demo-tabbar {
+    border-bottom-color: #2a3444;
+  }
+}
