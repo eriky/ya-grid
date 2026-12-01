@@ -141,6 +141,7 @@ const EVENT_KEYS = [
   'onGridReady',
   'onRowClicked',
   'onCellClicked',
+  'onCellContextMenu',
   'onCellValueChanged',
   'onSelectionChanged',
   'onSortChanged',
@@ -170,6 +171,8 @@ const OPTIONAL_FN_KEYS = [
   'getRowHref',
   // Only passed while set, so grids without it skip the scroll check
   'onRowsNearEnd',
+  // Turns the context menu on while set
+  'getContextMenuItems',
 ] as const satisfies readonly (keyof GridOptions)[];
 
 const WRAPPED_KEYS = new Set<string>([...EVENT_KEYS, ...OPTIONAL_FN_KEYS, 'detailCellRenderer']);

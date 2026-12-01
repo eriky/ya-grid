@@ -18,6 +18,7 @@ import {
 } from '@angular/core';
 import {
   type CellClickedEvent,
+  type CellContextMenuEvent,
   type CellSelectionChangedEvent,
   type CellValueChangedEvent,
   type ColDef,
@@ -155,6 +156,11 @@ export class StramienGridComponent<TData = Record<string, unknown>> {
   readonly fitColumns = input<boolean | undefined>(undefined);
   readonly getRowHeight = input<GridOptions<TData>['getRowHeight']>(undefined);
   readonly getRowHref = input<GridOptions<TData>['getRowHref']>(undefined);
+  readonly getRowClass = input<GridOptions<TData>['getRowClass']>(undefined);
+  readonly rowClassRules = input<GridOptions<TData>['rowClassRules']>(undefined);
+  readonly truncatedTextTooltip = input<boolean | undefined>(undefined);
+  readonly contextMenu = input<boolean | undefined>(undefined);
+  readonly getContextMenuItems = input<GridOptions<TData>['getContextMenuItems']>(undefined);
   readonly asyncTransactionWaitMillis = input<number | undefined>(undefined);
   readonly rowsNearEndThreshold = input<number | undefined>(undefined);
   readonly headerHeight = input<number | undefined>(undefined);
@@ -174,6 +180,7 @@ export class StramienGridComponent<TData = Record<string, unknown>> {
   readonly gridReady = output<GridReadyEvent<TData>>();
   readonly rowClicked = output<RowClickedEvent<TData>>();
   readonly cellClicked = output<CellClickedEvent<TData>>();
+  readonly cellContextMenu = output<CellContextMenuEvent<TData>>();
   readonly cellValueChanged = output<CellValueChangedEvent<TData, any>>();
   readonly selectionChanged = output<SelectionChangedEvent<TData>>();
   readonly sortChanged = output<SortChangedEvent<TData>>();
@@ -206,6 +213,7 @@ export class StramienGridComponent<TData = Record<string, unknown>> {
     },
     onRowClicked: (e) => this.rowClicked.emit(e),
     onCellClicked: (e) => this.cellClicked.emit(e),
+    onCellContextMenu: (e) => this.cellContextMenu.emit(e),
     onCellValueChanged: (e) => this.cellValueChanged.emit(e),
     onSelectionChanged: (e) => this.selectionChanged.emit(e),
     onSortChanged: (e) => this.sortChanged.emit(e),
@@ -351,6 +359,11 @@ export class StramienGridComponent<TData = Record<string, unknown>> {
       fitColumns: this.fitColumns(),
       getRowHeight: this.getRowHeight(),
       getRowHref: this.getRowHref(),
+      getRowClass: this.getRowClass(),
+      rowClassRules: this.rowClassRules(),
+      truncatedTextTooltip: this.truncatedTextTooltip(),
+      contextMenu: this.contextMenu(),
+      getContextMenuItems: this.getContextMenuItems(),
       asyncTransactionWaitMillis: this.asyncTransactionWaitMillis(),
       rowsNearEndThreshold: this.rowsNearEndThreshold(),
       headerHeight: this.headerHeight(),

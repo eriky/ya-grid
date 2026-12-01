@@ -117,6 +117,11 @@ Group the rows by column values with `ColDef.rowGroup` / `rowGroupIndex` or `api
 | `rowHeight` | `number` | `40` | Default row height in pixels. |
 | `fitColumns` | `boolean` | `false` | The columns always fill the grid's width exactly, in proportion to their `width`, also when the grid resizes. A column the user resizes keeps that width and the others fit around it. See [Column widths](./guides.md#15-column-widths). |
 | `getRowHref` | `({ data, node, api }) => string \| undefined` | `undefined` | Makes rows links: the first column's text becomes a real link, and middle-click or Ctrl/Cmd-click on the row opens it in a new tab. See [Row links](./guides.md#14-row-links). |
+| `getRowClass` | `({ data, node, rowIndex, api }) => string \| string[] \| undefined` | `undefined` | CSS class(es) for a body row, from its data, in every zone. Updated when the row's data changes. See [Row styles](./guides.md#16-row-styles-from-data). |
+| `rowClassRules` | `Record<string, (params) => boolean>` | `undefined` | Classes that body rows get while their rule returns true. Combined with `getRowClass`. |
+| `truncatedTextTooltip` | `boolean` | `true` | Shows the full text on hover for cell and header text cut off with an ellipsis. See [Tooltips](./guides.md#17-tooltips). |
+| `contextMenu` | `boolean` | `false` (`true` with `getContextMenuItems`) | The grid's own menu on a right-click on a body cell, or Shift+F10 / the context menu key: Copy, Copy with headers, Export CSV. See [Context menu](./guides.md#18-context-menu). |
+| `getContextMenuItems` | `({ data, node, colDef, value, rowIndex, api, defaultItems }) => ContextMenuItemDef[]` | `undefined` | The menu's items: `'copy'`, `'copyWithHeaders'`, `'exportCsv'`, `'separator'` and `{ label, action, disabled?, danger?, shortcut? }`. An empty array shows the browser's menu. |
 | `getRowHeight` | `({ data, node, api }) => number \| undefined` | `undefined` | Height of one row from its data, for rows whose height is known before they render. `undefined` means `rowHeight`; with `autoHeight` columns it is the minimum. See [Row heights and scrolling](./guides.md#13-row-heights-and-scrolling). |
 | `headerHeight` | `number` | `42` | Leaf header row height in pixels. |
 | `theme` | `'auto' \| 'light' \| 'dark' \| 'inherit'` | `'auto'` | Color theme mode. `auto` follows the operating system (`prefers-color-scheme`), so a light app on a computer in dark mode gets a dark grid unless you pass `'light'`. `inherit` follows the `color-scheme` of the page or a wrapper, for apps with their own light/dark switch. |
@@ -180,6 +185,7 @@ interface ColGroupDef<TData> {
 | `wrapText` | `boolean` | Wraps cell text onto multiple lines instead of truncating with ellipsis. Line breaks in the value are kept. |
 | `autoHeight` | `boolean` | Auto-measures row height across pinned and center zones to fit wrapped content. |
 | `cellClass` / `headerClass` | `string \| string[] \| ((params) => ...)` | Extra CSS class(es) for cells or headers. |
+| `tooltip` | `boolean \| ({ value, formattedValue, data, node, colDef, api }) => string \| undefined` | Hover text for the cell: `true` shows the formatted value, a function returns the text. A native `title` (mouse only). |
 | `enableCellChangeFlash` | `boolean` | Per-column override for live cell change flashing. |
 | `rowGroup` | `boolean` | Groups the rows by this column's values (see [Row Grouping](#row-grouping)). Rows are grouped by the column's displayed text; empty values form one `(Blank)` group. |
 | `rowGroupIndex` | `number` | Order among the grouped columns (lower is outer). Columns without it follow in definition order. Setting it alone also groups by the column, unless `rowGroup: false`. |
@@ -250,6 +256,7 @@ Available as `on<EventName>` callbacks in `GridOptions` / React props, camelCase
 | `gridReady` | `{ api }` |
 | `rowClicked` | `{ api, node, data, rowIndex, event }` |
 | `cellClicked` | `{ api, node, data, colDef, value, rowIndex, event }` |
+| `cellContextMenu` | `{ api, node, data, colDef, value, rowIndex, event }` — a right-click (or the context menu key, or Shift+F10) on a body cell, with or without `contextMenu`; not in editors, links, form controls or detail panels. |
 | `cellValueChanged` | `{ api, node, data, colDef, colId, oldValue, newValue, source: 'edit' \| 'undo' \| 'redo' \| 'paste' }` |
 | `cellSelectionChanged` | `{ api, range: { startRowIndex, endRowIndex, colIds } \| null }` — the selected cell block changed (`cellSelection`). |
 | `selectionChanged` | `{ api, selectedNodes, selectedRows }` |

@@ -166,6 +166,12 @@ export const DEFAULT_LOCALE_TEXT = {
   summaryNotContains: 'not “{value}”',
   summaryFiltered: 'Filtered',
 
+  // Context menu (contextMenu)
+  contextMenu: 'Cell actions',
+  contextMenuCopy: 'Copy',
+  contextMenuCopyWithHeaders: 'Copy with headers',
+  contextMenuExportCsv: 'Export CSV',
+
   // Screen reader announcements
   copied: 'Copied to clipboard',
   copyFailed: 'Copy to clipboard failed',

@@ -111,6 +111,12 @@ export const de: CompleteLocaleText = {
   summaryNotContains: 'nicht „{value}“',
   summaryFiltered: 'Gefiltert',
 
+  // Context menu
+  contextMenu: 'Zellaktionen',
+  contextMenuCopy: 'Kopieren',
+  contextMenuCopyWithHeaders: 'Mit Spaltenüberschriften kopieren',
+  contextMenuExportCsv: 'CSV exportieren',
+
   // Screen reader announcements
   copied: 'In die Zwischenablage kopiert',
   copyFailed: 'Kopieren in die Zwischenablage fehlgeschlagen',

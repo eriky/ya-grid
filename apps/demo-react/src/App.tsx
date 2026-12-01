@@ -7,16 +7,19 @@ import {
   type ColDef,
   type ColumnDefItem,
   type ColumnTypeDef,
+  type ContextMenuItemDef,
   createBuiltInColumnTypes,
   currencyColumn,
   type DetailCellRendererParams,
+  type GetContextMenuItemsParams,
   type GridApi,
   type GridDensity,
+  type RowClassParams,
   relativeTimeColumn,
   StramienGrid,
   sparklineColumn,
 } from '@stramien/react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   applyRandomLiveTick,
   createMockServerDatasource,
@@ -78,6 +81,10 @@ const COLUMN_TYPES: Record<string, ColumnTypeDef<Employee>> = {
     trueLabel: 'Certified',
     falseLabel: 'Pending',
   }),
+};
+// Rows of people on leave get a tinted background (see styles.css)
+const ROW_CLASS_RULES: Record<string, (p: RowClassParams<Employee>) => boolean> = {
+  'demo-row-on-leave': ({ data }) => data.status === 'On Leave',
 };
 const GLOBAL_SEARCH_CONFIG = {
   placeholder: 'Search name, team, role, manager, office, department, notes…',
@@ -314,6 +321,59 @@ export function App() {
     }
     gridApiRef.current?.setColumnWidth('name', mode === 'orgTree' ? 256 : 172);
   };
+
+  const duplicateRow = useCallback((data: Employee) => {
+    const copyName = `${data.name} (Copy)`;
+    const clone: Employee = {
+      ...data,
+      id: nextCloneIdRef.current++,
+      name: copyName,
+      quarterlyTrend: [...data.quarterlyTrend],
+      ...(data.orgPath ? { orgPath: [...data.orgPath.slice(0, -1), copyName] } : {}),
+    };
+    setEmployees((prev) => {
+      const idx = prev.findIndex((r) => r.id === data.id);
+      const next = [...prev];
+      next.splice(idx >= 0 ? idx + 1 : 0, 0, clone);
+      return next;
+    });
+  }, []);
+  /** VPs are protected; server-side rows are read-only. */
+  const canDeleteRow = useCallback(
+    (data: Employee) => datasetMode !== 'serverSide' && data.level !== 'VP',
+    [datasetMode],
+  );
+  const deleteRow = useCallback(
+    (data: Employee) => setEmployees((prev) => prev.filter((r) => r.id !== data.id)),
+    [],
+  );
+
+  // Right-click a cell: row actions around the built-in Copy and Export items
+  const getContextMenuItems = ({
+    defaultItems,
+    data,
+    node,
+  }: GetContextMenuItemsParams<Employee>): ContextMenuItemDef<Employee>[] =>
+    // Group rows (tree data) only carry their group key and totals
+    node.isGroupRow
+      ? defaultItems
+      : [
+          { label: 'Show details', action: ({ api, node }) => api.toggleRowExpanded(node.id) },
+          {
+            label: 'Duplicate row',
+            disabled: datasetMode === 'serverSide',
+            action: ({ data: row }) => duplicateRow(row),
+          },
+          'separator',
+          ...defaultItems,
+          'separator',
+          {
+            label: data.level === 'VP' ? 'Delete row (VPs protected)' : 'Delete row',
+            danger: true,
+            disabled: !canDeleteRow(data),
+            action: ({ data: row }) => deleteRow(row),
+          },
+        ];
 
   const columnDefs = useMemo<ColumnDefItem<Employee>[]>(() => {
     const wrap = wrapText;
@@ -618,24 +678,7 @@ export function App() {
                   icon: 'copy',
                   iconOnly: true,
                   disabled: () => datasetMode === 'serverSide',
-                  onClick: ({ data }) => {
-                    const copyName = `${data.name} (Copy)`;
-                    const clone: Employee = {
-                      ...data,
-                      id: nextCloneIdRef.current++,
-                      name: copyName,
-                      quarterlyTrend: [...data.quarterlyTrend],
-                      ...(data.orgPath
-                        ? { orgPath: [...data.orgPath.slice(0, -1), copyName] }
-                        : {}),
-                    };
-                    setEmployees((prev) => {
-                      const idx = prev.findIndex((r) => r.id === data.id);
-                      const next = [...prev];
-                      next.splice(idx >= 0 ? idx + 1 : 0, 0, clone);
-                      return next;
-                    });
-                  },
+                  onClick: ({ data }) => duplicateRow(data),
                 },
                 {
                   id: 'delete',
@@ -644,10 +687,8 @@ export function App() {
                   iconOnly: true,
                   tone: 'danger',
                   title: 'Delete row (VPs protected)',
-                  disabled: ({ data }) => datasetMode === 'serverSide' || data.level === 'VP',
-                  onClick: ({ data }) => {
-                    setEmployees((prev) => prev.filter((r) => r.id !== data.id));
-                  },
+                  disabled: ({ data }) => !canDeleteRow(data),
+                  onClick: ({ data }) => deleteRow(data),
                 },
               ],
             }),
@@ -655,7 +696,7 @@ export function App() {
         ],
       },
     ];
-  }, [wrapText, datasetMode]);
+  }, [wrapText, datasetMode, duplicateRow, canDeleteRow, deleteRow]);
 
   const toggleBtnStyle = (active: boolean, disabled = false) => ({
     height: 32,
@@ -825,6 +866,8 @@ export function App() {
           onSelectionChanged={({ selectedRows }) => setSelectedCount(selectedRows.length)}
           onStateChanged={({ state }) => saveGridState(STATE_KEY, state)}
           onRowsNearEnd={() => void loadNextBatch()}
+          rowClassRules={ROW_CLASS_RULES}
+          getContextMenuItems={getContextMenuItems}
           loading={firstBatchLoading}
         />
       </section>

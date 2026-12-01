@@ -6,6 +6,8 @@ import type {
   CellValueChangedEvent,
   ColumnDefItem,
   ColumnFilterModel,
+  ContextMenuBuiltInItem,
+  ContextMenuItemDef,
   CsvExportParams,
   FilterModel,
   GlobalSearchConfig,
@@ -425,6 +427,25 @@ export class StramienGridCore<TData = Record<string, unknown>> {
           mountAdapter: this.options.componentMountAdapter,
         }),
       onCopy: (rowIndex, colIndex) => this.handleCopy(rowIndex, colIndex),
+      onContextMenuCopy: (rowIndex, colIndex, withHeaders) =>
+        this.handleCopy(rowIndex, colIndex, { fromMenu: true, withHeaders }),
+      getRowClasses: (node, rowIndex) => this.resolveRowClasses(node, rowIndex),
+      isTruncatedTextTooltipEnabled: () => this.options.truncatedTextTooltip !== false,
+      getContextMenuItems: (node, colDef, rowIndex) =>
+        this.resolveContextMenuItems(node, colDef, rowIndex),
+      onCellContextMenu: (node, colDef, rowIndex, event) => {
+        const payload = {
+          api: this.api,
+          node,
+          data: node.data,
+          colDef,
+          value: getRawCellValue(node, colDef, this.api),
+          rowIndex,
+          event,
+        };
+        this.options.onCellContextMenu?.(payload);
+        this.eventBus.emit('cellContextMenu', payload);
+      },
       onUndo: () => this.api.undoCellEditing(),
       onRedo: () => this.api.redoCellEditing(),
       onRowClick: (node, event) => this.handleRowClick(node, event),
@@ -1171,25 +1192,93 @@ export class StramienGridCore<TData = Record<string, unknown>> {
     return { ok: true, value: this.parseCellValue(node, col, oldValue, text, type) };
   }
 
-  private handleCopy(rowIndex: number, colIndex: number): void {
+  /** Classes from `getRowClass` and `rowClassRules` for a body row. */
+  private resolveRowClasses(node: RowNode<TData>, rowIndex: number): string[] {
+    const { getRowClass, rowClassRules } = this.options;
+    if (!getRowClass && !rowClassRules) return [];
+    const params = { data: node.data, node, rowIndex, api: this.api };
+    const out: string[] = [];
+    const add = (value: string | string[] | null | undefined) => {
+      for (const part of Array.isArray(value) ? value : (value ?? '').split(' ')) {
+        const cls = part.trim();
+        if (cls && !out.includes(cls)) out.push(cls);
+      }
+    };
+    if (getRowClass) add(getRowClass(params));
+    if (rowClassRules) {
+      for (const [cls, rule] of Object.entries(rowClassRules)) {
+        if (rule(params)) add(cls);
+      }
+    }
+    return out;
+  }
+
+  /** Items of the context menu for a cell, or `null` for the browser's own menu. */
+  private resolveContextMenuItems(
+    node: RowNode<TData>,
+    colDef: ResolvedColDef<TData, unknown>,
+    rowIndex: number,
+  ): ContextMenuItemDef<TData>[] | null {
+    const { contextMenu, getContextMenuItems } = this.options;
+    if (contextMenu === false || (!contextMenu && !getContextMenuItems)) return null;
+    const defaultItems: ContextMenuBuiltInItem[] = ['copy', 'copyWithHeaders', 'separator'];
+    if (this.rowModel.getMode() === 'clientSide' || this.options.csvExport) {
+      defaultItems.push('exportCsv');
+    }
+    if (!getContextMenuItems) return defaultItems;
+    const items = getContextMenuItems({
+      api: this.api,
+      node,
+      data: node.data,
+      colDef,
+      value: getRawCellValue(node, colDef, this.api),
+      rowIndex,
+      defaultItems: [...defaultItems],
+    });
+    return items && items.length > 0 ? items : null;
+  }
+
+  /**
+   * Copies cells as tab-separated text. Ctrl/Cmd+C copies the selected block of cells, else
+   * the selected rows, else the focused cell. From the context menu: the block or the
+   * selected rows only when the clicked cell is part of them, else just that cell.
+   */
+  private handleCopy(
+    rowIndex: number,
+    colIndex: number,
+    { fromMenu = false, withHeaders = false } = {},
+  ): void {
     const selectedNodes = this.selectionController.getSelectedNodes(this.rowModel.getAllNodes());
     const range = this.getCellRangeBounds();
+    const displayedCols = this.columnController.getDisplayedColumnsFlat();
+    const clickedNode = this.rowModel.getDisplayedNodes()[rowIndex];
+    const inRange =
+      range &&
+      rowIndex >= range.top &&
+      rowIndex <= range.bottom &&
+      colIndex >= range.left &&
+      colIndex <= range.right;
+    const withHeaderRow = (cols: ResolvedColDef<TData, unknown>[], body: string) => {
+      if (!withHeaders) return body;
+      const header = cols
+        .filter((c) => !c.isSelectionColumn && !c.isDetailColumn && !c.hide)
+        .map((c) => c.headerName.replace(/[\t\r\n]+/g, ' '))
+        .join('\t');
+      return body ? `${header}\n${body}` : header;
+    };
     let text = '';
-    if (range && (range.bottom > range.top || range.right > range.left)) {
+    if (range && (range.bottom > range.top || range.right > range.left) && (!fromMenu || inRange)) {
       const rows = this.rowModel.getDisplayedNodes().slice(range.top, range.bottom + 1);
-      const cols = this.columnController
-        .getDisplayedColumnsFlat()
-        .slice(range.left, range.right + 1);
-      text = buildTsvString(rows, cols, this.api);
-    } else if (selectedNodes.length > 0) {
-      text = buildTsvString(
-        selectedNodes,
-        this.columnController.getDisplayedColumnsFlat(),
-        this.api,
-      );
+      const cols = displayedCols.slice(range.left, range.right + 1);
+      text = withHeaderRow(cols, buildTsvString(rows, cols, this.api));
+    } else if (
+      selectedNodes.length > 0 &&
+      (!fromMenu || (clickedNode?.selected && selectedNodes.length > 1))
+    ) {
+      text = withHeaderRow(displayedCols, buildTsvString(selectedNodes, displayedCols, this.api));
     } else {
-      const node = this.rowModel.getDisplayedNodes()[rowIndex];
-      const col = this.columnController.getDisplayedColumnsFlat()[colIndex];
+      const node = clickedNode;
+      const col = displayedCols[colIndex];
       if (!node || !col || col.isSelectionColumn) return;
       if (
         node.isGroupRow &&
@@ -1203,6 +1292,7 @@ export class StramienGridCore<TData = Record<string, unknown>> {
         const raw = getRawCellValue(node, col, this.api);
         text = getFormattedCellValue(node, col, raw, this.api);
       }
+      if (withHeaders) text = withHeaderRow([col], text.replace(/[\t\r\n]+/g, ' '));
     }
     if (!text) return;
 
@@ -1882,6 +1972,9 @@ export class StramienGridCore<TData = Record<string, unknown>> {
             : null;
 
         this.options = { ...this.options, ...partial };
+        if ('getRowClass' in partial || 'rowClassRules' in partial) {
+          this.renderer.refreshRowClasses();
+        }
         if (
           'onRowsNearEnd' in partial ||
           'rowsNearEndThreshold' in partial ||

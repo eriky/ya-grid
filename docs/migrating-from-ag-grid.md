@@ -13,6 +13,7 @@ Most AG Grid column and grid options have the same name in Stramien: `field`, `h
 | `filter: 'agSetColumnFilter'` | `filter: 'set'` |
 | `initialWidth` | `width` (the user's width is kept in the grid state) |
 | `cellStyle` | `cellClass`, a string, array or function of the cell |
+| `tooltipField`, `tooltipValueGetter` | `tooltip: true` (the formatted value) or `tooltip: (params) => text`. Cut-off text shows its full text on hover without either (`truncatedTextTooltip`). |
 | `cellRenderer` (component) | `cellRenderer` returning a React element; a `#cell-<colId>` slot in Vue; `<ng-template stCell="colId">` in Angular |
 | `autoHeight`, `wrapText` | The same. Wrapped text keeps its line breaks. |
 | `getQuickFilterText({ value, data })` | The same: the params have `value`, `data`, `node`, `colDef` and `api`. |
@@ -25,7 +26,9 @@ Most AG Grid column and grid options have the same name in Stramien: `field`, `h
 | `rowData` via `setGridOption('rowData', rows)` | `api.setRowData(rows)`, or the `rowData` prop/input. Only cells whose value changed are updated. |
 | `domLayout: 'autoHeight'` | `heightMode: 'content'`: the page scrolls, with a sticky header. |
 | `getRowHeight(params)` | `getRowHeight({ data, node, api })`; return `undefined` for `rowHeight`. |
-| `getRowStyle`, `getRowClass` | No per-row option; style `.st-row`, or select rows by `data-st-row-id`. |
+| `getRowClass`, `rowClassRules` | The same, with `{ data, node, rowIndex, api }`. |
+| `getRowStyle` | `getRowClass` and CSS; for backgrounds set `--st-row-odd` / `--st-row-even` in the class. |
+| `getContextMenuItems` | The same idea: `getContextMenuItems({ data, node, colDef, value, defaultItems })` returns `'copy'`, `'copyWithHeaders'`, `'exportCsv'`, `'separator'` and `{ label, action, disabled, danger, shortcut }` items. No sub-menus. |
 | Row click handlers that open a page | `getRowHref`: real links, with middle-click and Ctrl/Cmd-click opening a new tab. |
 | `asyncTransactionWaitMillis` | The same, for `applyTransactionAsync`. The queue is also held while the page is hidden. |
 | `rowSelection: { mode: 'multiRow' }` | `rowSelection: 'multiple'` or `{ mode: 'multiple', checkboxes, headerCheckbox, … }` |

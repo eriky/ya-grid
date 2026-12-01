@@ -258,3 +258,9 @@ body {
   accent-color: var(--st-accent);
   box-shadow: 0 12px 32px rgba(18, 16, 29, 0.35);
 }
+
+/* rowClassRules: people on leave. Setting the row tokens keeps hover and selection colors. */
+.demo-row-on-leave {
+  --st-row-odd: color-mix(in srgb, var(--st-warning) 9%, var(--st-surface-elevated));
+  --st-row-even: color-mix(in srgb, var(--st-warning) 12%, var(--st-surface-elevated));
+}

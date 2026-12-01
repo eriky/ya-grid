@@ -7,10 +7,13 @@ import {
   type ColDef,
   type ColumnDefItem,
   type ColumnTypeDef,
+  type ContextMenuItemDef,
   createBuiltInColumnTypes,
   currencyColumn,
+  type GetContextMenuItemsParams,
   type GridApi,
   type GridDensity,
+  type RowClassParams,
   relativeTimeColumn,
   type SelectionChangedEvent,
   type StateChangedEvent,
@@ -126,6 +129,60 @@ const isOrgTree = computed(() => datasetMode.value === 'orgTree');
 
 const getRowId = ({ data }: { data: Employee }) => String(data.id);
 const getDataPath = (data: Employee) => data.orgPath ?? [data.name];
+
+function duplicateRow(data: Employee): void {
+  const copyName = `${data.name} (Copy)`;
+  const clone: Employee = {
+    ...data,
+    id: nextCloneId++,
+    name: copyName,
+    quarterlyTrend: [...data.quarterlyTrend],
+    ...(data.orgPath ? { orgPath: [...data.orgPath.slice(0, -1), copyName] } : {}),
+  };
+  const idx = employees.value.findIndex((r) => r.id === data.id);
+  const next = [...employees.value];
+  next.splice(idx >= 0 ? idx + 1 : 0, 0, clone);
+  employees.value = next;
+}
+
+/** VPs are protected; server-side rows are read-only. */
+const canDeleteRow = (data: Employee) => datasetMode.value !== 'serverSide' && data.level !== 'VP';
+
+function deleteRow(data: Employee): void {
+  employees.value = employees.value.filter((r) => r.id !== data.id);
+}
+
+// Rows of people on leave get a tinted background (see styles.css)
+const ROW_CLASS_RULES: Record<string, (p: RowClassParams<Employee>) => boolean> = {
+  'demo-row-on-leave': ({ data }) => data.status === 'On Leave',
+};
+
+// Right-click a cell: row actions around the built-in Copy and Export items
+const getContextMenuItems = ({
+  defaultItems,
+  data,
+  node,
+}: GetContextMenuItemsParams<Employee>): ContextMenuItemDef<Employee>[] =>
+  // Group rows (tree data) only carry their group key and totals
+  node.isGroupRow
+    ? defaultItems
+    : [
+        { label: 'Show details', action: ({ api, node }) => api.toggleRowExpanded(node.id) },
+        {
+          label: 'Duplicate row',
+          disabled: datasetMode.value === 'serverSide',
+          action: ({ data: row }) => duplicateRow(row),
+        },
+        'separator',
+        ...defaultItems,
+        'separator',
+        {
+          label: data.level === 'VP' ? 'Delete row (VPs protected)' : 'Delete row',
+          danger: true,
+          disabled: !canDeleteRow(data),
+          action: ({ data: row }) => deleteRow(row),
+        },
+      ];
 
 const columnDefs = computed<ColumnDefItem<Employee>[]>(() => {
   const wrap = wrapText.value;
@@ -429,20 +486,7 @@ const columnDefs = computed<ColumnDefItem<Employee>[]>(() => {
                 icon: 'copy',
                 iconOnly: true,
                 disabled: () => datasetMode.value === 'serverSide',
-                onClick: ({ data }) => {
-                  const copyName = `${data.name} (Copy)`;
-                  const clone: Employee = {
-                    ...data,
-                    id: nextCloneId++,
-                    name: copyName,
-                    quarterlyTrend: [...data.quarterlyTrend],
-                    ...(data.orgPath ? { orgPath: [...data.orgPath.slice(0, -1), copyName] } : {}),
-                  };
-                  const idx = employees.value.findIndex((r) => r.id === data.id);
-                  const next = [...employees.value];
-                  next.splice(idx >= 0 ? idx + 1 : 0, 0, clone);
-                  employees.value = next;
-                },
+                onClick: ({ data }) => duplicateRow(data),
               },
               {
                 id: 'delete',
@@ -451,10 +495,8 @@ const columnDefs = computed<ColumnDefItem<Employee>[]>(() => {
                 iconOnly: true,
                 tone: 'danger',
                 title: 'Delete row (VPs protected)',
-                disabled: ({ data }) => datasetMode.value === 'serverSide' || data.level === 'VP',
-                onClick: ({ data }) => {
-                  employees.value = employees.value.filter((r) => r.id !== data.id);
-                },
+                disabled: ({ data }) => !canDeleteRow(data),
+                onClick: ({ data }) => deleteRow(data),
               },
             ],
           }),
@@ -667,6 +709,8 @@ onBeforeUnmount(() => {
         @selection-changed="onSelectionChanged"
         @state-changed="onStateChanged"
         @rows-near-end="loadNextBatch"
+        :row-class-rules="ROW_CLASS_RULES"
+        :get-context-menu-items="getContextMenuItems"
         :loading="firstBatchLoading"
       >
         <template #cell-status="{ value }">
