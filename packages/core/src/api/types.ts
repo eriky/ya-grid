@@ -1039,7 +1039,12 @@ export interface GridEventMap<TData = Record<string, unknown>> {
 /** Top-level configuration options for `createGrid()`, `<stramien-grid>`, and `<StramienGrid>`. */
 export interface GridOptions<TData = Record<string, unknown>> {
   rowData: TData[];
-  columnDefs: ColumnDefItem<TData>[];
+  /**
+   * The columns. Leave it out (`undefined`, not `[]`) to have the grid pick columns from the
+   * data: one per field, typed from the values (see `inferColumnDefs`), updated when new
+   * data has other fields.
+   */
+  columnDefs?: ColumnDefItem<TData>[];
   defaultColDef?: Partial<ColDef<TData, any>>;
   /**
    * Named reusable column presets referenced by `ColDef.type`.

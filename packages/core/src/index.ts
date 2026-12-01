@@ -138,6 +138,10 @@ export {
   toneColumn,
   VANILLA_RENDERER_SYMBOL,
 } from './columns/column-types.js';
+export {
+  type InferColumnDefsOptions,
+  inferColumnDefs,
+} from './columns/infer-columns.js';
 export { createGrid, StramienGridCore } from './core/st-grid.js';
 export { UndoRedoStack } from './editing/undo-redo-stack.js';
 export {

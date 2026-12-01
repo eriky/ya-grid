@@ -33,6 +33,7 @@ import type {
   VirtualizationConfig,
 } from '../api/types.js';
 import { ColumnController } from '../columns/column-controller.js';
+import { inferColumnDefs, inferredColumnsSignature } from '../columns/infer-columns.js';
 import { normalizeEditorOptions, resolveCellEditor } from '../editing/cell-editors.js';
 import { parseClipboardTable, parsePastedNumber } from '../editing/clipboard.js';
 import { type CellEditRecord, UndoRedoStack } from '../editing/undo-redo-stack.js';
@@ -197,6 +198,8 @@ export class StramienGridCore<TData = Record<string, unknown>> {
   private options: GridOptions<TData>;
   private readonly eventBus = new EventBus<GridEventMap<TData>>();
   /** Selected block of body cells (`cellSelection`): fixed corner and moving corner. */
+  /** Columns picked from the data (no `columnDefs`), with their signature. */
+  private inferredColumns: { signature: string; defs: ColumnDefItem<TData>[] } | null = null;
   private cellRange: { anchor: GridFocusPosition; focus: GridFocusPosition } | null = null;
   /** Built-in text, with the `localeText` overrides. */
   private readonly t: Translate = createTranslator(() => this.options.localeText);
@@ -281,7 +284,7 @@ export class StramienGridCore<TData = Record<string, unknown>> {
     this.columnController.setResponsivePinning(options.responsivePinning);
     this.columnController.setFitColumns(Boolean(options.fitColumns));
     this.columnController.setColumnDefs(
-      options.columnDefs,
+      this.resolveColumnDefs(),
       options.defaultColDef,
       this.selectionController.getConfig(),
       Boolean(options.masterDetail),
@@ -1484,7 +1487,8 @@ export class StramienGridCore<TData = Record<string, unknown>> {
         res.distinctValues,
       );
       this.syncSelectionAndExpansion();
-      this.renderer.renderDataUpdate();
+      if (this.syncInferredColumns()) this.renderer.renderAll();
+      else this.renderer.renderDataUpdate();
     } catch (err) {
       if (this.destroyed || seq !== this.serverRequestSeq || controller.signal.aborted) {
         return;
@@ -1504,8 +1508,49 @@ export class StramienGridCore<TData = Record<string, unknown>> {
     return this.rowModel.getRealFilteredNodes();
   }
 
+  /**
+   * The column definitions in use: `columnDefs`, or columns picked from the data when it is
+   * left out. Inferred columns keep their objects while the data has the same fields and
+   * types, so the user's widths and order stay.
+   */
+  private resolveColumnDefs(): ColumnDefItem<TData>[] {
+    if (this.options.columnDefs !== undefined) {
+      this.inferredColumns = null;
+      return this.options.columnDefs;
+    }
+    const rows = this.rowModel.getAllNodes().map((n) => n.data);
+    const sample = rows.length > 0 ? rows : (this.options.rowData ?? []);
+    const defs = inferColumnDefs<TData>(sample);
+    const signature = inferredColumnsSignature(defs as ColumnDefItem<unknown>[]);
+    if (this.inferredColumns?.signature === signature) return this.inferredColumns.defs;
+    this.inferredColumns = { signature, defs };
+    return defs;
+  }
+
+  /**
+   * Without `columnDefs`: picks columns again from the current data, and applies them when
+   * the fields or their types changed. Returns whether the columns changed.
+   */
+  private syncInferredColumns(): boolean {
+    if (this.options.columnDefs !== undefined) return false;
+    const before = this.inferredColumns?.signature;
+    const defs = this.resolveColumnDefs();
+    if (this.inferredColumns?.signature === before) return false;
+    this.columnController.setColumnDefs(
+      defs,
+      this.options.defaultColDef,
+      this.selectionController.getConfig(),
+      Boolean(this.options.masterDetail),
+      this.options.columnTypes,
+    );
+    const w = this.renderer?.getColumnFitWidth() ?? 0;
+    if (w > 0) this.columnController.setViewportWidth(w);
+    return true;
+  }
+
   private recomputeAndRender(): void {
     if (this.destroyed) return;
+    this.syncInferredColumns();
     this.syncRowGroupState();
     this.rowModel.recompute(
       this.columnController.getAllColumns(),
@@ -1663,6 +1708,10 @@ export class StramienGridCore<TData = Record<string, unknown>> {
     bodyMode?: RenderBodyMode,
   ): void {
     if (this.destroyed) return;
+    if (this.syncInferredColumns()) {
+      this.recomputeAndRender();
+      return;
+    }
     this.syncRowGroupState();
     const aggBefore = cellChanges ? this.snapshotTreeAggregates() : null;
     this.rowModel.recompute(
@@ -2195,7 +2244,7 @@ export class StramienGridCore<TData = Record<string, unknown>> {
           (partial.masterDetail !== undefined && partial.masterDetail !== prevMasterDetail)
         ) {
           this.columnController.setColumnDefs(
-            this.options.columnDefs,
+            this.resolveColumnDefs(),
             this.options.defaultColDef,
             this.selectionController.getConfig(),
             Boolean(this.options.masterDetail),
@@ -2780,7 +2829,7 @@ export class StramienGridCore<TData = Record<string, unknown>> {
       resetState: () => {
         this.columnController.resetUserState();
         this.columnController.setColumnDefs(
-          this.options.columnDefs,
+          this.resolveColumnDefs(),
           this.options.defaultColDef,
           this.selectionController.getConfig(),
           Boolean(this.options.masterDetail),

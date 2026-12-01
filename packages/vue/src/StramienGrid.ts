@@ -446,7 +446,8 @@ export const StramienGrid = defineComponent({
   inheritAttrs: false,
   props: {
     rowData: { type: Array as PropType<any[]>, default: () => [] },
-    columnDefs: { type: Array as PropType<ColumnDefItem<any>[]>, default: () => [] },
+    // Left out (undefined): the grid picks columns from the data
+    columnDefs: { type: Array as PropType<ColumnDefItem<any>[]>, default: undefined },
     defaultColDef: { type: Object as PropType<Partial<ColDef<any, any>>>, default: undefined },
     columnTypes: {
       type: Object as PropType<Record<string, ColumnTypeDef<any>>>,

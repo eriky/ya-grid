@@ -102,7 +102,8 @@ export class StramienGridComponent<TData = Record<string, unknown>> {
 
   // Inputs
   readonly rowData = input<TData[]>([]);
-  readonly columnDefs = input<ColumnDefItem<TData>[]>([]);
+  /** Left out: the grid picks columns from the data. */
+  readonly columnDefs = input<ColumnDefItem<TData>[] | undefined>(undefined);
   readonly defaultColDef = input<Partial<ColDef<TData, any>> | undefined>(undefined);
   readonly columnTypes = input<Record<string, ColumnTypeDef<TData>> | undefined>(undefined);
   readonly getRowId = input<((params: { data: TData; index: number }) => string) | undefined>(

@@ -1051,6 +1051,16 @@
     text-decoration: underline;
   }
 
+  /* Links in cells (inferred URL columns) */
+  .st-cell-link {
+    color: var(--st-accent);
+    text-decoration: none;
+  }
+
+  .st-cell-link:hover {
+    text-decoration: underline;
+  }
+
   /* pre-line: wrapped text keeps its line breaks ("1\n2" shows two lines) */
   .st-cell.st-cell-wrap .st-cell-value {
     white-space: pre-line;
