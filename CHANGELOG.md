@@ -7,6 +7,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **Colored values (`cellTone`, `toneColumn()`):** color a cell's value by what it means (`'danger'`, `'warning'`, `'success'`, `'info'`, `'purple'`, `'neutral'`), without coloring the cell. `toneColumn({ below: { 15: 'danger', 30: 'warning' } })`, `{ negative, positive }` and `{ map }` write the function. `cellToneStyle: 'dot'` puts a marker before the value instead, shaped per tone (circle, diamond, triangle) for readers who don't tell the colors apart.
+- **Totals of selected cells:** with `cellSelection`, two or more selected cells show their Sum, Avg, Min, Max and Count at the bottom right, formatted like the column. `api.getCellRangeSummary()`; `cellSelectionSummary: false` hides the bar.
+- **Column summaries:** the column menu starts with the column's values, distinct and empty counts, and lowest / highest / average for numbers and dates, over the filtered rows. `api.getColumnInsights(colId)`.
+- **Search syntax:** the global search takes column terms: `status:active`, `battery<20`, `hired>=2024-01-01`, `city:"new york"`, `state=done`, `-status:done`. Text with a colon that isn't a column (`10:30`, URLs) is searched as typed.
+- **Animated rows:** rows slide to their new place when sorting, filtering or data changes move them, and rows coming into view fade in. Not while scrolling or paging, and not with reduced motion.
+- **Row dragging:** `ColDef.rowDrag` shows a grip to drag rows to another place (with a ghost, a drop line and auto-scroll; Escape cancels), or Alt+↑/↓ from the keyboard. `rowDragManaged` lets the grid reorder its rows; `onRowDragEnd` / `rowDragEnd` reports `{ node, fromIndex, toIndex }`.
+- **Cards on narrow screens (`cardLayout`):** below a breakpoint (600px) rows become cards with the first column as the title and the next columns as label and value, and a Sort by control. `ColDef.cardHidden` leaves a column out.
+- **Placeholder rows while loading:** grey rows shaped like the columns replace the "Loading…" message while the first rows load.
+- **Copy as a table:** copying several cells also puts an HTML table on the clipboard, so pasting into documents and chat apps keeps the table.
+- **Grids without column definitions:** leave `columnDefs` out and the grid picks typed columns from the data (numbers, booleans, dates, date-times, links, sparklines, nested fields). `inferColumnDefs(rows)` returns them.
+- **Cursor pagination:** a `serverSideDatasource` with `getRowsAfter({ cursor, pageSize, sortModel, filterModel, quickFilterText, signal })` returning `{ rows, nextCursor }` loads pages as the user scrolls, starts over on sort, filter or search, and keeps the rows (with a retry bar) when a later page fails.
+- **Translations** of the new labels in Dutch, German, French and Spanish.
+- **Demos:** five new showcase tabs in every playground: Devices (live values, tones, links, cards), Tasks (row dragging, editing), Sales (selection totals, grouped totals, copy as a table), Audit log (cursor pagination) and Instant grid (paste JSON, no column definitions).
+
+### Changed
+These are on by default; each has an off switch:
+- The column menu shows the column summary (`columnMenuInsights: false`).
+- The global search reads column terms such as `status:active` (`searchSyntax: false`).
+- Rows animate when sorting, filtering or data moves them (`animateRows: false`).
+- Placeholder rows replace the "Loading…" message (`loadingSkeleton: false`).
+- Copying several cells adds an HTML table to the clipboard (`copyHtml: false`).
+- The selected-cells summary bar shows with `cellSelection` (`cellSelectionSummary: false`).
+- `columnDefs` is optional; leaving it out (`undefined`) now picks columns from the data. An explicit `[]` still means no columns. The Vue and Angular `columnDefs` defaults changed from `[]` to `undefined` for this.
+
 ## [0.16.0] - 2026-12-01
 
 ### Added

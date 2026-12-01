@@ -118,6 +118,37 @@ export function buildTsvString<TData>(
     .join('\n');
 }
 
+/** Escapes text for HTML element content and attribute values. */
+function escapeHtml(text: string): string {
+  return text
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+/**
+ * A block of cells as an HTML table, for pasting into documents, email and chat apps, which
+ * keep it as a table. Text is escaped; line breaks become `<br>`; number columns are right
+ * aligned. `header` adds a header row.
+ */
+export function buildHtmlTable(
+  header: string[] | null,
+  body: string[][],
+  rightAligned: boolean[] = [],
+): string {
+  const cell = (tag: 'td' | 'th', text: string, i: number) => {
+    const style = rightAligned[i] ? ' style="text-align:right"' : '';
+    // The mso style keeps a line break inside the cell when pasted into Excel
+    const br = '<br style="mso-data-placement:same-cell">';
+    return `<${tag}${style}>${escapeHtml(text).replace(/\r?\n/g, br)}</${tag}>`;
+  };
+  const rows: string[] = [];
+  if (header) rows.push(`<tr>${header.map((h, i) => cell('th', h, i)).join('')}</tr>`);
+  for (const r of body) rows.push(`<tr>${r.map((t, i) => cell('td', t, i)).join('')}</tr>`);
+  return `<table>${rows.join('')}</table>`;
+}
+
 export function downloadCsvFile(csv: string, fileName = 'export.csv'): void {
   if (typeof document === 'undefined' || typeof Blob === 'undefined') return;
   const blob = new Blob([`\uFEFF${csv}`], { type: 'text/csv;charset=utf-8;' });

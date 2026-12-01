@@ -118,6 +118,34 @@ export const fr: CompleteLocaleText = {
   summaryNotContains: `pas «${NBSP}{value}${NBSP}»`,
   summaryFiltered: 'Filtré',
 
+  // Card layout
+  cardSortBy: 'Trier par',
+  cardSortNone: 'Aucun',
+  cardSortAscending: 'Croissant, passer en décroissant',
+  cardSortDescending: 'Décroissant, passer en croissant',
+
+  // Row dragging
+  rowDragHandle: 'Faire glisser pour déplacer la ligne',
+  rowDragBlocked: 'Retirez le tri, les filtres et le regroupement pour déplacer des lignes',
+  rowMoved: 'Ligne déplacée en position {position} sur {count}',
+
+  // Selected cells summary bar
+  selectionSum: 'Somme',
+  selectionAvg: 'Moy.',
+  selectionMin: 'Min',
+  selectionMax: 'Max',
+  selectionCount: 'Nombre',
+
+  // Column insights
+  insightsValues: plural('{count} valeur', '{count} valeurs'),
+  insightsDistinct: '{count} distinctes',
+  insightsEmpty: '{count} vides',
+  insightsMin: 'Min',
+  insightsMax: 'Max',
+  insightsAvg: 'Moy.',
+  insightsFiltered: 'Dans les lignes filtrées',
+  insightsLabel: 'Résumé de la colonne',
+
   // Context menu
   contextMenu: 'Actions de la cellule',
   contextMenuCopy: 'Copier',

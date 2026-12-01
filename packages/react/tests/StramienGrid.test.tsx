@@ -426,3 +426,41 @@ describe('onRowsNearEnd', () => {
     vi.restoreAllMocks();
   });
 });
+
+describe('0.17 options through the React adapter', () => {
+  it('forwards rowDragManaged and calls the latest onRowDragEnd', () => {
+    const seen: string[] = [];
+    const rows: Row[] = [
+      { id: 1, v: 10 },
+      { id: 2, v: 20 },
+      { id: 3, v: 30 },
+    ];
+    const el = mount(
+      <div style={{ height: 300 }}>
+        <StramienGrid<Row>
+          rowData={rows}
+          columnDefs={[{ colId: 'drag', rowDrag: true, headerName: '' }, { field: 'v' }]}
+          getRowId={({ data }) => String(data.id)}
+          rowDragManaged
+          onRowDragEnd={({ data, fromIndex, toIndex }) =>
+            seen.push(`${data.id}:${fromIndex}->${toIndex}`)
+          }
+        />
+      </div>,
+    );
+    const cell = el.querySelector<HTMLElement>(
+      '.st-body-viewport .st-row[data-st-row-id="1"] .st-cell[data-st-col-id="v"]',
+    )!;
+    cell.focus();
+    act(() => {
+      cell.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'ArrowDown', altKey: true, bubbles: true }),
+      );
+    });
+    expect(seen).toEqual(['1:0->1']);
+    const order = [...el.querySelectorAll<HTMLElement>('.st-body-center .st-row')].map(
+      (r) => r.dataset.stRowId,
+    );
+    expect(order).toEqual(['2', '1', '3']);
+  });
+});

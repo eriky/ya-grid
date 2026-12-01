@@ -12,6 +12,7 @@ import {
   currencyColumn,
   type GridApi,
   type GridDensity,
+  type GridOptions,
   type RowNode,
   relativeTimeColumn,
   sparklineColumn,
@@ -42,6 +43,15 @@ import {
   TEAMS,
   WORK_MODES,
 } from './demo-data';
+import {
+  type AnyRow,
+  INSTANT_SAMPLE,
+  parseInstantJson,
+  SHOWCASES,
+  type Showcase,
+  showcaseOptions,
+  tabFromHash,
+} from './showcases';
 
 const STATE_KEY = 'st-grid-demo-state-v7';
 
@@ -81,14 +91,17 @@ document.body.style.cssText =
 const app = document.getElementById('app')!;
 app.innerHTML = `
   <main style="max-width: 1460px; margin: clamp(12px, 2.5vw, 24px) auto; padding: 0 clamp(12px, 2.5vw, 20px);">
-    <header style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:12px; margin-bottom:16px;">
-      <div>
-        <h1 style="margin:0; font-size:22px;">Stramien — Vanilla TypeScript Playground</h1>
-        <p style="margin:4px 0 0; color:#64748b; font-size:13.5px;">
+    <header class="demo-page-header">
+      <h1>Stramien — Vanilla TypeScript Playground</h1>
+      <p>One grid library, six demos. Each tab shows a different side of it.</p>
+    </header>
+    <div class="demo-tabs" role="tablist" aria-label="Demos" id="demoTabs"></div>
+    <div id="tab-employees" role="tabpanel" aria-labelledby="tab-btn-employees">
+      <div class="demo-employees-head">
+        <p class="demo-feature-list">
           25 columns · Org Tree · Sparklines · Relative times · Bars · Accounting currency · Row actions · Infinite scroll · 500–50k rows · Server-side 100k
         </p>
-      </div>
-      <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+        <div class="demo-controls">
         <select id="datasetSelect" class="demo-select" aria-label="Dataset mode">
           <option value="standard">Data: 500 rows (Paginated)</option>
           <option value="grouped">Data: 500 rows grouped (Department → Team)</option>
@@ -119,8 +132,24 @@ app.innerHTML = `
         </select>
         <span id="selectedBadge" style="font-size:13px; color:#2563eb; font-weight:600;">0 selected</span>
       </div>
-    </header>
-    <section id="grid" style="height: clamp(520px, calc(100dvh - 165px), 960px);"></section>
+      </div>
+      <section id="grid" style="height: clamp(520px, calc(100dvh - 220px), 960px);"></section>
+    </div>
+    <div id="tab-showcase" role="tabpanel" hidden>
+      <div class="demo-showcase-intro">
+        <h2 id="scTitle"></h2>
+        <p id="scTagline"></p>
+        <ul id="scTry"></ul>
+      </div>
+      <div class="demo-instant" id="scInstant" hidden>
+        <textarea id="scJson" spellcheck="false" aria-label="JSON rows"></textarea>
+        <div class="demo-instant-actions">
+          <button id="scJsonApply" type="button" class="demo-btn-primary">Show in grid</button>
+          <span id="scJsonError" role="alert"></span>
+        </div>
+      </div>
+      <section id="showcaseGrid" class="demo-showcase-grid"></section>
+    </div>
   </main>
 `;
 
@@ -729,3 +758,94 @@ document.getElementById('themeSelect')!.addEventListener('change', (e) => {
 document.getElementById('densitySelect')!.addEventListener('change', (e) => {
   api.setDensity((e.target as HTMLSelectElement).value as GridDensity);
 });
+
+// ---------------------------------------------------------------- Tabs: the showcase grids
+
+const TABS = [
+  { id: 'employees', title: 'Employees' },
+  ...SHOWCASES.map((sc) => ({ id: sc.id, title: sc.title })),
+];
+const tabsEl = document.getElementById('demoTabs')!;
+for (const tab of TABS) {
+  const link = document.createElement('a');
+  link.href = `#${tab.id}`;
+  link.id = `tab-btn-${tab.id}`;
+  link.className = 'demo-tab';
+  link.setAttribute('role', 'tab');
+  link.textContent = tab.title;
+  tabsEl.appendChild(link);
+}
+
+const employeesPanel = document.getElementById('tab-employees')!;
+const showcasePanel = document.getElementById('tab-showcase')!;
+const showcaseHost = document.getElementById('showcaseGrid')!;
+const instantBox = document.getElementById('scInstant')!;
+const jsonInput = document.getElementById('scJson') as HTMLTextAreaElement;
+const jsonError = document.getElementById('scJsonError')!;
+let showcaseApi: GridApi<AnyRow> | null = null;
+let stopShowcase: (() => void) | null = null;
+let currentShowcase: string | null = null;
+
+function unmountShowcase(): void {
+  stopShowcase?.();
+  stopShowcase = null;
+  showcaseApi?.destroy();
+  showcaseApi = null;
+  showcaseHost.innerHTML = '';
+}
+
+function mountShowcase(sc: Showcase, override: Partial<GridOptions<AnyRow>> = {}): void {
+  unmountShowcase();
+  showcaseHost.classList.toggle('demo-showcase-grid-fit', Boolean(sc.fitContent));
+  showcaseApi = createGrid(showcaseHost, showcaseOptions(sc, override) as GridOptions<AnyRow>);
+  stopShowcase = sc.start?.(showcaseApi) ?? null;
+}
+
+function showTab(): void {
+  const id = tabFromHash(location.hash);
+  for (const tab of TABS) {
+    const link = document.getElementById(`tab-btn-${tab.id}`)!;
+    link.setAttribute('aria-selected', tab.id === id ? 'true' : 'false');
+  }
+  employeesPanel.hidden = id !== 'employees';
+  showcasePanel.hidden = id === 'employees';
+  if (id === 'employees') {
+    currentShowcase = null;
+    unmountShowcase();
+    return;
+  }
+  // A row link (#devices/1003) keeps the open grid
+  if (id === currentShowcase) return;
+  stopLive();
+  currentShowcase = id;
+  const sc = SHOWCASES.find((s) => s.id === id)!;
+  showcasePanel.setAttribute('aria-labelledby', `tab-btn-${id}`);
+  document.getElementById('scTitle')!.textContent = sc.title;
+  document.getElementById('scTagline')!.textContent = sc.tagline;
+  const tryList = document.getElementById('scTry')!;
+  tryList.innerHTML = '';
+  for (const tip of sc.tryThis) {
+    const li = document.createElement('li');
+    li.textContent = tip;
+    tryList.appendChild(li);
+  }
+  instantBox.hidden = id !== 'instant';
+  if (id === 'instant') {
+    jsonInput.value = INSTANT_SAMPLE;
+    jsonError.textContent = '';
+  }
+  mountShowcase(sc);
+}
+
+document.getElementById('scJsonApply')!.addEventListener('click', () => {
+  const parsed = parseInstantJson(jsonInput.value);
+  if ('error' in parsed) {
+    jsonError.textContent = parsed.error;
+    return;
+  }
+  jsonError.textContent = '';
+  mountShowcase(SHOWCASES.find((s) => s.id === 'instant')!, { rowData: parsed.rows });
+});
+
+window.addEventListener('hashchange', showTab);
+showTab();

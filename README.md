@@ -8,14 +8,14 @@ A modern, framework-agnostic TypeScript data grid built with a **zero-dependency
 
 ### Live Playgrounds
 
-Try all four identical interactive playgrounds directly on GitHub Pages:
+Try all four identical interactive playgrounds directly on GitHub Pages. Each has six tabs: Employees (the full feature tour), Devices, Tasks, Sales, Audit log and Instant grid:
 
 - **[Angular 19 Playground (Signals + Zoneless)](https://stramien.github.io/stramien/angular/)**
 - **[React 19 Playground (Portals)](https://stramien.github.io/stramien/react/)**
 - **[Vue 3 Playground (Teleport + Scoped Slots)](https://stramien.github.io/stramien/vue/)**
 - **[Vanilla TypeScript Playground](https://stramien.github.io/stramien/vanilla/)**
 
-[![Stramien React playground: grouped column headers, a pinned sparkline trend column, an expanded detail row, row actions and a pinned summary row](./docs/demo-screenshot.png)](https://stramien.github.io/stramien/)
+[![Stramien React playground with its six demo tabs: grouped column headers, a pinned sparkline trend column, an expanded detail row, row actions and a pinned summary row](./docs/demo-screenshot.png)](https://stramien.github.io/stramien/)
 
 ## Packages
 
@@ -42,6 +42,10 @@ Try all four identical interactive playgrounds directly on GitHub Pages:
 - **Live Data Updates:** replace all the data (`setRowData` or the `rowData` prop) and the grid updates only the cells that changed, or send the changes with `api.applyTransaction({ add, update, remove })`, or batch a busy feed with `api.applyTransactionAsync(...)`. Cells are patched in place without stealing focus, with directional cell change flashing (`enableCellChangeFlash: true`).
 - **Grid State Persistence & Column Chooser:** `api.getState()` / `api.applyState()` / `api.resetState()` + `onStateChanged` + built-in toolbar **Columns** chooser popover.
 - **Cell Range Selection & Paste:** `cellSelection: true` selects blocks of cells by drag, Shift+click or Shift+arrows, copies them as tab-separated text and pastes spreadsheet blocks into editable cells as one undo step.
+- **Colored Values & Spreadsheet Feel:** `cellTone` / `toneColumn()` color values by thresholds or sign (red low battery, green margin), selected cells show their Sum, Avg, Min, Max and Count, column menus summarize what a column holds, and copying several cells pastes as a table in documents and chat apps.
+- **Find & Follow:** search with column terms (`battery<20 status:offline`), rows that slide into place when sorting or live data moves them, and placeholder rows while loading.
+- **Drag to Reorder, Cards on Phones, Instant Grids:** drag rows by a grip (or Alt+↑/↓), show rows as cards on narrow screens (`cardLayout`), and leave out `columnDefs` to have the grid pick typed columns from any JSON.
+- **Cursor Pagination:** `serverSideDatasource: { getRowsAfter({ cursor }) }` for APIs that page with cursors, with infinite scroll, retry and a fresh start on sort or search.
 - **Row Styles, Tooltips & Context Menu:** color rows from their data with `getRowClass` / `rowClassRules`, show the full text of cut-off cells on hover (or your own `tooltip` per column), and a keyboard-accessible right-click menu (`contextMenu`) with Copy, Copy with headers, Export CSV and items of your own (`getContextMenuItems`).
 - **CSV Export & Clipboard Copy:** RFC-4180 `api.exportDataAsCsv()` / `api.getDataAsCsv()`, toolbar **Export CSV** button, and `Cmd/Ctrl+C` TSV clipboard copy.
 - **Server-Side / Async Data Source:** `rowModelType: 'serverSide'` + `serverSideDatasource` with `AbortSignal` cancellation, non-disruptive loading bar, and retryable error overlay.

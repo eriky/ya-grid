@@ -2,6 +2,7 @@ export type {
   AggFunc,
   AggFuncParams,
   BuiltInAggFunc,
+  CardLayoutConfig,
   CellClassParams,
   CellClickedEvent,
   CellContextMenuEvent,
@@ -13,10 +14,12 @@ export type {
   CellEditorType,
   CellRange,
   CellRangeParams,
+  CellRangeSummary,
   CellRenderer,
   CellRendererParams,
   CellSelectionChangedEvent,
   CellSelectionConfig,
+  CellTone,
   CellTooltipParams,
   CellValidatorParams,
   CellValueChangedEvent,
@@ -24,6 +27,7 @@ export type {
   ColGroupDef,
   ColumnDefItem,
   ColumnFilterModel,
+  ColumnInsights,
   ColumnMovedEvent,
   ColumnPinnedEvent,
   ColumnResizedEvent,
@@ -36,6 +40,9 @@ export type {
   ContextMenuItemDef,
   ContextMenuParams,
   CsvExportParams,
+  CursorDatasource,
+  CursorGetRowsRequest,
+  CursorGetRowsResult,
   CustomFilterDef,
   DateFilterModel,
   DateFilterOperator,
@@ -71,6 +78,7 @@ export type {
   RowDataTransaction,
   RowDataTransactionResult,
   RowDetailToggledEvent,
+  RowDragEndEvent,
   RowHeightParams,
   RowHrefParams,
   RowModelType,
@@ -133,11 +141,22 @@ export {
   relativeTimeColumn,
   type SparklineColumnOptions,
   sparklineColumn,
+  type ToneColumnOptions,
+  toneColumn,
   VANILLA_RENDERER_SYMBOL,
 } from './columns/column-types.js';
+export {
+  type InferColumnDefsOptions,
+  inferColumnDefs,
+} from './columns/infer-columns.js';
 export { createGrid, StramienGridCore } from './core/st-grid.js';
 export { UndoRedoStack } from './editing/undo-redo-stack.js';
-export { buildCsvString, buildTsvString, downloadCsvFile } from './export/csv-exporter.js';
+export {
+  buildCsvString,
+  buildHtmlTable,
+  buildTsvString,
+  downloadCsvFile,
+} from './export/csv-exporter.js';
 export {
   type CompleteLocaleText,
   DEFAULT_LOCALE_TEXT,

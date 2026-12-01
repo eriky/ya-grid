@@ -1051,6 +1051,16 @@
     text-decoration: underline;
   }
 
+  /* Links in cells (inferred URL columns) */
+  .st-cell-link {
+    color: var(--st-accent);
+    text-decoration: none;
+  }
+
+  .st-cell-link:hover {
+    text-decoration: underline;
+  }
+
   /* pre-line: wrapped text keeps its line breaks ("1\n2" shows two lines) */
   .st-cell.st-cell-wrap .st-cell-value {
     white-space: pre-line;
@@ -1586,6 +1596,306 @@
     font-size: 12px;
   }
 
+  /* Cursor datasource: a later page failed to load */
+  .st-load-more-error {
+    position: absolute;
+    left: 50%;
+    z-index: 7;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    max-width: calc(100% - 28px);
+    padding: 6px 6px 6px 14px;
+    transform: translateX(-50%);
+    border: 1px solid color-mix(in srgb, var(--st-danger) 45%, var(--st-border-strong));
+    border-radius: 999px;
+    background-color: var(--st-surface-elevated);
+    box-shadow: 0 4px 14px var(--st-shadow-color);
+    color: var(--st-text-primary);
+    font-size: 12.5px;
+  }
+
+  /* cardLayout: rows as cards on narrow screens */
+  .st-grid.st-card-layout .st-header-stack,
+  .st-grid.st-card-layout .st-hscroll {
+    display: none;
+  }
+
+  .st-card-sortbar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 12px;
+    border-bottom: 1px solid var(--st-border-color);
+    background-color: var(--st-surface);
+    font-size: 13px;
+  }
+
+  .st-card-sort-label {
+    color: var(--st-text-secondary);
+    white-space: nowrap;
+  }
+
+  .st-card-sort-select {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  .st-card-sort-dir {
+    min-width: 34px;
+  }
+
+  .st-grid.st-card-layout .st-body-center {
+    overflow-x: hidden;
+  }
+
+  .st-grid.st-card-layout .st-body-center-inner {
+    /* biome-ignore lint/complexity/noImportantStyles: overrides the inline column width sum */
+    width: 100% !important;
+  }
+
+  .st-grid.st-card-layout .st-body-viewport .st-row {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-auto-rows: 24px;
+    align-content: start;
+    column-gap: 8px;
+    height: var(--st-card-height);
+    min-height: var(--st-card-height);
+    padding: 10px 14px;
+    box-sizing: border-box;
+    overflow: hidden;
+  }
+
+  .st-grid.st-card-layout .st-body-viewport .st-cell {
+    grid-column: 1 / -1;
+    /* biome-ignore lint/complexity/noImportantStyles: overrides the inline column width */
+    width: auto !important;
+    height: 24px;
+    min-width: 0;
+    padding: 0;
+    border: none;
+    gap: 10px;
+  }
+
+  .st-grid.st-card-layout .st-body-viewport .st-cell.st-card-hidden {
+    display: none;
+  }
+
+  /* The title on the first line, with the checkbox and expand toggle beside it */
+  .st-grid.st-card-layout .st-body-viewport .st-cell.st-card-title {
+    grid-column: 2;
+    grid-row: 1;
+    height: 26px;
+    font-size: 15px;
+    font-weight: 600;
+  }
+
+  .st-grid.st-card-layout .st-cell[data-st-col-id="__st_selection__"] {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  .st-grid.st-card-layout .st-cell[data-st-col-id="__st_detail__"] {
+    grid-column: 3;
+    grid-row: 1;
+  }
+
+  .st-card-label {
+    flex: 0 0 38%;
+    overflow: hidden;
+    color: var(--st-text-secondary);
+    font-size: 12px;
+    font-weight: 400;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  /* A tone dot goes between the label and the value */
+  .st-grid.st-card-layout .st-cell .st-card-label {
+    order: -2;
+  }
+
+  .st-grid.st-card-layout .st-cell[data-st-tone][data-st-tone-style="dot"]::before {
+    order: -1;
+    margin-inline-end: -3px;
+  }
+
+  /* Cards read left to right: right-aligned (number) columns too */
+  .st-grid.st-card-layout .st-cell.st-cell-align-right,
+  .st-grid.st-card-layout .st-cell.st-cell-align-center {
+    justify-content: flex-start;
+    text-align: start;
+  }
+
+  .st-grid.st-card-layout .st-cell.st-cell-align-right .st-cell-value,
+  .st-grid.st-card-layout .st-cell.st-cell-align-center .st-cell-value {
+    text-align: start;
+  }
+
+  /* ColDef.rowDrag: the grip, the dragged row, the ghost and the drop line */
+  .st-row-drag-handle {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 auto;
+    width: 22px;
+    height: 26px;
+    margin-inline-end: 6px;
+    padding: 0;
+    border: none;
+    border-radius: 5px;
+    background: transparent;
+    color: var(--st-text-secondary);
+    cursor: grab;
+    touch-action: none;
+  }
+
+  .st-row-drag-handle:hover:not([aria-disabled="true"]),
+  /* biome-ignore lint/style/noDescendingSpecificity: grip hover; specificity, not order, decides */
+  .st-row-drag-handle:focus-visible {
+    background-color: color-mix(in srgb, var(--st-text-secondary) 14%, transparent);
+    color: var(--st-text-primary);
+  }
+
+  /* biome-ignore lint/style/noDescendingSpecificity: grip focus ring; specificity, not order, decides */
+  .st-row-drag-handle:focus-visible {
+    outline: var(--st-focus-ring);
+    outline-offset: -2px;
+  }
+
+  .st-row-drag-handle[aria-disabled="true"] {
+    cursor: not-allowed;
+    opacity: 0.4;
+  }
+
+  .st-grid.st-row-dragging-active,
+  .st-grid.st-row-dragging-active * {
+    /* biome-ignore lint/complexity/noImportantStyles: the grabbing cursor wins over every cell cursor while dragging */
+    cursor: grabbing !important;
+    user-select: none;
+  }
+
+  .st-row.st-row-drag-source {
+    opacity: 0.45;
+  }
+
+  .st-row-drag-ghost {
+    position: fixed;
+    z-index: 1001;
+    max-width: 280px;
+    padding: 6px 12px;
+    overflow: hidden;
+    border: 1px solid var(--st-border-strong);
+    border-radius: 8px;
+    background-color: var(--st-surface-elevated);
+    box-shadow: 0 8px 22px var(--st-shadow-color);
+    color: var(--st-text-primary);
+    font-size: 13px;
+    font-weight: 600;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    pointer-events: none;
+  }
+
+  .st-row-drop-line {
+    position: fixed;
+    z-index: 1000;
+    height: 2px;
+    border-radius: 1px;
+    background-color: var(--st-accent);
+    pointer-events: none;
+  }
+
+  /* loadingSkeleton: placeholder rows while the first rows load */
+  .st-row.st-skeleton-row {
+    background-color: var(--st-row-odd);
+  }
+
+  .st-skeleton-bar {
+    display: block;
+    height: 10px;
+    border-radius: 5px;
+    background: linear-gradient(
+      90deg,
+      color-mix(in srgb, var(--st-text-secondary) 14%, transparent) 25%,
+      color-mix(in srgb, var(--st-text-secondary) 24%, transparent) 50%,
+      color-mix(in srgb, var(--st-text-secondary) 14%, transparent) 75%
+    );
+    background-size: 300% 100%;
+    animation: st-skeleton-shimmer 1.4s ease-in-out infinite;
+  }
+
+  @keyframes st-skeleton-shimmer {
+    from {
+      background-position: 100% 0;
+    }
+    to {
+      background-position: 0 0;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .st-skeleton-bar {
+      animation: none;
+    }
+  }
+
+  /* cellSelectionSummary: totals of the selected cells, bottom right of the body */
+  .st-range-summary {
+    position: absolute;
+    right: 14px;
+    z-index: 6;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 14px;
+    max-width: calc(100% - 28px);
+    padding: 6px 12px;
+    border: 1px solid var(--st-border-strong);
+    border-radius: 999px;
+    background-color: var(--st-surface-elevated);
+    box-shadow: 0 4px 14px var(--st-shadow-color);
+    color: var(--st-text-primary);
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+    pointer-events: none;
+  }
+
+  .st-range-summary[hidden] {
+    display: none;
+  }
+
+  .st-range-summary-label {
+    margin-inline-end: 5px;
+    color: var(--st-text-secondary);
+  }
+
+  .st-range-summary-value {
+    font-weight: 600;
+  }
+
+  /* columnMenuInsights: what the column holds, above the menu items */
+  .st-column-insights {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    margin: 0 0 6px;
+    padding: 7px 8px;
+    border-radius: 6px;
+    background-color: color-mix(in srgb, var(--st-text-secondary) 9%, transparent);
+    color: var(--st-text-secondary);
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .st-column-insights-line {
+    color: var(--st-text-primary);
+  }
+
+  .st-column-insights-note {
+    font-size: 11px;
+  }
+
   .st-menu-divider {
     height: 1px;
     margin: 4px 0;
@@ -1887,6 +2197,60 @@
     color: var(--st-text-primary);
     min-width: 34px;
     text-align: right;
+  }
+
+  /* ColDef.cellTone: colored value text, or a shaped dot before the value */
+  .st-cell[data-st-tone]:not([data-st-tone-style]) {
+    color: var(--st-tone-color);
+    font-weight: 600;
+  }
+
+  .st-cell[data-st-tone="success"] {
+    --st-tone-color: var(--st-success);
+  }
+
+  .st-cell[data-st-tone="info"] {
+    --st-tone-color: var(--st-info);
+  }
+
+  .st-cell[data-st-tone="warning"] {
+    --st-tone-color: var(--st-warning);
+  }
+
+  .st-cell[data-st-tone="danger"] {
+    --st-tone-color: var(--st-danger);
+  }
+
+  .st-cell[data-st-tone="purple"] {
+    --st-tone-color: var(--st-purple);
+  }
+
+  .st-cell[data-st-tone="neutral"] {
+    --st-tone-color: var(--st-text-secondary);
+  }
+
+  /* biome-ignore lint/style/noDescendingSpecificity: tone dot base rule; specificity, not order, decides */
+  .st-cell[data-st-tone][data-st-tone-style="dot"]::before {
+    content: "";
+    flex: 0 0 auto;
+    width: 8px;
+    height: 8px;
+    margin-inline-end: 7px;
+    border-radius: 999px;
+    background-color: var(--st-tone-color);
+  }
+
+  /* Shapes as well as colors: diamond for warning, triangle for danger */
+  .st-cell[data-st-tone="warning"][data-st-tone-style="dot"]::before {
+    border-radius: 1px;
+    transform: rotate(45deg) scale(0.85);
+  }
+
+  .st-cell[data-st-tone="danger"][data-st-tone-style="dot"]::before {
+    width: 10px;
+    height: 9px;
+    border-radius: 0;
+    clip-path: polygon(50% 0, 100% 100%, 0 100%);
   }
 
   .st-badge {
@@ -2298,6 +2662,7 @@
   }
 
   /* ================= Layout: heightMode, maxHeight, stickyHeader ================= */
+  /* biome-ignore lint/style/noDescendingSpecificity: base header stack rule; specificity, not order, decides */
   .st-header-stack {
     display: contents;
   }
@@ -2361,6 +2726,7 @@
   }
 
   /* Keyboard navigation scrolls focused cells clear of the sticky header and scrollbar */
+  /* biome-ignore lint/style/noDescendingSpecificity: sticky scroll margins; specificity, not order, decides */
   .st-grid[data-st-sticky] .st-cell {
     scroll-margin-top: calc(var(--st-sticky-top, 0px) + var(--st-header-stack-height, 0px));
     scroll-margin-bottom: 16px;

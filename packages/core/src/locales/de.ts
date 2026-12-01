@@ -111,6 +111,34 @@ export const de: CompleteLocaleText = {
   summaryNotContains: 'nicht „{value}“',
   summaryFiltered: 'Gefiltert',
 
+  // Card layout
+  cardSortBy: 'Sortieren nach',
+  cardSortNone: 'Keine',
+  cardSortAscending: 'Aufsteigend, zu absteigend wechseln',
+  cardSortDescending: 'Absteigend, zu aufsteigend wechseln',
+
+  // Row dragging
+  rowDragHandle: 'Ziehen, um die Zeile zu verschieben',
+  rowDragBlocked: 'Sortierung, Filter und Gruppierung entfernen, um Zeilen zu verschieben',
+  rowMoved: 'Zeile an Position {position} von {count} verschoben',
+
+  // Selected cells summary bar
+  selectionSum: 'Summe',
+  selectionAvg: 'Ø',
+  selectionMin: 'Min.',
+  selectionMax: 'Max.',
+  selectionCount: 'Anzahl',
+
+  // Column insights
+  insightsValues: plural('{count} Wert', '{count} Werte'),
+  insightsDistinct: '{count} verschiedene',
+  insightsEmpty: '{count} leer',
+  insightsMin: 'Min.',
+  insightsMax: 'Max.',
+  insightsAvg: 'Ø',
+  insightsFiltered: 'In den gefilterten Zeilen',
+  insightsLabel: 'Spaltenübersicht',
+
   // Context menu
   contextMenu: 'Zellaktionen',
   contextMenuCopy: 'Kopieren',

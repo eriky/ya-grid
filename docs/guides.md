@@ -666,3 +666,132 @@ getContextMenuItems: ({ data, defaultItems }) => [
 
 `onCellContextMenu` (`cellContextMenu` in Vue and Angular) fires on a right-click on a body cell, with or without `contextMenu`, except in an editor, a link, a form control or a detail panel. Use it to build a menu of your own; call `event.preventDefault()` to stop the browser's menu.
 
+
+## 19. Colored Values
+
+`cellTone` colors a cell's value by what it means, without coloring the whole cell: red for a low battery, green for a positive margin.
+
+```ts
+{ field: 'battery', cellTone: ({ value }) => (value < 15 ? 'danger' : value < 30 ? 'warning' : undefined) },
+{ field: 'status', cellTone: 'info', cellToneStyle: 'dot' },
+```
+
+The tones are `'danger'`, `'warning'`, `'success'`, `'info'`, `'purple'` and `'neutral'`, the same as `badgeColumn`, and follow the light or dark theme (`--st-danger` and the other tokens). `cellToneStyle: 'dot'` keeps the text color and puts a small marker before the value instead; its shape differs per tone (a circle, a diamond for warning, a triangle for danger) for readers who don't tell the colors apart. The marker is drawn with CSS, so copy, CSV export and search see only the value.
+
+For thresholds and signs, `toneColumn()` writes the function for you:
+
+```ts
+{ field: 'battery', ...toneColumn({ below: { 15: 'danger', 30: 'warning' } }) },   // < 15 red, < 30 amber
+{ field: 'cpu', ...toneColumn({ above: { 80: 'warning', 95: 'danger' } }) },
+{ field: 'margin', ...toneColumn({ negative: 'danger', positive: 'success' }) },
+{ field: 'state', ...toneColumn({ map: { offline: 'danger', online: 'success' }, style: 'dot' }) },
+```
+
+## 20. Totals of Selected Cells
+
+With `cellSelection`, selecting two or more cells shows a small bar at the bottom right with their **Sum**, **Avg**, **Min**, **Max** and **Count**, as in a spreadsheet. Sum, average and the extremes count number cells only; Count counts every cell with a value. When the numbers come from one column (or columns with the same `valueFormatter`), the totals are formatted like its cells, so a currency column sums to `€1,830,577`.
+
+`api.getCellRangeSummary()` returns the same numbers (and their formatted text) for your own status bar. `cellSelectionSummary: false` hides the bar.
+
+## 21. Column Summaries in the Column Menu
+
+The column menu (⋮ in a header) starts with what the column holds: how many values, how many distinct and how many empty, and for number and date columns the lowest, highest and (numbers) average value, formatted like the column. It counts the rows that pass the filters and the search, and says so when they limit it. `api.getColumnInsights(colId)` returns it as data; `columnMenuInsights: false` leaves it out. Server-side rows have no summary, as the grid only sees one page.
+
+## 22. Animated Rows
+
+When sorting, filtering or new data moves rows, they slide to their new place (pinned columns move with them), and rows that come into view fade in, so you can follow what changed in a live, sorted grid. Scrolling, paging and expanding a detail row don't animate, nor does anything while a detail panel or an editor is open, or when the system asks for reduced motion. `animateRows: false` turns it off.
+
+## 23. Search Syntax
+
+The global search understands column terms next to plain words:
+
+| Query | Rows where… |
+| --- | --- |
+| `status:active` | Status contains "active" (for number columns: equals) |
+| `status=done`, `status="on hold"` | Status is exactly that (ignoring case) |
+| `battery<20`, `amount>=1000`, `amount!=0` | the number compares so |
+| `hired>2024-01-01`, `due<2025-06` | the date compares so |
+| `city:"new york"` | quotes keep spaces in a value |
+| `-status:done` | excludes those rows |
+| `"door sensor"` | the exact phrase appears anywhere |
+
+A term names a column by its id, field or header name, ignoring case and spaces (`unitprice:` finds "Unit price"). Text with a colon that isn't a column, such as `10:30` or a URL, is searched as typed, and so is a plain `-500`. The terms work with tree data and grouping too. They apply to client-side rows; a server-side datasource gets the text as typed in `quickFilterText`. `searchSyntax: false` treats every word as plain text again.
+
+## 24. Moving Rows by Dragging
+
+Give a column `rowDrag: true` and its cells get a grip:
+
+```ts
+columnDefs: [
+  { colId: 'drag', rowDrag: true, headerName: '', width: 44, pinned: 'left' },
+  { field: 'title' },
+  // …
+],
+rowDragManaged: true,
+onRowDragEnd: ({ data, fromIndex, toIndex }) => saveOrder(data.id, toIndex),
+```
+
+Drag a row by its grip: a label follows the pointer, a line shows where it lands, the body scrolls near its edges, and Escape cancels. With the keyboard, Alt+↑ and Alt+↓ move the focused row one place (from any cell of a row with a grip). Screen readers hear "Row moved to position 3 of 12".
+
+- **`rowDragManaged: true`**: the grid moves the row itself. Dragging is then off (the grip says why) while the rows are sorted, filtered, searched, grouped, paged or server-side, as the order on screen isn't the rows' own order then.
+- **Without it**: the grid only reports the drop in `onRowDragEnd` (`rowDragEnd` in Vue and Angular); you reorder `rowData` and the grid shows it.
+
+Either way, store the new order from `onRowDragEnd`: a new `rowData` (a prop update, `setRowData`) replaces the order the grid holds.
+
+## 25. Cards on Narrow Screens
+
+`cardLayout: true` shows the rows as cards when the grid is narrower than 600px, instead of a table you scroll sideways:
+
+```ts
+cardLayout: { breakpoint: 600, fields: 5 },
+```
+
+Each card has the first column as its title (with the row's checkbox and expand toggle beside it), then the next `fields` columns as label and value. Renderers, badges, sparklines and colored values work as in the table. Leave a column out of the cards with `ColDef.cardHidden`. A **Sort by** control replaces the hidden header; the global search keeps working. The grid switches back to the table when it gets wider (on rotation, or a resized window).
+
+## 26. Placeholder Rows While Loading
+
+While the first rows load (`loading`, or a server-side or cursor datasource) the body shows grey placeholder rows, shaped like the columns, instead of a "Loading…" message. Screen readers still hear "Loading…". `loadingSkeleton: false` brings back the message.
+
+## 27. Copy as a Table
+
+Copying more than one cell (Ctrl/Cmd+C, or Copy in the context menu) puts an HTML table on the clipboard next to the tab-separated text. Pasting into a document, an email or a chat app then gives a table, and spreadsheets still get one value per cell (a line break in a cell stays in that cell); plain text fields get the tab-separated text as before. Cell text is escaped and number columns are right aligned. `copyHtml: false` copies text only.
+
+## 28. A Grid Without Column Definitions
+
+Leave `columnDefs` out (not `[]`) and the grid picks the columns from the data, one per field:
+
+```ts
+createGrid(el, { rowData: await fetch('/api/devices').then((r) => r.json()) });
+```
+
+| Values | Column |
+| --- | --- |
+| numbers | right aligned, number filter |
+| `true` / `false` | a check mark, set filter |
+| `YYYY-MM-DD` | date filter |
+| date-times, `Date` | "5 minutes ago" (`relativeTimeColumn`) |
+| `http(s)://…` | a link that opens in a new tab |
+| arrays of numbers | a sparkline |
+| other arrays | the items, comma separated |
+| a few distinct texts | set filter; other text: text filter |
+| nested objects | one column per field, `maker.name` |
+
+The columns follow the data: rows with new fields add columns, and the user's widths and order stay while the fields and types stay the same. `inferColumnDefs(rows)` returns the same column definitions, to start from and adjust.
+
+## 29. Cursor Pagination (Infinite Scroll from a Server)
+
+For an API that pages with cursors ("the next 50 after this one") rather than offsets, give `serverSideDatasource` a `getRowsAfter` instead of `getRows`:
+
+```ts
+rowModelType: 'serverSide',
+paginationPageSize: 50,
+serverSideDatasource: {
+  getRowsAfter: async ({ cursor, pageSize, sortModel, filterModel, quickFilterText, signal }) => {
+    const res = await fetch(`/api/audit?after=${cursor ?? ''}&limit=${pageSize}`, { signal });
+    const { items, page } = await res.json();
+    return { rows: items, nextCursor: page.next_cursor };
+  },
+},
+```
+
+The grid loads the first page (with placeholder rows), and the next one when the user scrolls near the end, until `nextCursor` is `null` (or `hasMore: false`). A page shorter than the screen loads the next one straight away. Sorting, filtering and searching are the server's: a change aborts the running request and starts over from the first page, at the top. When a later page fails, the loaded rows stay and a bar offers to try again; a failed first page shows the error with a Retry button. `pagination` doesn't apply.

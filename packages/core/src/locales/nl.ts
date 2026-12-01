@@ -107,6 +107,34 @@ export const nl: CompleteLocaleText = {
   summaryNotContains: 'niet “{value}”',
   summaryFiltered: 'Gefilterd',
 
+  // Card layout
+  cardSortBy: 'Sorteren op',
+  cardSortNone: 'Geen',
+  cardSortAscending: 'Oplopend, wissel naar aflopend',
+  cardSortDescending: 'Aflopend, wissel naar oplopend',
+
+  // Row dragging
+  rowDragHandle: 'Sleep om de rij te verplaatsen',
+  rowDragBlocked: 'Wis sortering, filters en groepering om rijen te verplaatsen',
+  rowMoved: 'Rij verplaatst naar positie {position} van {count}',
+
+  // Selected cells summary bar
+  selectionSum: 'Som',
+  selectionAvg: 'Gem.',
+  selectionMin: 'Min',
+  selectionMax: 'Max',
+  selectionCount: 'Aantal',
+
+  // Column insights
+  insightsValues: plural('{count} waarde', '{count} waarden'),
+  insightsDistinct: '{count} verschillend',
+  insightsEmpty: '{count} leeg',
+  insightsMin: 'Min',
+  insightsMax: 'Max',
+  insightsAvg: 'Gem.',
+  insightsFiltered: 'In de gefilterde rijen',
+  insightsLabel: 'Kolomoverzicht',
+
   // Context menu
   contextMenu: 'Celacties',
   contextMenuCopy: 'Kopiëren',

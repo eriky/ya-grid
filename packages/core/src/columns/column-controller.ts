@@ -119,6 +119,8 @@ export class ColumnController<TData = Record<string, unknown>> {
     minCenterWidth: 220,
   };
   private pinningCollapsed = false;
+  /** `cardLayout`: cards have no pinned zones. */
+  private forcePinningCollapsed = false;
   /**
    * Column changes made by the user or through the API (resize, pin, hide, move, applyState).
    * They are re-applied when column definitions are replaced, so passing a new columnDefs
@@ -485,6 +487,12 @@ export class ColumnController<TData = Record<string, unknown>> {
    * Re-evaluates whether pinned left/right zones should collapse into the center scroll zone
    * to keep at least `minCenterWidth` available. Returns true if the state changed.
    */
+  /** Card layout on or off: all columns in one zone while on. Returns true if zones changed. */
+  setForcePinningCollapsed(force: boolean): boolean {
+    this.forcePinningCollapsed = force;
+    return this.updatePinningCollapse();
+  }
+
   updatePinningCollapse(): boolean {
     const next = this.computePinningCollapsed();
     if (next === this.pinningCollapsed) return false;
@@ -493,6 +501,7 @@ export class ColumnController<TData = Record<string, unknown>> {
   }
 
   private computePinningCollapsed(): boolean {
+    if (this.forcePinningCollapsed) return true;
     if (!this.responsivePinning.enabled || this.viewportWidth <= 0) return false;
     let pinnedWidth = 0;
     let hasCenter = false;

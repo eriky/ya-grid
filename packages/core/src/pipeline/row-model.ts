@@ -36,6 +36,8 @@ export class RowModel<TData = Record<string, unknown>> {
   private currentPage = 0;
   private pageSize = 25;
   private paginationEnabled = false;
+  /** `searchSyntax`: column-scoped terms in the global search. */
+  private searchSyntax = true;
 
   /**
    * Default row ids (no getRowId) are tied to the row object, so they survive removals and
@@ -160,6 +162,65 @@ export class RowModel<TData = Record<string, unknown>> {
     this.displayedNodes = nextNodes;
   }
 
+  /** `rowDragManaged`: moves a row to another place in the data order. */
+  moveRow(rowId: string, toIndex: number): boolean {
+    const from = this.allNodes.findIndex((n) => n.id === rowId);
+    if (from < 0) return false;
+    const to = Math.max(0, Math.min(this.allNodes.length - 1, toIndex));
+    if (from === to) return false;
+    const next = [...this.allNodes];
+    const [node] = next.splice(from, 1);
+    next.splice(to, 0, node!);
+    next.forEach((n, i) => {
+      n.sourceIndex = i;
+    });
+    this.allNodes = next;
+    return true;
+  }
+
+  setSearchSyntax(enabled: boolean): void {
+    this.searchSyntax = enabled;
+  }
+
+  /**
+   * Adds the next page of a cursor datasource after the rows loaded so far. Without
+   * `getRowId`, ids continue from the loaded row count.
+   */
+  appendServerRows(
+    rows: TData[],
+    getRowId?: (params: { data: TData; index: number }) => string,
+    selectedIds?: ReadonlySet<string>,
+    distinctValues?: Record<string, string[]>,
+  ): void {
+    if (distinctValues) {
+      this.serverDistinctValues = { ...this.serverDistinctValues, ...distinctValues };
+    }
+    const offset = this.allNodes.length;
+    const next = [...this.allNodes];
+    rows.forEach((data, index) => {
+      const globalIdx = offset + index;
+      const id = getRowId ? String(getRowId({ data, index: globalIdx })) : String(globalIdx);
+      // A row the server sends again (it moved past the cursor) is not listed twice
+      if (this.nodeById.has(id)) return;
+      const node: RowNode<TData> = {
+        id,
+        data,
+        sourceIndex: globalIdx,
+        rowIndex: next.length,
+        selected: selectedIds ? selectedIds.has(id) : false,
+      };
+      next.push(node);
+      this.nodeById.set(id, node);
+    });
+    this.allNodes = next;
+    this.serverTotalRows = next.length;
+    this.distinctCache.clear();
+    this.filteredNodes = next;
+    this.realFilteredNodes = next;
+    this.sortedNodes = next;
+    this.displayedNodes = next;
+  }
+
   configurePagination(enabled: boolean, pageSize: number): void {
     this.paginationEnabled = enabled;
     this.pageSize = Math.max(1, pageSize);
@@ -217,6 +278,7 @@ export class RowModel<TData = Record<string, unknown>> {
         sortModel,
         api,
         treeConfig,
+        this.searchSyntax,
       );
       this.filteredNodes = res.flattenedNodes;
       this.realFilteredNodes = res.realFilteredNodes;
@@ -239,6 +301,7 @@ export class RowModel<TData = Record<string, unknown>> {
         filterModel,
         quickFilterText,
         api,
+        this.searchSyntax,
       );
       this.realFilteredNodes = this.filteredNodes;
       this.sortedNodes = sortRowNodes(this.filteredNodes, sortModel, columns, api);

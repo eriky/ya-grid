@@ -177,6 +177,46 @@ export interface ContextMenuParams<TData = Record<string, unknown>> {
   rowIndex: number;
 }
 
+/** Totals of the selected block of cells (`cellSelectionSummary`, `api.getCellRangeSummary`). */
+export interface CellRangeSummary {
+  /** Cells in the block with a value. */
+  count: number;
+  /** Cells with a number (sum, average, lowest and highest count these). */
+  numberCount: number;
+  sum?: number;
+  avg?: number;
+  min?: number;
+  max?: number;
+  /**
+   * The same, formatted: like the column when all numbers come from one column (or columns
+   * with the same formatter), else as plain numbers.
+   */
+  formatted: { sum?: string; avg?: string; min?: string; max?: string };
+}
+
+export interface CardLayoutConfig {
+  /** Below this grid width (px) rows show as cards. Default 600. */
+  breakpoint?: number;
+  /** Columns after the title shown in a card. Default 5. */
+  fields?: number;
+}
+
+/** What a column holds, as shown at the top of its column menu (`columnMenuInsights`). */
+export interface ColumnInsights {
+  /** Rows counted (data rows that pass the filters). */
+  rowCount: number;
+  /** Rows with no value (empty text, `null`, `undefined`). */
+  emptyCount: number;
+  /** Distinct non-empty values. */
+  distinctCount: number;
+  /** For number and date columns: lowest, highest and (numbers) average, formatted. */
+  min?: string;
+  max?: string;
+  avg?: string;
+  /** Whether filters or the global search limit the rows counted. */
+  filtered: boolean;
+}
+
 /** Built-in context menu items. */
 export type ContextMenuBuiltInItem = 'copy' | 'copyWithHeaders' | 'exportCsv' | 'separator';
 
@@ -219,6 +259,9 @@ export interface ValueFormatterParams<TData = Record<string, unknown>, TValue = 
   colDef: ResolvedColDef<TData, TValue>;
   api: GridApi<TData>;
 }
+
+/** Semantic color of a cell value (`ColDef.cellTone`), the same set as `badgeColumn` tones. */
+export type CellTone = 'success' | 'info' | 'warning' | 'danger' | 'purple' | 'neutral';
 
 export interface CellClassParams<TData = Record<string, unknown>, TValue = unknown> {
   value: TValue;
@@ -681,6 +724,39 @@ export interface ServerSideDatasource<TData = Record<string, unknown>> {
   getRows: (request: ServerSideGetRowsRequest) => Promise<ServerSideGetRowsResult<TData>>;
 }
 
+/** Request of `CursorDatasource.getRowsAfter`: the next rows after `cursor`. */
+export interface CursorGetRowsRequest {
+  /** `null` for the first page, else the `nextCursor` of the previous page. */
+  cursor: string | null;
+  /** Rows to ask for (`paginationPageSize`, default 50). */
+  pageSize: number;
+  sortModel: SortModelItem[];
+  filterModel: FilterModel;
+  quickFilterText: string;
+  /** Aborted when the rows are no longer wanted (a sort or filter change). */
+  signal: AbortSignal;
+}
+
+export interface CursorGetRowsResult<TData = Record<string, unknown>> {
+  rows: TData[];
+  /** Cursor of the page after this one; `null` or left out at the end. */
+  nextCursor?: string | null;
+  /** Whether more rows follow; defaults to whether `nextCursor` is set. */
+  hasMore?: boolean;
+  distinctValues?: Record<string, string[]>;
+}
+
+/**
+ * A server that pages with cursors ("the next 50 after this one") instead of offsets. Pass
+ * it as `serverSideDatasource` (with `rowModelType: 'serverSide'`): the grid loads the first
+ * page, and the next one as the user scrolls near the end (infinite scroll). Sorting,
+ * filtering and the global search are the server's, as with `getRows`; a change starts over
+ * from the first page. `pagination` does not apply.
+ */
+export interface CursorDatasource<TData = Record<string, unknown>> {
+  getRowsAfter: (request: CursorGetRowsRequest) => Promise<CursorGetRowsResult<TData>>;
+}
+
 /** Reusable column preset merged between `defaultColDef` and an individual `ColDef`. */
 export type ColumnTypeDef<TData = Record<string, unknown>> = Partial<ColDef<TData, any>>;
 
@@ -799,6 +875,28 @@ export interface ColDef<TData = Record<string, unknown>, TValue = unknown> {
 
   // Styling & Text Wrap
   cellClass?: string | string[] | ((params: CellClassParams<TData, TValue>) => string | string[]);
+  /**
+   * Colors the cell's value by what it means: `'danger'` (red), `'warning'` (amber),
+   * `'success'` (green), `'info'`, `'purple'` or `'neutral'`, from a function of the cell
+   * (nothing for no color), e.g. `({ value }) => value < 15 ? 'danger' : undefined`. The
+   * background stays as it is. See `toneColumn()` for thresholds.
+   */
+  cellTone?: CellTone | ((params: CellClassParams<TData, TValue>) => CellTone | null | undefined);
+  /**
+   * How `cellTone` shows: `'text'` colors the value (default), `'dot'` puts a small marker
+   * before it whose shape also differs per tone (circle, diamond for warning, triangle for
+   * danger), for readers who don't tell the colors apart.
+   */
+  cellToneStyle?: 'text' | 'dot';
+  /**
+   * Shows a grip in this column's cells that drags the row to another place (or moves it
+   * with Alt+Arrow Up/Down when the grip has focus). Often a narrow column of its own:
+   * `{ colId: 'drag', rowDrag: true, width: 44, headerName: '' }`. See `rowDragManaged`
+   * and `onRowDragEnd`.
+   */
+  rowDrag?: boolean;
+  /** Leaves this column out of the cards of `cardLayout`. */
+  cardHidden?: boolean;
   /**
    * Text shown when the pointer rests on a cell: `true` shows the cell's formatted value, a
    * function returns the text (nothing for no tooltip). Without it, cells whose text is cut
@@ -920,6 +1018,15 @@ export interface CellContextMenuEvent<TData = Record<string, unknown>>
   event: MouseEvent | KeyboardEvent;
 }
 
+/** A row dropped at another place (`ColDef.rowDrag`). Indices are displayed positions. */
+export interface RowDragEndEvent<TData = Record<string, unknown>> {
+  api: GridApi<TData>;
+  node: RowNode<TData>;
+  data: TData;
+  fromIndex: number;
+  toIndex: number;
+}
+
 export interface SelectionChangedEvent<TData = Record<string, unknown>> {
   api: GridApi<TData>;
   selectedNodes: RowNode<TData>[];
@@ -987,6 +1094,7 @@ export interface GridEventMap<TData = Record<string, unknown>> {
   rowClicked: RowClickedEvent<TData>;
   cellClicked: CellClickedEvent<TData>;
   cellContextMenu: CellContextMenuEvent<TData>;
+  rowDragEnd: RowDragEndEvent<TData>;
   selectionChanged: SelectionChangedEvent<TData>;
   sortChanged: SortChangedEvent<TData>;
   filterChanged: FilterChangedEvent<TData>;
@@ -1007,7 +1115,12 @@ export interface GridEventMap<TData = Record<string, unknown>> {
 /** Top-level configuration options for `createGrid()`, `<stramien-grid>`, and `<StramienGrid>`. */
 export interface GridOptions<TData = Record<string, unknown>> {
   rowData: TData[];
-  columnDefs: ColumnDefItem<TData>[];
+  /**
+   * The columns. Leave it out (`undefined`, not `[]`) to have the grid pick columns from the
+   * data: one per field, typed from the values (see `inferColumnDefs`), updated when new
+   * data has other fields.
+   */
+  columnDefs?: ColumnDefItem<TData>[];
   defaultColDef?: Partial<ColDef<TData, any>>;
   /**
    * Named reusable column presets referenced by `ColDef.type`.
@@ -1024,7 +1137,7 @@ export interface GridOptions<TData = Record<string, unknown>> {
 
   // Row model & Server-side data source
   rowModelType?: RowModelType;
-  serverSideDatasource?: ServerSideDatasource<TData> | null;
+  serverSideDatasource?: ServerSideDatasource<TData> | CursorDatasource<TData> | null;
 
   // Master-Detail
   masterDetail?: boolean;
@@ -1087,7 +1200,21 @@ export interface GridOptions<TData = Record<string, unknown>> {
   // Global search & Toolbar tools
   globalSearch?: boolean | GlobalSearchConfig;
   quickFilterText?: string;
+  /**
+   * Column terms in the global search: `status:active`, `battery<20`, `hired>=2024-01-01`,
+   * `city:"new york"`, `state=done` (exact) and `-status:done` (exclude), next to free
+   * words. A term names a column by its id, field or header (case and spaces ignored);
+   * other text with a colon (`10:30`, a URL) is searched as typed. Client-side rows; a
+   * server-side datasource gets the text as typed. Default: `true`.
+   */
+  searchSyntax?: boolean;
   columnChooser?: boolean;
+  /**
+   * Shows what is in a column at the top of its column menu: how many values, distinct and
+   * empty ones, and for numbers and dates the lowest, highest (and average) value. Counted
+   * over the rows that pass the filters (client-side rows only). Default: `true`.
+   */
+  columnMenuInsights?: boolean;
   csvExport?: boolean | CsvExportParams;
 
   // Selection
@@ -1121,6 +1248,12 @@ export interface GridOptions<TData = Record<string, unknown>> {
    * fills the whole block. Defaults to `false`.
    */
   cellSelection?: boolean | CellSelectionConfig;
+  /**
+   * While a block of two or more cells is selected (`cellSelection`), a small bar at the
+   * bottom right shows their Sum, Average, Min, Max and Count, as in a spreadsheet. Default:
+   * `true`.
+   */
+  cellSelectionSummary?: boolean;
 
   // Initial state
   initialState?: Partial<GridState>;
@@ -1182,6 +1315,20 @@ export interface GridOptions<TData = Record<string, unknown>> {
    */
   getRowClass?: (params: RowClassParams<TData>) => string | string[] | null | undefined;
   /**
+   * The grid puts a dragged row (`ColDef.rowDrag`) in its new place itself; `onRowDragEnd`
+   * still tells you, to save the order (a new `rowData` replaces it). Dragging is off while
+   * rows are sorted, filtered, grouped, paged or server-side, as the order on screen then
+   * isn't the rows' own order. Without it, the grid only reports the drop. Default `false`.
+   */
+  rowDragManaged?: boolean;
+  /**
+   * On a narrow screen (the grid narrower than `breakpoint`, default 600px), rows become
+   * cards: the first column as the title, then up to `fields` (default 5) more columns as
+   * label and value, without horizontal scrolling. A "Sort by" control replaces the header.
+   * Set `ColDef.cardHidden` to leave a column out. Default: off.
+   */
+  cardLayout?: boolean | CardLayoutConfig;
+  /**
    * Classes that body rows get while their rule returns true, e.g.
    * `{ 'row-overdue': ({ data }) => data.dueAt < Date.now() }`. Combined with `getRowClass`.
    */
@@ -1192,6 +1339,13 @@ export interface GridOptions<TData = Record<string, unknown>> {
    * `true`.
    */
   truncatedTextTooltip?: boolean;
+  /**
+   * Copying more than one cell (Ctrl/Cmd+C, the context menu) also puts an HTML table on the
+   * clipboard, so pasting into a document, email or chat app keeps the table, and a
+   * spreadsheet still gets one value per cell. Plain text fields get the tab-separated text.
+   * Default: `true`.
+   */
+  copyHtml?: boolean;
   /**
    * Opens the grid's own menu on a right-click on a body cell (and with the context menu key
    * or Shift+F10 on the focused cell): Copy, Copy with headers and Export CSV (client-side
@@ -1214,6 +1368,19 @@ export interface GridOptions<TData = Record<string, unknown>> {
   noMatchingRowsMessage?: string;
   loading?: boolean;
   /**
+   * While the first rows load (`loading`, or a server-side datasource) the body shows grey
+   * placeholder rows shaped like the columns instead of a "Loading…" message. Default:
+   * `true`.
+   */
+  loadingSkeleton?: boolean;
+  /**
+   * Rows slide to their new place when sorting, filtering or new data moves them, and rows
+   * that come into view fade in, so you can follow what moved. Not while scrolling or
+   * paging, with an open detail panel or editor, or when the system asks for reduced
+   * motion. Default: `true`.
+   */
+  animateRows?: boolean;
+  /**
    * Overrides for the grid's built-in text: labels, placeholders, menus, filter operators and
    * screen reader announcements. Keys and English defaults are in `DEFAULT_LOCALE_TEXT`;
    * values are strings with `{name}` placeholders or functions of those values. Options that
@@ -1229,6 +1396,11 @@ export interface GridOptions<TData = Record<string, unknown>> {
   onGridReady?: (event: GridReadyEvent<TData>) => void;
   onRowClicked?: (event: RowClickedEvent<TData>) => void;
   onCellClicked?: (event: CellClickedEvent<TData>) => void;
+  /**
+   * A row was dragged to another place. Without `rowDragManaged`, update your `rowData` in
+   * the new order here; the grid shows what you give it.
+   */
+  onRowDragEnd?: (event: RowDragEndEvent<TData>) => void;
   /**
    * Right-click (or the context menu key, or Shift+F10) on a body cell, with or without
    * `contextMenu`. Not in editors, links, form controls or detail panels.
@@ -1357,6 +1529,12 @@ export interface GridApi<TData = Record<string, unknown>> {
   setColumnVisible: (colId: string, visible: boolean) => void;
   sizeColumnsToFit: () => void;
   autoSizeColumn: (colId: string) => void;
+  /**
+   * What a column holds over the rows that pass the filters: counts, and lowest / highest /
+   * average for numbers and dates (formatted like the column). `null` with server-side rows
+   * or an unknown column.
+   */
+  getColumnInsights: (colId: string) => ColumnInsights | null;
   autoSizeAllColumns: () => void;
 
   // Selection
@@ -1377,6 +1555,8 @@ export interface GridApi<TData = Record<string, unknown>> {
   // Cell selection
   /** The selected block of cells (with `cellSelection`), or `null`. */
   getCellRange: () => CellRange | null;
+  /** Count, sum, average, lowest and highest of the selected block of cells, or `null`. */
+  getCellRangeSummary: () => CellRangeSummary | null;
   /** Selects a block of cells, or clears the selection with `null`. */
   setCellRange: (range: CellRangeParams | null) => void;
 
@@ -1390,7 +1570,9 @@ export interface GridApi<TData = Record<string, unknown>> {
   exportDataAsCsv: (params?: CsvExportParams) => void;
 
   // Server-Side Data Source
-  setServerSideDatasource: (datasource: ServerSideDatasource<TData> | null) => void;
+  setServerSideDatasource: (
+    datasource: ServerSideDatasource<TData> | CursorDatasource<TData> | null,
+  ) => void;
   refreshServerSide: () => void;
 
   // Master-Detail

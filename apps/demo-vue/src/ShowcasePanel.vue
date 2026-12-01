@@ -1,0 +1,63 @@
+<script setup lang="ts">
+import { type GridApi, type GridOptions, StramienGrid } from '@stramien/vue';
+import { computed, onBeforeUnmount, ref } from 'vue';
+import {
+  type AnyRow,
+  INSTANT_SAMPLE,
+  parseInstantJson,
+  SHOWCASES,
+  showcaseOptions,
+} from './showcases';
+
+const props = defineProps<{ id: string }>();
+const sc = SHOWCASES.find((s) => s.id === props.id)!;
+
+const rows = ref<Record<string, unknown>[] | null>(null);
+const json = ref(INSTANT_SAMPLE);
+const error = ref('');
+const version = ref(0);
+const options = computed(
+  () => showcaseOptions(sc, rows.value ? { rowData: rows.value } : {}) as GridOptions<AnyRow>,
+);
+
+let stop: (() => void) | null = null;
+function onGridReady(e: { api: GridApi<AnyRow> }): void {
+  stop?.();
+  stop = sc.start?.(e.api) ?? null;
+}
+onBeforeUnmount(() => stop?.());
+
+function showJson(): void {
+  const parsed = parseInstantJson(json.value);
+  if ('error' in parsed) {
+    error.value = parsed.error;
+    return;
+  }
+  error.value = '';
+  rows.value = parsed.rows;
+  // A fresh grid: the columns are picked again from the new rows
+  version.value++;
+}
+</script>
+
+<template>
+  <div role="tabpanel" :aria-labelledby="`tab-btn-${id}`">
+    <div class="demo-showcase-intro">
+      <h2>{{ sc.title }}</h2>
+      <p>{{ sc.tagline }}</p>
+      <ul>
+        <li v-for="tip in sc.tryThis" :key="tip">{{ tip }}</li>
+      </ul>
+    </div>
+    <div v-if="id === 'instant'" class="demo-instant">
+      <textarea v-model="json" spellcheck="false" aria-label="JSON rows" />
+      <div class="demo-instant-actions">
+        <button type="button" class="demo-btn-primary" @click="showJson">Show in grid</button>
+        <span role="alert">{{ error }}</span>
+      </div>
+    </div>
+    <section class="demo-showcase-grid" :class="{ 'demo-showcase-grid-fit': sc.fitContent }">
+      <StramienGrid :key="version" v-bind="options" @grid-ready="onGridReady" />
+    </section>
+  </div>
+</template>

@@ -15,7 +15,7 @@ Passed as the second argument to `createGrid(container, options)`, as Signal inp
 | Option | Type | Default | Description |
 | --- | --- | --- | --- |
 | `rowData` | `TData[]` | `[]` | Row items rendered by the grid (client-side row model). |
-| `columnDefs` | `ColumnDefItem<TData>[]` | `[]` | Leaf `ColDef` items and/or nested `ColGroupDef` column groups. |
+| `columnDefs` | `ColumnDefItem<TData>[]` | picked from the data | Leaf `ColDef` items and/or nested `ColGroupDef` column groups. Left out (not `[]`), the grid picks columns from the data: see [A grid without column definitions](./guides.md#28-a-grid-without-column-definitions). |
 | `defaultColDef` | `Partial<ColDef<TData>>` | `undefined` | Defaults merged into every leaf `ColDef`. |
 | `getRowId` | `({ data, index }) => string` | auto | Stable unique ID per row. Without it, IDs are assigned automatically (`"0"`, `"1"`, … on the first load): a row object keeps its ID while it stays in the data (so removals and reordering do not move selection), and a new object that replaces one that left the data at the same position inherits that ID (so replacing rows with updated copies keeps them). Provide `getRowId` for `applyTransaction` updates, for immutable data that also adds, removes or reorders rows, and for server-side selection across pages. |
 | `asyncTransactionWaitMillis` | `number` | `50` | How long `applyTransactionAsync` collects transactions before applying them together, in ms. |
@@ -25,7 +25,7 @@ Passed as the second argument to `createGrid(container, options)`, as Signal inp
 | Option | Type | Default | Description |
 | --- | --- | --- | --- |
 | `rowModelType` | `'clientSide' \| 'serverSide'` | `'clientSide'` | Switches between in-memory pipelines and async server-side fetching. |
-| `serverSideDatasource` | `ServerSideDatasource<TData> \| null` | `null` | `{ getRows(request): Promise<{ rows, totalRows, distinctValues? }> }`. Receives an `AbortSignal` for automatic cancellation. |
+| `serverSideDatasource` | `ServerSideDatasource<TData> \| CursorDatasource<TData> \| null` | `null` | `{ getRows(request): Promise<{ rows, totalRows, distinctValues? }> }` for pages by offset, or `{ getRowsAfter({ cursor, pageSize, … }): Promise<{ rows, nextCursor?, hasMore? }> }` for cursor pagination with infinite scroll ([guide](./guides.md#29-cursor-pagination-infinite-scroll-from-a-server)). Receives an `AbortSignal` for automatic cancellation. |
 
 ### Master–Detail
 
@@ -74,6 +74,8 @@ Group the rows by column values with `ColDef.rowGroup` / `rowGroupIndex` or `api
 | `globalSearch` | `boolean \| GlobalSearchConfig` | `false` | Renders the toolbar global search input. Config: `{ enabled?, placeholder?, debounceMs?, showResultCount?, ariaLabel? }`. |
 | `quickFilterText` | `string` | `''` | Controlled global search query. |
 | `columnChooser` | `boolean` | `false` | Adds a **Columns** button in the toolbar to show/hide columns. |
+| `searchSyntax` | `boolean` | `true` | Column terms in the global search: `status:active`, `battery<20`, `city:"new york"`, `-status:done`. See [Search syntax](./guides.md#23-search-syntax). |
+| `columnMenuInsights` | `boolean` | `true` | The column menu starts with what the column holds: counts, and lowest / highest / average. See [Column summaries](./guides.md#21-column-summaries-in-the-column-menu). |
 | `csvExport` | `boolean \| CsvExportParams` | `false` | Adds an **Export CSV** button in the toolbar with optional default export settings. |
 
 ### Selection, Pagination & Virtualization
@@ -97,6 +99,8 @@ Group the rows by column values with `ColDef.rowGroup` / `rowGroupIndex` or `api
 | `cellEditors` | `Record<string, unknown>` | `undefined` | Custom cell editors by name, used as `cellEditor: 'name'`: React/Angular/Vue components, or `VanillaCellEditorFn`s in vanilla TypeScript (wrap those in `vanillaRenderer()` in React and Vue). See [Custom cell editors](./guides.md#custom-cell-editors). |
 | `undoRedoCellEditing` | `boolean` | `true` | Enables `Cmd/Ctrl+Z` undo and `Cmd/Ctrl+Shift+Z` / `Ctrl+Y` redo for cell edits. |
 | `undoRedoCellEditingLimit` | `number` | `50` | Maximum undo history depth. |
+| `cellSelectionSummary` | `boolean` | `true` | Sum, Avg, Min, Max and Count of the selected cells, bottom right. See [Totals of selected cells](./guides.md#20-totals-of-selected-cells). |
+| `copyHtml` | `boolean` | `true` | Copying several cells also puts an HTML table on the clipboard, for pasting into documents and chat apps. |
 | `cellSelection` | `boolean \| { paste?: boolean }` | `false` | Select a block of body cells by dragging, Shift+click or Shift+arrow keys (Escape clears). Ctrl/Cmd+C copies it as tab-separated text. With `paste` (default on), Ctrl/Cmd+V pastes clipboard text into the editable cells from the block's top-left cell (or the focused cell), parsed like the column's editor and checked by its `validator`, as one undo step; a single value fills the whole block. |
 | `initialState` | `Partial<GridState>` | `undefined` | Restores column order/widths/pins/visibility, row grouping (`rowGroupColumns`), sort, filters, search, and pagination on init. |
 | `initialSortModel` | `SortModelItem[]` | `[]` | Initial sort order (when `initialState` is not provided). |
@@ -132,6 +136,10 @@ Group the rows by column values with `ColDef.rowGroup` / `rowGroupIndex` or `api
 | `noMatchingRowsMessage` | `string` | `'No matching rows found'` | Body overlay text when filters return zero rows (includes a **Clear filters** action). |
 | `localeText` | `LocaleText` | English | Overrides for every built-in text: toolbar, header and menu labels, filter operators, placeholders, pagination and screen reader announcements. Keys and defaults are exported as `DEFAULT_LOCALE_TEXT`; ready-made Dutch, German, French and Spanish translations come from `@stramien/core/locales` (`nl`, `de`, `fr`, `es`). Values are strings with `{name}` placeholders or functions of those values. Text-specific options (`noRowsMessage`, `ariaLabel`, `globalSearch.placeholder`, `treeToggleLabel`, …) win. Can be changed at runtime. |
 | `loading` | `boolean` | `false` | Displays a non-disruptive top progress bar. |
+| `loadingSkeleton` | `boolean` | `true` | Placeholder rows instead of a "Loading…" message while the first rows load. |
+| `animateRows` | `boolean` | `true` | Rows slide to their new place on sort, filter and data changes. See [Animated rows](./guides.md#22-animated-rows). |
+| `cardLayout` | `boolean \| { breakpoint?: number; fields?: number }` | off | Rows as cards when the grid is narrower than `breakpoint` (600). See [Cards](./guides.md#25-cards-on-narrow-screens). |
+| `rowDragManaged` | `boolean` | `false` | The grid moves a dragged row (`ColDef.rowDrag`) itself. See [Moving rows](./guides.md#24-moving-rows-by-dragging). |
 
 ---
 
@@ -185,6 +193,10 @@ interface ColGroupDef<TData> {
 | `wrapText` | `boolean` | Wraps cell text onto multiple lines instead of truncating with ellipsis. Line breaks in the value are kept. |
 | `autoHeight` | `boolean` | Auto-measures row height across pinned and center zones to fit wrapped content. |
 | `cellClass` / `headerClass` | `string \| string[] \| ((params) => ...)` | Extra CSS class(es) for cells or headers. |
+| `cellTone` | `CellTone \| (params) => CellTone \| undefined` | Colors the value: `'danger'`, `'warning'`, `'success'`, `'info'`, `'purple'`, `'neutral'`. See [Colored values](./guides.md#19-colored-values) and `toneColumn()`. |
+| `cellToneStyle` | `'text' \| 'dot'` | `'text'` colors the value; `'dot'` puts a shaped marker before it. |
+| `rowDrag` | `boolean` | A grip that drags the row to another place (Alt+↑/↓ with the keyboard). |
+| `cardHidden` | `boolean` | Leaves the column out of the cards of `cardLayout`. |
 | `tooltip` | `boolean \| ({ value, formattedValue, data, node, colDef, api }) => string \| undefined` | Hover text for the cell: `true` shows the formatted value, a function returns the text. A native `title` (mouse only). |
 | `enableCellChangeFlash` | `boolean` | Per-column override for live cell change flashing. |
 | `rowGroup` | `boolean` | Groups the rows by this column's values (see [Row Grouping](#row-grouping)). Rows are grouped by the column's displayed text; empty values form one `(Blank)` group. |
@@ -221,6 +233,8 @@ Returned by `createGrid(...)` and passed on `(gridReady)` (Angular) / `onGridRea
 - `startEditingCell({ rowId, colId })` / `stopEditing(cancel?)`
 - `undoCellEditing()` / `redoCellEditing()` / `canUndo()` / `canRedo()` (a paste is one step)
 - `getCellRange()` → `{ startRowIndex, endRowIndex, colIds } | null` / `setCellRange({ startRowIndex, endRowIndex, startColId, endColId } | null)` (with `cellSelection`)
+- `getCellRangeSummary()` → `{ count, numberCount, sum?, avg?, min?, max?, formatted } | null`: totals of the selected cells
+- `getColumnInsights(colId)` → `{ rowCount, emptyCount, distinctCount, min?, max?, avg?, filtered } | null`: what a column holds
 
 ### State Persistence & CSV Export
 - `getState()` / `applyState(partialState)` / `resetState()` — `GridState`: `{ columns, rowGroupColumns, sortModel, filterModel, quickFilterText, pagination? }`. `applyState` leaves grouping unchanged when `rowGroupColumns` is missing.
@@ -270,5 +284,6 @@ Available as `on<EventName>` callbacks in `GridOptions` / React props, camelCase
 | `stateChanged` | `{ api, state }` |
 | `rowDetailToggled` | `{ api, node, data, expanded }` |
 | `treeNodeToggled` | `{ api, node, data, expanded }` — one tree node was expanded or collapsed. |
+| `rowDragEnd` | `{ api, node, data, fromIndex, toIndex }` — a row was dragged (or moved with Alt+↑/↓) to another displayed position. |
 | `rowsNearEnd` | `{ api, lastVisibleRowIndex, rowCount }` — the user scrolled near the last row, or the rows don't fill the grid (see `onRowsNearEnd`). `lastVisibleRowIndex` is `-1` with no rows. |
 | `treeExpansionChanged` | `{ api, source: 'node' \| 'expandAll' \| 'collapseAll', node?, expanded, expandedIds }` — after any change to the expanded tree nodes: one node, `expandAllTreeNodes()` / `collapseAllTreeNodes()`, or the built-in expand/collapse-all controls. `expandedIds` is `getExpandedTreeNodeIds()` after the change, ready to persist. |

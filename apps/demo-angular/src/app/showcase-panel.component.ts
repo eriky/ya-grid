@@ -1,0 +1,113 @@
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  input,
+  type OnDestroy,
+  signal,
+} from '@angular/core';
+import { type GridApi, StramienGridComponent } from '@stramien/angular';
+import { INSTANT_SAMPLE, parseInstantJson, SHOWCASES, showcaseOptions } from './showcases';
+
+/** One showcase grid: its intro, the grid, and for the instant grid a JSON box. */
+@Component({
+  selector: 'app-showcase-panel',
+  standalone: true,
+  imports: [StramienGridComponent],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  template: `
+    <div role="tabpanel" [attr.aria-labelledby]="'tab-btn-' + id()">
+      <div class="demo-showcase-intro">
+        <h2>{{ sc().title }}</h2>
+        <p>{{ sc().tagline }}</p>
+        <ul>
+          @for (tip of sc().tryThis; track tip) {
+            <li>{{ tip }}</li>
+          }
+        </ul>
+      </div>
+      @if (id() === 'instant') {
+        <div class="demo-instant">
+          <textarea
+            spellcheck="false"
+            aria-label="JSON rows"
+            [value]="json"
+            (input)="json = $any($event.target).value"
+          ></textarea>
+          <div class="demo-instant-actions">
+            <button type="button" class="demo-btn-primary" (click)="showJson()">Show in grid</button>
+            <span role="alert">{{ error() }}</span>
+          </div>
+        </div>
+      }
+      <section class="demo-showcase-grid" [class.demo-showcase-grid-fit]="sc().fitContent">
+        <!-- A new version mounts a fresh grid (the instant grid picks its columns again) -->
+        @for (v of [version()]; track v) {
+          @let o = opts();
+          <stramien-grid
+            [rowData]="o.rowData"
+            [columnDefs]="o.columnDefs"
+            [getRowId]="o.getRowId"
+            [globalSearch]="o.globalSearch"
+            [columnChooser]="o.columnChooser"
+            [initialSortModel]="o.initialSortModel"
+            [rowClassRules]="o.rowClassRules"
+            [getRowHref]="o.getRowHref"
+            [contextMenu]="o.contextMenu"
+            [cardLayout]="o.cardLayout"
+            [rowSelection]="o.rowSelection"
+            [rowDragManaged]="o.rowDragManaged"
+            [fitColumns]="o.fitColumns"
+            [getRowClass]="o.getRowClass"
+            [pinnedBottomSummary]="o.pinnedBottomSummary"
+            [getContextMenuItems]="o.getContextMenuItems"
+            [treeColumnId]="o.treeColumnId"
+            [groupDefaultExpanded]="o.groupDefaultExpanded"
+            [cellSelection]="o.cellSelection"
+            [csvExport]="o.csvExport"
+            [rowModelType]="o.rowModelType"
+            [serverSideDatasource]="o.serverSideDatasource"
+            [paginationPageSize]="o.paginationPageSize"
+            [heightMode]="o.heightMode"
+            (gridReady)="onGridReady($event.api)"
+          />
+        }
+      </section>
+    </div>
+  `,
+})
+export class ShowcasePanelComponent implements OnDestroy {
+  readonly id = input.required<string>();
+  readonly sc = computed(() => SHOWCASES.find((s) => s.id === this.id())!);
+  readonly rows = signal<Record<string, unknown>[] | null>(null);
+  readonly version = signal(0);
+  readonly error = signal('');
+  // biome-ignore lint/suspicious/noExplicitAny: showcase grids hold different row types
+  readonly opts = computed<any>(() => {
+    const rows = this.rows();
+    return showcaseOptions(this.sc(), rows ? { rowData: rows } : {});
+  });
+  json = INSTANT_SAMPLE;
+  private stop: (() => void) | null = null;
+
+  // biome-ignore lint/suspicious/noExplicitAny: showcase grids hold different row types
+  onGridReady(api: GridApi<any>): void {
+    this.stop?.();
+    this.stop = this.sc().start?.(api) ?? null;
+  }
+
+  showJson(): void {
+    const parsed = parseInstantJson(this.json);
+    if ('error' in parsed) {
+      this.error.set(parsed.error);
+      return;
+    }
+    this.error.set('');
+    this.rows.set(parsed.rows);
+    this.version.update((v) => v + 1);
+  }
+
+  ngOnDestroy(): void {
+    this.stop?.();
+  }
+}

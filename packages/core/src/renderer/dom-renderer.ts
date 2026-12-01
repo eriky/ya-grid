@@ -2,8 +2,10 @@ import { type GridFocusPosition, KeyboardNavigationController } from '../a11y/ke
 import type {
   CellEditorComponentParams,
   CellEditorType,
+  CellRangeSummary,
   CellRendererParams,
   ColumnFilterModel,
+  ColumnInsights,
   ComponentMountAdapter,
   ContextMenuItemDef,
   ContextMenuParams,
@@ -213,6 +215,25 @@ export interface RendererCallbacks<TData> {
   onVisibleRowsEnd: (lastVisibleRowIndex: number, rowCount: number) => void;
   /** Whether anything listens to `onVisibleRowsEnd` (skips the check when not). */
   wantsVisibleRowsEnd: () => boolean;
+  /** `cardLayout`, resolved; null when off. */
+  getCardLayoutConfig: () => { breakpoint: number; fields: number } | null;
+  /** Card layout turned on or off (the grid's width crossed the breakpoint). */
+  onCardLayoutChange: (on: boolean) => void;
+  onSetSortModel: (model: SortModelItem[]) => void;
+  /** `rowDrag`: why rows can't be dragged now (sorted, filtered…), or null when they can. */
+  getRowDragBlockedReason: () => string | null;
+  /** `rowDrag`: a row was dropped at another displayed index. */
+  onRowDragEnd: (rowId: string, fromIndex: number, toIndex: number) => void;
+  /** `animateRows`: rows slide to their new place on sort, filter and data changes. */
+  isAnimateRows: () => boolean;
+  /** Cursor datasource: try loading the next page again after it failed. */
+  onRetryLoadMore: () => void;
+  /** `loadingSkeleton`: placeholder rows instead of the "Loading…" text. */
+  isLoadingSkeleton: () => boolean;
+  /** Totals of the selected block of cells, or null for no summary bar. */
+  getCellRangeSummary: () => CellRangeSummary | null;
+  /** Summary for the top of the column menu, or null to leave it out. */
+  getColumnInsights: (colId: string) => ColumnInsights | null;
   /** Classes from `getRowClass` and `rowClassRules` for a body row. */
   getRowClasses: (node: RowNode<TData>, rowIndex: number) => string[];
   /** `truncatedTextTooltip`: full text on hover for text cut off with an ellipsis. */
@@ -240,6 +261,7 @@ export interface RendererCallbacks<TData> {
 const SEARCH_ICON_SVG = `<svg class="st-search-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M9 3.5a5.5 5.5 0 1 0 3.47 9.77l3.63 3.63a.75.75 0 1 0 1.06-1.06l-3.63-3.63A5.5 5.5 0 0 0 9 3.5ZM5 9a4 4 0 1 1 8 0 4 4 0 0 1-8 0Z" fill="currentColor"/></svg>`;
 const FILTER_ICON_SVG = `<svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M2 3.25A.75.75 0 0 1 2.75 2.5h10.5a.75.75 0 0 1 .58 1.22L9.75 8.75v3.75a.75.75 0 0 1-1.15.63l-2-1.25a.75.75 0 0 1-.35-.63V8.75L2.17 3.72A.75.75 0 0 1 2 3.25Z" fill="currentColor"/></svg>`;
 const MENU_ICON_SVG = `<svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true"><circle cx="8" cy="3.5" r="1.25" fill="currentColor"/><circle cx="8" cy="8" r="1.25" fill="currentColor"/><circle cx="8" cy="12.5" r="1.25" fill="currentColor"/></svg>`;
+const DRAG_ICON_SVG = `<svg width="12" height="14" viewBox="0 0 12 14" fill="none" aria-hidden="true"><circle cx="4" cy="3" r="1.2" fill="currentColor"/><circle cx="8" cy="3" r="1.2" fill="currentColor"/><circle cx="4" cy="7" r="1.2" fill="currentColor"/><circle cx="8" cy="7" r="1.2" fill="currentColor"/><circle cx="4" cy="11" r="1.2" fill="currentColor"/><circle cx="8" cy="11" r="1.2" fill="currentColor"/></svg>`;
 const CHEVRON_ICON_SVG = `<svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M6 3.75 10.25 8 6 12.25" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 
 let popoverIdCounter = 0;
@@ -363,6 +385,7 @@ export function dependsOnRowData<TData>(col: ResolvedColDef<TData, unknown>): bo
     col.cellRenderer !== undefined ||
     typeof col.cellClass === 'function' ||
     typeof col.tooltip === 'function' ||
+    typeof col.cellTone === 'function' ||
     typeof col.editable === 'function' ||
     typeof col.cellSubtitle === 'function' ||
     typeof col.cellEditor === 'function' ||
@@ -515,6 +538,20 @@ export class DomRenderer<TData = Record<string, unknown>> {
   private outsideClickHandler: ((e: MouseEvent) => void) | null = null;
   /** The context menu (`contextMenu`): its own element, as it opens at the pointer. */
   private contextMenuEl!: HTMLDivElement;
+  /** `cellSelectionSummary` bar, created on first use. */
+  private rangeSummaryEl: HTMLDivElement | null = null;
+  private rangeSummaryRafId: number | null = null;
+  /** Cursor datasource: the "could not load more" bar. */
+  private loadMoreErrorEl: HTMLDivElement | null = null;
+  /** `cardLayout`: rows show as cards (the grid is narrower than the breakpoint). */
+  private cardMode = false;
+  /** Column of the last focused body cell (cards skip hidden fields in that direction). */
+  private lastFocusedColIndex = 0;
+  private cardSortBarEl: HTMLDivElement | null = null;
+  /** `animateRows`: running row animations, cancelled by the next render. */
+  private rowAnimations: Animation[] = [];
+  /** Placeholder rows shown while loading (`loadingSkeleton`). */
+  private skeletonEls: HTMLElement[] = [];
   /** Cell the open context menu belongs to (focus returns there). */
   private contextMenuCell: HTMLElement | null = null;
   private contextMenuDismissHandler: ((e: Event) => void) | null = null;
@@ -792,6 +829,13 @@ export class DomRenderer<TData = Record<string, unknown>> {
           const width = Math.floor(entry.contentRect.width);
           if (width > 0) {
             this.rootEl.classList.toggle('st-narrow', width <= NARROW_GRID_WIDTH);
+            if (this.syncCardLayout(width)) {
+              // Column widths (fitColumns, flex) still follow the new width
+              this.callbacks.onViewportResize(width);
+              this.renderAll();
+              this.updateHorizontalScrollbar();
+              continue;
+            }
             this.callbacks.onViewportResize(width);
             this.updateHorizontalScrollbar();
           }
@@ -954,6 +998,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
   }
 
   renderAll(): void {
+    this.syncCardLayout();
     this.syncGridRole();
     this.renderToolbar();
     this.renderHeaderGroups();
@@ -1257,6 +1302,12 @@ export class DomRenderer<TData = Record<string, unknown>> {
    * falls back to the option/density value when the token cannot be read.
    */
   private resolveRowHeightPx(): number {
+    if (this.cardMode) {
+      // The CSS height and the height index follow the shown fields (hidden columns too)
+      const h = this.cardHeightPx();
+      this.rootEl.style.setProperty('--st-card-height', `${h}px`);
+      return h;
+    }
     // Let layout resolve the token (rem, em, calc(), ...) to pixels
     if (!this.rowHeightProbeEl) {
       this.rowHeightProbeEl = document.createElement('div');
@@ -1282,12 +1333,13 @@ export class DomRenderer<TData = Record<string, unknown>> {
 
   /** Height of a body row without auto height: `getRowHeight`, else `rowHeight`. */
   private baseRowHeight(node: RowNode<TData>): number {
+    if (this.cardMode) return this.rowHeightPx;
     return this.callbacks.getRowHeight(node) ?? this.rowHeightPx;
   }
 
   /** Gives the row's elements its `getRowHeight` (the CSS row height follows the variable). */
   private applyRowHeight(rowEl: HTMLElement, node: RowNode<TData>): void {
-    const h = this.callbacks.getRowHeight(node);
+    const h = this.cardMode ? undefined : this.callbacks.getRowHeight(node);
     if (h !== undefined) rowEl.style.setProperty('--st-row-height', `${h}px`);
     else rowEl.style.removeProperty('--st-row-height');
   }
@@ -2609,6 +2661,8 @@ export class DomRenderer<TData = Record<string, unknown>> {
     cellChanges?: Map<string, CellChangePatch>,
     mode: RenderBodyMode = 'full',
   ): SuspendedEdit | null {
+    this.removeSkeletonRows();
+    const flipFrom = this.captureRowPositions(mode);
     // Capture scroll & focused body element before re-rendering so live updates stay seamless
     const prevScrollTop = this.pendingScrollTop ?? this.getBodyScrollTop();
     const prevScrollLeft = this.bodyCenterEl.scrollLeft;
@@ -2673,6 +2727,14 @@ export class DomRenderer<TData = Record<string, unknown>> {
       retryBtn.textContent = this.t('retry');
       retryBtn.addEventListener('click', () => this.callbacks.onRetryServerSide());
       this.overlayEl.append(msg, retryBtn);
+      return suspended;
+    }
+
+    const hasColumns = zones.left.length + zones.center.length + zones.right.length > 0;
+    if (loading && rows.length === 0 && hasColumns && this.callbacks.isLoadingSkeleton()) {
+      const suspended = clearToOverlay();
+      this.overlayEl.hidden = true;
+      this.renderSkeletonRows(zones);
       return suspended;
     }
 
@@ -2978,8 +3040,375 @@ export class DomRenderer<TData = Record<string, unknown>> {
       }
     }
     this.syncCellRange();
+    if (flipFrom) this.animateRowMoves(flipFrom);
 
     return suspended;
+  }
+
+  /**
+   * `cardLayout`: turns cards on below the breakpoint and off above it. Returns true when it
+   * switched (the caller renders everything again).
+   */
+  private syncCardLayout(knownWidth?: number): boolean {
+    const cfg = this.callbacks.getCardLayoutConfig();
+    // Only measure when cards are configured
+    if (!cfg && !this.cardMode) return false;
+    const width = knownWidth ?? this.rootEl.clientWidth;
+    const next = cfg !== null && width > 0 && width < cfg.breakpoint;
+    if (next === this.cardMode) {
+      if (next) this.renderCardSortBar();
+      return false;
+    }
+    this.cardMode = next;
+    this.rootEl.classList.toggle('st-card-layout', next);
+    this.rootEl.style.setProperty('--st-card-height', `${this.cardHeightPx()}px`);
+    this.callbacks.onCardLayoutChange(next);
+    // Rows are rebuilt for the other layout (labels, height)
+    this.rowHeightPx = this.resolveRowHeightPx();
+    this.renderedZoneColSig = '';
+    if (next) this.renderCardSortBar();
+    else {
+      this.cardSortBarEl?.remove();
+      this.cardSortBarEl = null;
+    }
+    return true;
+  }
+
+  /** The data columns of a card, in order: the title first, then the fields. */
+  private cardColumns(): ResolvedColDef<TData, unknown>[] {
+    const cfg = this.callbacks.getCardLayoutConfig();
+    const fields = cfg?.fields ?? 5;
+    return this.callbacks
+      .getDisplayedColumnsFlat()
+      .filter((c) => !c.isSelectionColumn && !c.isDetailColumn && !c.cardHidden)
+      .slice(0, fields + 1);
+  }
+
+  private cardRole(col: ResolvedColDef<TData, unknown>): 'title' | 'field' | 'hidden' | 'system' {
+    if (col.isSelectionColumn || col.isDetailColumn) return 'system';
+    const cols = this.cardColumns();
+    const i = cols.indexOf(col);
+    if (i < 0) return 'hidden';
+    return i === 0 ? 'title' : 'field';
+  }
+
+  /** Card height: padding, a title line and one line per field. */
+  private cardHeightPx(): number {
+    const fields = Math.max(0, this.cardColumns().length - 1);
+    return 20 + 26 + fields * 24;
+  }
+
+  /** `cardLayout`: "Sort by" (the header is hidden) above the cards. */
+  private renderCardSortBar(): void {
+    if (!this.cardSortBarEl) {
+      this.cardSortBarEl = document.createElement('div');
+      this.cardSortBarEl.className = 'st-card-sortbar';
+      this.surfaceEl.insertBefore(this.cardSortBarEl, this.bodyViewportEl);
+    }
+    const bar = this.cardSortBarEl;
+    bar.innerHTML = '';
+    const current = this.callbacks.getSortModel()[0];
+    const label = document.createElement('label');
+    label.className = 'st-card-sort-label';
+    label.textContent = this.t('cardSortBy');
+    const select = document.createElement('select');
+    select.className = 'st-popover-select st-card-sort-select';
+    const none = document.createElement('option');
+    none.value = '';
+    none.textContent = this.t('cardSortNone');
+    select.appendChild(none);
+    for (const col of this.callbacks.getDisplayedColumnsFlat()) {
+      if (col.isSelectionColumn || col.isDetailColumn || col.sortable === false) continue;
+      const opt = document.createElement('option');
+      opt.value = col.colId;
+      opt.textContent = col.headerName;
+      if (current?.colId === col.colId) opt.selected = true;
+      select.appendChild(opt);
+    }
+    const id = `${this.anchorName.replace(/^--/, '')}-card-sort`;
+    select.id = id;
+    label.htmlFor = id;
+    const dir = document.createElement('button');
+    dir.type = 'button';
+    dir.className = 'st-btn st-card-sort-dir';
+    const desc = current?.sort === 'desc';
+    dir.textContent = desc ? '↓' : '↑';
+    dir.setAttribute('aria-label', this.t(desc ? 'cardSortDescending' : 'cardSortAscending'));
+    dir.disabled = !current;
+    select.addEventListener('change', () => {
+      const colId = select.value;
+      this.callbacks.onSetSortModel(colId ? [{ colId, sort: current?.sort ?? 'asc' }] : []);
+    });
+    dir.addEventListener('click', () => {
+      if (!current) return;
+      this.callbacks.onSetSortModel([{ colId: current.colId, sort: desc ? 'asc' : 'desc' }]);
+    });
+    bar.append(label, select, dir);
+  }
+
+  /** The grip of a `rowDrag` cell. */
+  private createRowDragHandle(rowId: string): HTMLButtonElement {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'st-row-drag-handle';
+    btn.tabIndex = -1;
+    btn.innerHTML = DRAG_ICON_SVG;
+    const blocked = this.callbacks.getRowDragBlockedReason();
+    btn.setAttribute('aria-label', this.t('rowDragHandle'));
+    if (blocked) {
+      btn.setAttribute('aria-disabled', 'true');
+      btn.title = blocked;
+    } else {
+      btn.title = this.t('rowDragHandle');
+    }
+    btn.addEventListener('pointerdown', (e) => this.startRowDrag(rowId, e));
+    // A click on the grip is not a row click (selection, expand)
+    btn.addEventListener('click', (e) => e.stopPropagation());
+    return btn;
+  }
+
+  /**
+   * Alt+Arrow Up/Down on a cell with a `rowDrag` grip (or on the grip): moves the row one
+   * place and keeps focus on the moved row. Returns true when handled.
+   */
+  private handleRowDragKeys(event: KeyboardEvent): boolean {
+    if (!event.altKey || (event.key !== 'ArrowUp' && event.key !== 'ArrowDown')) return false;
+    if (event.ctrlKey || event.metaKey || event.shiftKey) return false;
+    const target = event.target as HTMLElement | null;
+    // In an editor or form control, Alt/Option+arrows belong to it (caret, select list)
+    if (target?.closest('input, select, textarea, .st-cell-editing')) return false;
+    const cell = target?.closest<HTMLElement>('.st-cell[data-st-row-index]');
+    const rowId = cell?.closest<HTMLElement>('.st-row')?.dataset.stRowId;
+    const entry = rowId !== undefined ? this.rowPool.get(rowId) : undefined;
+    // Any cell of a row with a grip (often in a narrow column of its own)
+    const handle = entry?.linkedRows
+      .map((r) => r.querySelector<HTMLButtonElement>('.st-row-drag-handle'))
+      .find(Boolean);
+    if (!cell || !handle) return false;
+    event.preventDefault();
+    event.stopPropagation();
+    if (this.callbacks.getRowDragBlockedReason()) {
+      this.announce(this.callbacks.getRowDragBlockedReason()!);
+      return true;
+    }
+    const rows = this.callbacks.getDisplayedRows();
+    const from = Number(cell.dataset.stRowIndex);
+    const node = rows[from];
+    const to = from + (event.key === 'ArrowUp' ? -1 : 1);
+    if (!node || to < 0 || to >= rows.length) return true;
+    const colId = cell.dataset.stColId!;
+    const onHandle = target?.classList.contains('st-row-drag-handle') ?? false;
+    this.callbacks.onRowDragEnd(node.id, from, to);
+    const moved = this.findBodyCell(node.id, colId);
+    if (moved) {
+      const focusEl = onHandle
+        ? moved.querySelector<HTMLButtonElement>('.st-row-drag-handle')
+        : (moved as HTMLElement);
+      if (!onHandle) {
+        this.keyboardNav.setPosition({ rowIndex: to, colIndex: Number(moved.dataset.stColIndex) });
+        (moved as HTMLElement).tabIndex = 0;
+      }
+      focusEl?.focus({ preventScroll: true });
+    }
+    return true;
+  }
+
+  /**
+   * Pointer drag of a row by its grip: a ghost follows the pointer, a line shows where the
+   * row goes, the body scrolls near its edges, Escape cancels. Rows are found by their
+   * position on screen, so recycled (virtual) rows don't matter.
+   */
+  private startRowDrag(rowId: string, down: PointerEvent): void {
+    if (down.button !== 0) return;
+    down.preventDefault();
+    down.stopPropagation();
+    if (this.callbacks.getRowDragBlockedReason()) return;
+    const rows = this.callbacks.getDisplayedRows();
+    const fromIndex = rows.findIndex((n) => n.id === rowId);
+    if (fromIndex < 0) return;
+    const handle = down.currentTarget as HTMLElement;
+    const startY = down.clientY;
+    let started = false;
+    let boundary = fromIndex;
+    let ghost: HTMLDivElement | null = null;
+    let line: HTMLDivElement | null = null;
+    let autoScrollRaf: number | null = null;
+    let lastY = startY;
+
+    const sourceEls = () => this.rowPool.get(rowId)?.linkedRows ?? [];
+    const boundaryAt = (clientY: number): number => {
+      const entries = [...this.rowPool.values()].sort((a, b) => a.rowIdx - b.rowIdx);
+      let best = -1;
+      for (const entry of entries) {
+        const el = entry.centerEl ?? entry.leftEl ?? entry.rightEl;
+        if (!el) continue;
+        const r = el.getBoundingClientRect();
+        if (clientY < r.top + r.height / 2) return entry.rowIdx;
+        best = entry.rowIdx + 1;
+      }
+      return best < 0 ? fromIndex : best;
+    };
+    const placeLine = () => {
+      if (!line) return;
+      const vp = this.bodyViewportEl.getBoundingClientRect();
+      const entry = [...this.rowPool.values()].find((e) => e.rowIdx === boundary);
+      const prev = [...this.rowPool.values()].find((e) => e.rowIdx === boundary - 1);
+      const ref = (entry ?? prev)?.centerEl ?? (entry ?? prev)?.leftEl;
+      if (!ref) return;
+      const r = ref.getBoundingClientRect();
+      const y = entry ? r.top : r.bottom;
+      line.style.top = `${Math.round(Math.min(Math.max(y, vp.top), vp.bottom)) - 1}px`;
+      line.style.left = `${Math.round(vp.left)}px`;
+      line.style.width = `${Math.round(vp.width)}px`;
+    };
+    const autoScroll = () => {
+      autoScrollRaf = null;
+      if (!started) return;
+      const vp = this.bodyViewportEl.getBoundingClientRect();
+      const top = Math.max(vp.top, 0);
+      const bottom = Math.min(vp.bottom, window.innerHeight);
+      const edge = 40;
+      let dy = 0;
+      if (lastY < top + edge) dy = -Math.ceil((top + edge - lastY) / 4);
+      else if (lastY > bottom - edge) dy = Math.ceil((lastY - (bottom - edge)) / 4);
+      if (dy !== 0) {
+        if (this.pageScroll) window.scrollBy(0, dy);
+        else this.bodyViewportEl.scrollTop += dy;
+        boundary = boundaryAt(lastY);
+        placeLine();
+      }
+      autoScrollRaf = requestAnimationFrame(autoScroll);
+    };
+    const onMove = (e: PointerEvent) => {
+      lastY = e.clientY;
+      if (!started) {
+        if (Math.abs(e.clientY - startY) < 4) return;
+        started = true;
+        this.rootEl.classList.add('st-row-dragging-active');
+        for (const el of sourceEls()) el.classList.add('st-row-drag-source');
+        ghost = document.createElement('div');
+        ghost.className = 'st-row-drag-ghost';
+        ghost.textContent = this.rowDragLabel(rows[fromIndex]!);
+        this.rootEl.appendChild(ghost);
+        line = document.createElement('div');
+        line.className = 'st-row-drop-line';
+        this.rootEl.appendChild(line);
+        autoScrollRaf = requestAnimationFrame(autoScroll);
+      }
+      if (ghost) {
+        ghost.style.left = `${e.clientX + 12}px`;
+        ghost.style.top = `${e.clientY - 14}px`;
+      }
+      boundary = boundaryAt(e.clientY);
+      placeLine();
+    };
+    const finish = (commit: boolean) => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onCancel);
+      window.removeEventListener('keydown', onKey, true);
+      if (autoScrollRaf !== null) cancelAnimationFrame(autoScrollRaf);
+      ghost?.remove();
+      line?.remove();
+      this.rootEl.classList.remove('st-row-dragging-active');
+      for (const el of sourceEls()) el.classList.remove('st-row-drag-source');
+      if (!commit || !started) return;
+      const toIndex = boundary > fromIndex ? boundary - 1 : boundary;
+      if (toIndex !== fromIndex) this.callbacks.onRowDragEnd(rowId, fromIndex, toIndex);
+      // The drag ends with a click on whatever is under the pointer: not a row click
+      this.suppressNextRowClick();
+    };
+    const onUp = () => finish(true);
+    const onCancel = () => finish(false);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      e.preventDefault();
+      e.stopPropagation();
+      finish(false);
+    };
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onCancel);
+    window.addEventListener('keydown', onKey, true);
+    handle.focus({ preventScroll: true });
+  }
+
+  /** Text of the drag ghost: the row's first value that has text. */
+  private rowDragLabel(node: RowNode<TData>): string {
+    const api = this.callbacks.getApi();
+    for (const col of this.callbacks.getDisplayedColumnsFlat()) {
+      if (col.isSelectionColumn || col.isDetailColumn) continue;
+      const text = getFormattedCellValue(node, col, getRawCellValue(node, col, api), api);
+      if (text) return text;
+    }
+    return this.t('rowDragHandle');
+  }
+
+  /**
+   * `animateRows`: where each rendered row is on screen before a render that can move rows
+   * (sort, filter, new data), keyed by row id. `null` when there is nothing to animate:
+   * scrolling, expanding, no rows, reduced motion, an open detail panel or an editor.
+   */
+  private captureRowPositions(mode: RenderBodyMode): Map<string, number> | null {
+    // A new render cancels the previous animations; rows were measured where they are now
+    for (const a of this.rowAnimations) a.cancel();
+    this.rowAnimations = [];
+    if (mode === 'scroll' || mode === 'expand' || this.rowPool.size === 0) return null;
+    if (!this.callbacks.isAnimateRows() || !this.overlayEl.hidden) return null;
+    if (this.callbacks.hasExpandedRows() || this.editingCell) return null;
+    if (typeof Element === 'undefined' || typeof Element.prototype.animate !== 'function') {
+      return null;
+    }
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return null;
+    const tops = new Map<string, number>();
+    for (const entry of this.rowPool.values()) {
+      const el = entry.centerEl ?? entry.leftEl ?? entry.rightEl;
+      if (el?.isConnected) tops.set(entry.rowId, el.getBoundingClientRect().top);
+    }
+    return tops.size > 0 ? tops : null;
+  }
+
+  /**
+   * Slides rows that moved from their old to their new place (all zones of a row together),
+   * and fades in rows that came into view, when some rows stayed (not a page change).
+   */
+  private animateRowMoves(from: Map<string, number>): void {
+    const maxShift = Math.max(this.bodyViewportEl.clientHeight, 400) * 1.5;
+    const moves: Array<[HTMLElement[], number]> = [];
+    const entering: HTMLElement[][] = [];
+    for (const entry of this.rowPool.values()) {
+      const el = entry.centerEl ?? entry.leftEl ?? entry.rightEl;
+      if (!el) continue;
+      const before = from.get(entry.rowId);
+      if (before === undefined) {
+        entering.push(entry.linkedRows);
+        continue;
+      }
+      const delta = before - el.getBoundingClientRect().top;
+      if (Math.abs(delta) >= 1 && Math.abs(delta) <= maxShift)
+        moves.push([entry.linkedRows, delta]);
+    }
+    // Nothing stayed in view (a page change, a new data set): no animation
+    if (entering.length > 0 && entering.length === this.rowPool.size) return;
+    const timing: KeyframeAnimationOptions = {
+      duration: 260,
+      easing: 'cubic-bezier(0.2, 0, 0, 1)',
+    };
+    for (const [els, delta] of moves) {
+      for (const el of els) {
+        this.rowAnimations.push(
+          el.animate(
+            [{ transform: `translateY(${delta}px)` }, { transform: 'translateY(0)' }],
+            timing,
+          ),
+        );
+      }
+    }
+    for (const els of entering) {
+      for (const el of els) {
+        this.rowAnimations.push(el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 220 }));
+      }
+    }
   }
 
   private createPooledRow(
@@ -3846,6 +4275,105 @@ export class DomRenderer<TData = Record<string, unknown>> {
     this.syncDetailPanelOffsets();
   }
 
+  /**
+   * `loadingSkeleton`: grey placeholder rows in every zone, shaped like the columns, while the
+   * first rows load. Hidden from screen readers, which get the "Loading…" text instead.
+   * `append` adds a few at the end of the rows instead (the next page of a cursor datasource).
+   */
+  private renderSkeletonRows(zones: ColumnZones<TData>, append = false): void {
+    this.removeSkeletonRows();
+    const viewportH = this.bodyViewportEl.clientHeight || 0;
+    const count = append
+      ? 3
+      : Math.min(14, Math.max(5, Math.ceil(viewportH / Math.max(1, this.rowHeightPx))));
+    const zoneEls: Array<[ResolvedColDef<TData, unknown>[], HTMLElement]> = [
+      [zones.left, this.bodyLeftEl],
+      [zones.center, this.bodyCenterInnerEl],
+      [zones.right, this.bodyRightEl],
+    ];
+    for (let r = 0; r < count; r++) {
+      for (const [cols, container] of zoneEls) {
+        if (cols.length === 0) continue;
+        const row = document.createElement('div');
+        row.className = 'st-row st-skeleton-row';
+        row.setAttribute('aria-hidden', 'true');
+        row.style.height = `${this.rowHeightPx}px`;
+        cols.forEach((col, i) => {
+          const cell = document.createElement('div');
+          cell.className = 'st-cell';
+          cell.style.width = `${col.width}px`;
+          if (!col.isSelectionColumn && !col.isDetailColumn) {
+            const bar = document.createElement('span');
+            bar.className = 'st-skeleton-bar';
+            // Varied widths look like text rather than a pattern
+            bar.style.width = `${40 + ((r * 7 + i * 13) % 45)}%`;
+            cell.appendChild(bar);
+          }
+          row.appendChild(cell);
+        });
+        container.appendChild(row);
+        this.skeletonEls.push(row);
+      }
+    }
+    if (!append) {
+      const sr = document.createElement('span');
+      sr.className = 'st-sr-only';
+      sr.textContent = this.t('loading');
+      this.bodyCenterInnerEl.appendChild(sr);
+      this.skeletonEls.push(sr);
+    }
+    this.surfaceEl.setAttribute('aria-busy', 'true');
+  }
+
+  private removeSkeletonRows(): void {
+    if (this.skeletonEls.length === 0) return;
+    for (const el of this.skeletonEls) el.remove();
+    this.skeletonEls = [];
+    this.surfaceEl.removeAttribute('aria-busy');
+  }
+
+  /** Cursor datasource: the progress bar while the next page loads. */
+  setLoadingMore(loading: boolean): void {
+    this.loadingBarEl.hidden = !loading;
+  }
+
+  /**
+   * Cursor datasource: a failed next page. The loaded rows stay; a bar at the bottom of the
+   * body says what went wrong and offers to try again. `null` removes it.
+   */
+  setLoadMoreError(message: string | null): void {
+    if (!message) {
+      this.loadMoreErrorEl?.remove();
+      this.loadMoreErrorEl = null;
+      return;
+    }
+    if (!this.loadMoreErrorEl) {
+      this.loadMoreErrorEl = document.createElement('div');
+      this.loadMoreErrorEl.className = 'st-load-more-error';
+      this.loadMoreErrorEl.setAttribute('role', 'alert');
+      this.surfaceEl.appendChild(this.loadMoreErrorEl);
+    }
+    const el = this.loadMoreErrorEl;
+    el.innerHTML = '';
+    const msg = document.createElement('span');
+    msg.textContent = message;
+    const retry = document.createElement('button');
+    retry.type = 'button';
+    retry.className = 'st-btn st-btn-primary';
+    retry.textContent = this.t('retry');
+    retry.addEventListener('click', () => {
+      this.setLoadMoreError(null);
+      this.callbacks.onRetryLoadMore();
+    });
+    el.append(msg, retry);
+    const offset = Math.max(
+      0,
+      this.surfaceEl.getBoundingClientRect().bottom -
+        this.bodyViewportEl.getBoundingClientRect().bottom,
+    );
+    el.style.bottom = `${Math.round(offset) + 10}px`;
+  }
+
   setLoadingState(loading: boolean): void {
     const rows = this.callbacks.getDisplayedRows();
     if (rows.length > 0 && !this.callbacks.getErrorMessage()) {
@@ -4527,6 +5055,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
   syncCellRange(): void {
     const b = this.callbacks.getCellRangeBounds();
     const multi = b && (b.bottom > b.top || b.right > b.left) ? b : null;
+    this.scheduleRangeSummary();
     if (!multi && !this.rootEl.classList.contains('st-has-cell-range')) return;
     this.rootEl.classList.toggle('st-has-cell-range', multi !== null);
     for (const entry of this.rowPool.values()) {
@@ -4550,6 +5079,62 @@ export class DomRenderer<TData = Record<string, unknown>> {
     }
   }
 
+  /** Updates the selection summary bar once per frame (a drag changes the range often). */
+  private scheduleRangeSummary(): void {
+    if (this.rangeSummaryRafId !== null) return;
+    if (typeof requestAnimationFrame === 'undefined') {
+      this.renderRangeSummary();
+      return;
+    }
+    this.rangeSummaryRafId = requestAnimationFrame(() => {
+      this.rangeSummaryRafId = null;
+      this.renderRangeSummary();
+    });
+  }
+
+  /** `cellSelectionSummary`: Sum · Avg · Min · Max · Count of the selected cells. */
+  private renderRangeSummary(): void {
+    if (this.destroyed) return;
+    const summary = this.callbacks.getCellRangeSummary();
+    if (!summary || summary.count === 0) {
+      if (this.rangeSummaryEl) this.rangeSummaryEl.hidden = true;
+      return;
+    }
+    if (!this.rangeSummaryEl) {
+      this.rangeSummaryEl = document.createElement('div');
+      this.rangeSummaryEl.className = 'st-range-summary';
+      this.surfaceEl.appendChild(this.rangeSummaryEl);
+    }
+    const el = this.rangeSummaryEl;
+    el.innerHTML = '';
+    const add = (label: string, value: string) => {
+      const part = document.createElement('span');
+      part.className = 'st-range-summary-item';
+      const l = document.createElement('span');
+      l.className = 'st-range-summary-label';
+      l.textContent = label;
+      const v = document.createElement('span');
+      v.className = 'st-range-summary-value';
+      v.textContent = value;
+      part.append(l, v);
+      el.appendChild(part);
+    };
+    const f = summary.formatted;
+    if (summary.numberCount > 0) {
+      add(this.t('selectionSum'), f.sum ?? '');
+      add(this.t('selectionAvg'), f.avg ?? '');
+      add(this.t('selectionMin'), f.min ?? '');
+      add(this.t('selectionMax'), f.max ?? '');
+    }
+    add(this.t('selectionCount'), String(summary.count));
+    // Above the pinned bottom rows and the horizontal scrollbar
+    const surfaceBottom = this.surfaceEl.getBoundingClientRect().bottom;
+    const bodyBottom = this.bodyViewportEl.getBoundingClientRect().bottom;
+    const offset = Math.max(0, surfaceBottom - bodyBottom);
+    el.style.bottom = `${Math.round(offset) + 10}px`;
+    el.hidden = false;
+  }
+
   /** Which center columns to render for a horizontal scroll offset (see `ColumnWindow`). */
   private computeColumnWindow(
     cols: ResolvedColDef<TData, unknown>[],
@@ -4557,7 +5142,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
   ): ColumnWindow {
     const all: ColumnWindow = { start: 0, end: cols.length, padLeft: 0, active: false };
     const cfg = this.callbacks.getVirtualizationConfig();
-    if (!cfg.enabled || !cfg.columns || this.columnWindowSuspended > 0) return all;
+    if (!cfg.enabled || !cfg.columns || this.columnWindowSuspended > 0 || this.cardMode) return all;
     if (cols.length < MIN_COLUMNS_TO_WINDOW || this.callbacks.hasAutoHeightColumns()) return all;
     const viewport = this.bodyCenterEl.clientWidth;
     if (viewport <= 0) return all;
@@ -4723,6 +5308,11 @@ export class DomRenderer<TData = Record<string, unknown>> {
     this.renderBodyAt(nextTop, 'scroll');
   }
 
+  /** Scrolls the body back to the first row (not the page in page-scroll mode). */
+  resetBodyScroll(): void {
+    if (!this.pageScroll) this.bodyViewportEl.scrollTop = 0;
+  }
+
   /** Renders the body for an explicit scroll offset (the DOM may not report it yet). */
   private renderBodyAt(scrollTop: number, mode: RenderBodyMode = 'scroll'): void {
     this.pendingScrollTop = scrollTop;
@@ -4777,7 +5367,46 @@ export class DomRenderer<TData = Record<string, unknown>> {
       this.appliedCellClasses.delete(cell);
     }
 
+    // ColDef.cellTone: the value's color (a dot marker with cellToneStyle 'dot')
+    const tone =
+      typeof col.cellTone === 'function'
+        ? col.cellTone({
+            value: rawValue,
+            formattedValue,
+            data: node.data,
+            node,
+            colDef: col,
+            api,
+          })
+        : col.cellTone;
+    if (tone) {
+      cell.dataset.stTone = tone;
+      if (col.cellToneStyle === 'dot') cell.dataset.stToneStyle = 'dot';
+      else delete cell.dataset.stToneStyle;
+    } else if (cell.dataset.stTone !== undefined) {
+      delete cell.dataset.stTone;
+      delete cell.dataset.stToneStyle;
+    }
+
     cell.classList.toggle('st-tree-cell', isTreeCell);
+
+    // cardLayout: which cell is the title, which are left out, and a real label per field
+    if (this.cardMode) {
+      const role = this.cardRole(col);
+      cell.classList.toggle('st-card-title', role === 'title');
+      cell.classList.toggle('st-card-hidden', role === 'hidden');
+      if (role === 'field' && !cell.querySelector(':scope > .st-card-label')) {
+        const label = document.createElement('span');
+        label.className = 'st-card-label';
+        label.textContent = col.headerName;
+        cell.prepend(label);
+      }
+    }
+
+    // ColDef.rowDrag: a grip that drags the row to another place (Alt+Arrow keys too)
+    if (col.rowDrag && !node.isGroupRow && !cell.querySelector(':scope > .st-row-drag-handle')) {
+      cell.prepend(this.createRowDragHandle(node.id));
+    }
 
     const displayText =
       isTreeCell && node.isGroupRow && !formattedValue ? (node.treeGroupKey ?? '') : formattedValue;
@@ -5305,6 +5934,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
         }
       }
     }
+    if (this.handleRowDragKeys(event)) return;
     if (this.handleRowLinkKeys(event)) return;
     if (this.handleActionCellKeys(event)) return;
     if (this.handleCheckboxCellKeys(event)) return;
@@ -5421,8 +6051,39 @@ export class DomRenderer<TData = Record<string, unknown>> {
       this.ensureColumnRendered(pos.colIndex);
       target = query();
     }
+    // Cards: fields left out of the card are skipped (in the direction of travel); past the
+    // last shown field, focus stays where it is
+    if (
+      target &&
+      this.cardMode &&
+      pos.rowIndex >= 0 &&
+      target.classList.contains('st-card-hidden')
+    ) {
+      const dir = pos.colIndex >= this.lastFocusedColIndex ? 1 : -1;
+      const count = this.callbacks.getDisplayedColumnsFlat().length;
+      let found: HTMLElement | null = null;
+      for (let c = pos.colIndex + dir; c >= 0 && c < count; c += dir) {
+        const el = this.surfaceEl.querySelector<HTMLElement>(
+          `[data-st-row-index="${pos.rowIndex}"][data-st-col-index="${c}"]`,
+        );
+        if (el && !el.classList.contains('st-card-hidden')) {
+          found = el;
+          pos = { rowIndex: pos.rowIndex, colIndex: c };
+          break;
+        }
+      }
+      if (!found) {
+        pos = { rowIndex: pos.rowIndex, colIndex: this.lastFocusedColIndex };
+        found = this.surfaceEl.querySelector<HTMLElement>(
+          `[data-st-row-index="${pos.rowIndex}"][data-st-col-index="${pos.colIndex}"]`,
+        );
+      }
+      target = found;
+      this.keyboardNav.setPosition(pos);
+    }
     // Only move the tab stop once there is a target, so the grid always keeps one
     if (!target) return;
+    if (pos.rowIndex >= 0) this.lastFocusedColIndex = pos.colIndex;
     for (const prev of this.surfaceEl.querySelectorAll<HTMLElement>('[tabindex="0"]')) {
       prev.tabIndex = -1;
     }
@@ -5598,6 +6259,11 @@ export class DomRenderer<TData = Record<string, unknown>> {
     title.textContent = col.headerName;
     wrap.appendChild(title);
 
+    const insights = this.callbacks.getColumnInsights(col.colId);
+    if (insights && insights.rowCount > 0) {
+      wrap.appendChild(this.createColumnInsights(insights));
+    }
+
     const addItem = (
       label: string,
       onClick: () => void,
@@ -5701,6 +6367,41 @@ export class DomRenderer<TData = Record<string, unknown>> {
     }
 
     this.openPopover(trigger, wrap);
+  }
+
+  /** The column summary at the top of the column menu (`columnMenuInsights`). */
+  private createColumnInsights(insights: ColumnInsights): HTMLElement {
+    const box = document.createElement('div');
+    box.className = 'st-column-insights';
+    box.setAttribute('role', 'group');
+    box.setAttribute('aria-label', this.t('insightsLabel'));
+    const line = (parts: string[]) => {
+      const p = document.createElement('div');
+      p.className = 'st-column-insights-line';
+      p.textContent = parts.join(' · ');
+      box.appendChild(p);
+    };
+    const counts = [
+      this.t('insightsValues', { count: insights.rowCount - insights.emptyCount }),
+      this.t('insightsDistinct', { count: insights.distinctCount }),
+    ];
+    if (insights.emptyCount > 0) {
+      counts.push(this.t('insightsEmpty', { count: insights.emptyCount }));
+    }
+    line(counts);
+    if (insights.min !== undefined && insights.max !== undefined) {
+      const range = [`${this.t('insightsMin')} ${insights.min}`];
+      if (insights.avg !== undefined) range.push(`${this.t('insightsAvg')} ${insights.avg}`);
+      range.push(`${this.t('insightsMax')} ${insights.max}`);
+      line(range);
+    }
+    if (insights.filtered) {
+      const note = document.createElement('div');
+      note.className = 'st-column-insights-note';
+      note.textContent = this.t('insightsFiltered');
+      box.appendChild(note);
+    }
+    return box;
   }
 
   private openFilterPopover(col: ResolvedColDef<TData, unknown>, trigger: HTMLElement): void {
@@ -6007,6 +6708,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
     this.editingCell?.suspend();
     if (this.scrollRafId !== null) cancelAnimationFrame(this.scrollRafId);
     if (this.nearEndRafId !== null) cancelAnimationFrame(this.nearEndRafId);
+    if (this.rangeSummaryRafId !== null) cancelAnimationFrame(this.rangeSummaryRafId);
     if (this.hScrollLeaderTimer !== null) clearTimeout(this.hScrollLeaderTimer);
     if (this.searchDebounceTimer) clearTimeout(this.searchDebounceTimer);
     for (const timer of this.floatingDebounceTimers.values()) clearTimeout(timer);
