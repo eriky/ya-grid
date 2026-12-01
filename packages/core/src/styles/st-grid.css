@@ -1596,6 +1596,25 @@
     font-size: 12px;
   }
 
+  /* Cursor datasource: a later page failed to load */
+  .st-load-more-error {
+    position: absolute;
+    left: 50%;
+    z-index: 7;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    max-width: calc(100% - 28px);
+    padding: 6px 6px 6px 14px;
+    transform: translateX(-50%);
+    border: 1px solid color-mix(in srgb, var(--st-danger) 45%, var(--st-border-strong));
+    border-radius: 999px;
+    background-color: var(--st-surface-elevated);
+    box-shadow: 0 4px 14px var(--st-shadow-color);
+    color: var(--st-text-primary);
+    font-size: 12.5px;
+  }
+
   /* loadingSkeleton: placeholder rows while the first rows load */
   .st-row.st-skeleton-row {
     background-color: var(--st-row-odd);

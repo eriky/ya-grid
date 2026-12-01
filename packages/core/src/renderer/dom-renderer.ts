@@ -215,6 +215,8 @@ export interface RendererCallbacks<TData> {
   onVisibleRowsEnd: (lastVisibleRowIndex: number, rowCount: number) => void;
   /** Whether anything listens to `onVisibleRowsEnd` (skips the check when not). */
   wantsVisibleRowsEnd: () => boolean;
+  /** Cursor datasource: try loading the next page again after it failed. */
+  onRetryLoadMore: () => void;
   /** `loadingSkeleton`: placeholder rows instead of the "Loading…" text. */
   isLoadingSkeleton: () => boolean;
   /** Totals of the selected block of cells, or null for no summary bar. */
@@ -527,6 +529,8 @@ export class DomRenderer<TData = Record<string, unknown>> {
   /** `cellSelectionSummary` bar, created on first use. */
   private rangeSummaryEl: HTMLDivElement | null = null;
   private rangeSummaryRafId: number | null = null;
+  /** Cursor datasource: the "could not load more" bar. */
+  private loadMoreErrorEl: HTMLDivElement | null = null;
   /** Placeholder rows shown while loading (`loadingSkeleton`). */
   private skeletonEls: HTMLElement[] = [];
   /** Cell the open context menu belongs to (focus returns there). */
@@ -3925,6 +3929,48 @@ export class DomRenderer<TData = Record<string, unknown>> {
     this.surfaceEl.removeAttribute('aria-busy');
   }
 
+  /** Cursor datasource: the progress bar while the next page loads. */
+  setLoadingMore(loading: boolean): void {
+    this.loadingBarEl.hidden = !loading;
+  }
+
+  /**
+   * Cursor datasource: a failed next page. The loaded rows stay; a bar at the bottom of the
+   * body says what went wrong and offers to try again. `null` removes it.
+   */
+  setLoadMoreError(message: string | null): void {
+    if (!message) {
+      this.loadMoreErrorEl?.remove();
+      this.loadMoreErrorEl = null;
+      return;
+    }
+    if (!this.loadMoreErrorEl) {
+      this.loadMoreErrorEl = document.createElement('div');
+      this.loadMoreErrorEl.className = 'st-load-more-error';
+      this.loadMoreErrorEl.setAttribute('role', 'alert');
+      this.surfaceEl.appendChild(this.loadMoreErrorEl);
+    }
+    const el = this.loadMoreErrorEl;
+    el.innerHTML = '';
+    const msg = document.createElement('span');
+    msg.textContent = message;
+    const retry = document.createElement('button');
+    retry.type = 'button';
+    retry.className = 'st-btn st-btn-primary';
+    retry.textContent = this.t('retry');
+    retry.addEventListener('click', () => {
+      this.setLoadMoreError(null);
+      this.callbacks.onRetryLoadMore();
+    });
+    el.append(msg, retry);
+    const offset = Math.max(
+      0,
+      this.surfaceEl.getBoundingClientRect().bottom -
+        this.bodyViewportEl.getBoundingClientRect().bottom,
+    );
+    el.style.bottom = `${Math.round(offset) + 10}px`;
+  }
+
   setLoadingState(loading: boolean): void {
     const rows = this.callbacks.getDisplayedRows();
     if (rows.length > 0 && !this.callbacks.getErrorMessage()) {
@@ -4857,6 +4903,11 @@ export class DomRenderer<TData = Record<string, unknown>> {
       this.bodyViewportEl.scrollTop = nextTop;
     }
     this.renderBodyAt(nextTop, 'scroll');
+  }
+
+  /** Scrolls the body back to the first row (not the page in page-scroll mode). */
+  resetBodyScroll(): void {
+    if (!this.pageScroll) this.bodyViewportEl.scrollTop = 0;
   }
 
   /** Renders the body for an explicit scroll offset (the DOM may not report it yet). */

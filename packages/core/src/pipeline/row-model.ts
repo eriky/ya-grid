@@ -166,6 +166,45 @@ export class RowModel<TData = Record<string, unknown>> {
     this.searchSyntax = enabled;
   }
 
+  /**
+   * Adds the next page of a cursor datasource after the rows loaded so far. Without
+   * `getRowId`, ids continue from the loaded row count.
+   */
+  appendServerRows(
+    rows: TData[],
+    getRowId?: (params: { data: TData; index: number }) => string,
+    selectedIds?: ReadonlySet<string>,
+    distinctValues?: Record<string, string[]>,
+  ): void {
+    if (distinctValues) {
+      this.serverDistinctValues = { ...this.serverDistinctValues, ...distinctValues };
+    }
+    const offset = this.allNodes.length;
+    const next = [...this.allNodes];
+    rows.forEach((data, index) => {
+      const globalIdx = offset + index;
+      const id = getRowId ? String(getRowId({ data, index: globalIdx })) : String(globalIdx);
+      // A row the server sends again (it moved past the cursor) is not listed twice
+      if (this.nodeById.has(id)) return;
+      const node: RowNode<TData> = {
+        id,
+        data,
+        sourceIndex: globalIdx,
+        rowIndex: next.length,
+        selected: selectedIds ? selectedIds.has(id) : false,
+      };
+      next.push(node);
+      this.nodeById.set(id, node);
+    });
+    this.allNodes = next;
+    this.serverTotalRows = next.length;
+    this.distinctCache.clear();
+    this.filteredNodes = next;
+    this.realFilteredNodes = next;
+    this.sortedNodes = next;
+    this.displayedNodes = next;
+  }
+
   configurePagination(enabled: boolean, pageSize: number): void {
     this.paginationEnabled = enabled;
     this.pageSize = Math.max(1, pageSize);

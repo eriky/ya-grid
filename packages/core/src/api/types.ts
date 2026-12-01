@@ -717,6 +717,39 @@ export interface ServerSideDatasource<TData = Record<string, unknown>> {
   getRows: (request: ServerSideGetRowsRequest) => Promise<ServerSideGetRowsResult<TData>>;
 }
 
+/** Request of `CursorDatasource.getRowsAfter`: the next rows after `cursor`. */
+export interface CursorGetRowsRequest {
+  /** `null` for the first page, else the `nextCursor` of the previous page. */
+  cursor: string | null;
+  /** Rows to ask for (`paginationPageSize`, default 50). */
+  pageSize: number;
+  sortModel: SortModelItem[];
+  filterModel: FilterModel;
+  quickFilterText: string;
+  /** Aborted when the rows are no longer wanted (a sort or filter change). */
+  signal: AbortSignal;
+}
+
+export interface CursorGetRowsResult<TData = Record<string, unknown>> {
+  rows: TData[];
+  /** Cursor of the page after this one; `null` or left out at the end. */
+  nextCursor?: string | null;
+  /** Whether more rows follow; defaults to whether `nextCursor` is set. */
+  hasMore?: boolean;
+  distinctValues?: Record<string, string[]>;
+}
+
+/**
+ * A server that pages with cursors ("the next 50 after this one") instead of offsets. Pass
+ * it as `serverSideDatasource` (with `rowModelType: 'serverSide'`): the grid loads the first
+ * page, and the next one as the user scrolls near the end (infinite scroll). Sorting,
+ * filtering and the global search are the server's, as with `getRows`; a change starts over
+ * from the first page. `pagination` does not apply.
+ */
+export interface CursorDatasource<TData = Record<string, unknown>> {
+  getRowsAfter: (request: CursorGetRowsRequest) => Promise<CursorGetRowsResult<TData>>;
+}
+
 /** Reusable column preset merged between `defaultColDef` and an individual `ColDef`. */
 export type ColumnTypeDef<TData = Record<string, unknown>> = Partial<ColDef<TData, any>>;
 
@@ -1078,7 +1111,7 @@ export interface GridOptions<TData = Record<string, unknown>> {
 
   // Row model & Server-side data source
   rowModelType?: RowModelType;
-  serverSideDatasource?: ServerSideDatasource<TData> | null;
+  serverSideDatasource?: ServerSideDatasource<TData> | CursorDatasource<TData> | null;
 
   // Master-Detail
   masterDetail?: boolean;
@@ -1484,7 +1517,9 @@ export interface GridApi<TData = Record<string, unknown>> {
   exportDataAsCsv: (params?: CsvExportParams) => void;
 
   // Server-Side Data Source
-  setServerSideDatasource: (datasource: ServerSideDatasource<TData> | null) => void;
+  setServerSideDatasource: (
+    datasource: ServerSideDatasource<TData> | CursorDatasource<TData> | null,
+  ) => void;
   refreshServerSide: () => void;
 
   // Master-Detail
