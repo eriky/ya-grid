@@ -898,6 +898,12 @@ export interface ColDef<TData = Record<string, unknown>, TValue = unknown> {
   /** Leaves this column out of the cards of `cardLayout`. */
   cardHidden?: boolean;
   /**
+   * The column's place in a card (`cardLayout`): `'image'` is the card's picture on the
+   * left (set by `imageColumn`), `'actions'` puts its buttons at the bottom (set by
+   * `actionsColumn`), `'title'` makes it the card's title instead of the first column.
+   */
+  cardRole?: 'image' | 'title' | 'actions';
+  /**
    * Text shown when the pointer rests on a cell: `true` shows the cell's formatted value, a
    * function returns the text (nothing for no tooltip). Without it, cells whose text is cut
    * off show their full text (see `GridOptions.truncatedTextTooltip`). A native `title`, so

@@ -941,6 +941,7 @@ export function actionsColumn<TData = Record<string, unknown>>(
     searchable: false,
     editable: false,
     suppressCsvExport: true,
+    cardRole: 'actions',
     align,
     valueFormatter: () => '',
     cellRenderer: renderer,
@@ -1060,10 +1061,177 @@ export function relativeTimeColumn<TData = Record<string, unknown>>(
   };
 }
 
+/** http(s), data:image and relative URLs; never javascript: or other schemes. */
+function isSafeImageUrl(url: string): boolean {
+  const trimmed = url.trim();
+  const scheme = /^([a-z][a-z0-9+.-]*):/i.exec(trimmed)?.[1]?.toLowerCase();
+  if (!scheme) return true;
+  return scheme === 'http' || scheme === 'https' || /^data:image\//i.test(trimmed);
+}
+
+export interface ImageColumnOptions<TData = Record<string, unknown>> {
+  /** Image size in px (default 48 × 48). Give rows room with `rowHeight` (e.g. 64). */
+  width?: number;
+  height?: number;
+  /** `'rounded'` (default), `'circle'` (avatars) or `'square'`. */
+  shape?: 'rounded' | 'circle' | 'square';
+  /** How the image fills its box: `'cover'` (default, crops) or `'contain'` (letterboxes). */
+  fit?: 'cover' | 'contain';
+  /**
+   * Text alternative for screen readers, from the row, e.g. `(data) => data.name`. Without
+   * it the image is decorative (`alt=""`), which suits a thumbnail next to the name.
+   */
+  alt?: (data: TData) => string;
+  /** URL from the row when the column's value isn't the URL, e.g. `(data) => data.images[0]`. */
+  src?: (data: TData) => string | null | undefined;
+}
+
+/**
+ * Thumbnails: the column's value (or `src`) as a lazily loaded image of a fixed size, with a
+ * neutral placeholder while loading, for a missing URL and when the image fails to load.
+ * Not sortable, filtered or searched (the URL isn't meaningful text); CSV export keeps the
+ * URL.
+ *
+ * ```ts
+ * { field: 'imageUrl', headerName: '', ...imageColumn({ alt: (p) => p.name }), width: 72 }
+ * ```
+ */
+export function imageColumn<TData = Record<string, unknown>>(
+  options: ImageColumnOptions<TData> = {},
+): Partial<ColDef<TData, unknown>> {
+  const { width = 48, height = 48, shape = 'rounded', fit = 'cover', alt, src } = options;
+  const renderer = markVanillaRenderer<TData, unknown>(
+    ({ value, data }: CellRendererParams<TData, unknown>) => {
+      const box = document.createElement('span');
+      box.className = 'st-image';
+      box.dataset.shape = shape;
+      box.style.width = `${width}px`;
+      box.style.height = `${height}px`;
+      const url = src ? src(data) : typeof value === 'string' ? value : null;
+      if (!url || !isSafeImageUrl(url)) {
+        box.classList.add('st-image-empty');
+        return box;
+      }
+      const img = document.createElement('img');
+      img.loading = 'lazy';
+      img.decoding = 'async';
+      img.width = width;
+      img.height = height;
+      img.alt = alt ? alt(data) : '';
+      img.style.objectFit = fit;
+      img.addEventListener('error', () => {
+        img.remove();
+        box.classList.add('st-image-empty');
+      });
+      img.src = url;
+      box.appendChild(img);
+      return box;
+    },
+  );
+  return {
+    cellRenderer: renderer,
+    sortable: false,
+    filter: false,
+    searchable: false,
+    resizable: false,
+    width: width + 24,
+    cardRole: 'image',
+  };
+}
+
+export interface RatingColumnOptions<TData = Record<string, unknown>> {
+  /** Highest rating (default 5). */
+  max?: number;
+  /** Number of reviews from the row, shown as "(1,284)" after the stars. */
+  count?: (data: TData) => number | null | undefined;
+  /** Show the rating as a number before the stars, e.g. "4.6" (default `true`). */
+  showValue?: boolean;
+  /** BCP 47 locale for the numbers (default `'en-US'`). */
+  locale?: string;
+}
+
+/**
+ * Star ratings: the value (e.g. 4.6) as filled and partly filled stars, with the number and
+ * an optional review count, read out as "4.6 out of 5, 1,284 reviews". Sorts and filters as
+ * a number; search, copy and CSV use "4.6 (1,284)".
+ *
+ * ```ts
+ * { field: 'rating', ...ratingColumn({ count: (p) => p.reviews }) }
+ * ```
+ */
+export function ratingColumn<TData = Record<string, unknown>>(
+  options: RatingColumnOptions<TData> = {},
+): Partial<ColDef<TData, unknown>> {
+  const { max = 5, count, showValue = true, locale = 'en-US' } = options;
+  const one = new Intl.NumberFormat(locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+  const whole = new Intl.NumberFormat(locale);
+  const toRating = (value: unknown): number | null => {
+    const n = typeof value === 'number' ? value : Number(value);
+    return value === null || value === undefined || value === '' || !Number.isFinite(n)
+      ? null
+      : Math.max(0, Math.min(max, n));
+  };
+  const text = (value: unknown, data: TData | undefined) => {
+    const r = toRating(value);
+    if (r === null) return '';
+    const c = count && data ? count(data) : null;
+    return c === null || c === undefined ? one.format(r) : `${one.format(r)} (${whole.format(c)})`;
+  };
+  const renderer = markVanillaRenderer<TData, unknown>(
+    ({ value, data }: CellRendererParams<TData, unknown>) => {
+      const r = toRating(value);
+      if (r === null) return '';
+      const c = count ? count(data) : null;
+      const wrap = document.createElement('span');
+      wrap.className = 'st-rating';
+      wrap.setAttribute('role', 'img');
+      wrap.setAttribute(
+        'aria-label',
+        `${one.format(r)} out of ${max}${
+          c === null || c === undefined
+            ? ''
+            : `, ${whole.format(c)} ${c === 1 ? 'review' : 'reviews'}`
+        }`,
+      );
+      if (showValue) {
+        const v = document.createElement('span');
+        v.className = 'st-rating-value';
+        v.setAttribute('aria-hidden', 'true');
+        v.textContent = one.format(r);
+        wrap.appendChild(v);
+      }
+      const stars = document.createElement('span');
+      stars.className = 'st-rating-stars';
+      stars.setAttribute('aria-hidden', 'true');
+      // Empty stars, with filled stars on top clipped to the rating
+      stars.style.setProperty('--st-rating-fill', `${Math.round((r / max) * 10000) / 100}%`);
+      stars.textContent = '★'.repeat(max);
+      stars.dataset.stars = stars.textContent;
+      wrap.appendChild(stars);
+      if (c !== null && c !== undefined) {
+        const n = document.createElement('span');
+        n.className = 'st-rating-count';
+        n.setAttribute('aria-hidden', 'true');
+        n.textContent = `(${whole.format(c)})`;
+        wrap.appendChild(n);
+      }
+      return wrap;
+    },
+  );
+  return {
+    dataType: 'number',
+    filter: 'number',
+    cellRenderer: renderer,
+    valueFormatter: ({ value, data }) => text(value, data),
+    getQuickFilterText: ({ value, data }) => text(value, data),
+    width: count ? 170 : 130,
+  };
+}
+
 /**
  * Convenience map of default built-in column presets ready to pass into `GridOptions.columnTypes`:
- * `currency`, `accounting`, `percent`, `bar`, `badge`, `boolean`, `sparkline` and
- * `relativeTime`.
+ * `currency`, `accounting`, `percent`, `bar`, `badge`, `boolean`, `sparkline`,
+ * `relativeTime`, `image` and `rating`.
  */
 export function createBuiltInColumnTypes<TData = Record<string, unknown>>(): Record<
   string,
@@ -1078,5 +1246,7 @@ export function createBuiltInColumnTypes<TData = Record<string, unknown>>(): Rec
     boolean: booleanColumn<TData>(),
     sparkline: sparklineColumn<TData>(),
     relativeTime: relativeTimeColumn<TData>(),
+    image: imageColumn<TData>(),
+    rating: ratingColumn<TData>(),
   };
 }

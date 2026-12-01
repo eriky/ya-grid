@@ -3074,28 +3074,69 @@ export class DomRenderer<TData = Record<string, unknown>> {
     return true;
   }
 
-  /** The data columns of a card, in order: the title first, then the fields. */
-  private cardColumns(): ResolvedColDef<TData, unknown>[] {
+  /**
+   * The parts of a card: its picture (`cardRole: 'image'`), title (`cardRole: 'title'`, else
+   * the first column), up to `fields` more columns, and the buttons (`cardRole: 'actions'`).
+   */
+  private cardParts(): {
+    image: ResolvedColDef<TData, unknown> | null;
+    title: ResolvedColDef<TData, unknown> | null;
+    fields: ResolvedColDef<TData, unknown>[];
+    actions: ResolvedColDef<TData, unknown> | null;
+  } {
     const cfg = this.callbacks.getCardLayoutConfig();
-    const fields = cfg?.fields ?? 5;
-    return this.callbacks
+    const max = cfg?.fields ?? 5;
+    const cols = this.callbacks
       .getDisplayedColumnsFlat()
-      .filter((c) => !c.isSelectionColumn && !c.isDetailColumn && !c.cardHidden)
-      .slice(0, fields + 1);
+      .filter((c) => !c.isSelectionColumn && !c.isDetailColumn && !c.cardHidden);
+    const image = cols.find((c) => c.cardRole === 'image') ?? null;
+    const actions = cols.find((c) => c.cardRole === 'actions') ?? null;
+    const rest = cols.filter((c) => c !== image && c !== actions);
+    const title = rest.find((c) => c.cardRole === 'title') ?? rest[0] ?? null;
+    const fields = rest.filter((c) => c !== title).slice(0, max);
+    return { image, title, fields, actions };
   }
 
-  private cardRole(col: ResolvedColDef<TData, unknown>): 'title' | 'field' | 'hidden' | 'system' {
+  private cardRole(
+    col: ResolvedColDef<TData, unknown>,
+  ): 'title' | 'field' | 'image' | 'actions' | 'hidden' | 'system' {
     if (col.isSelectionColumn || col.isDetailColumn) return 'system';
-    const cols = this.cardColumns();
-    const i = cols.indexOf(col);
-    if (i < 0) return 'hidden';
-    return i === 0 ? 'title' : 'field';
+    const parts = this.cardParts();
+    if (col === parts.image) return 'image';
+    if (col === parts.actions) return 'actions';
+    if (col === parts.title) return 'title';
+    return parts.fields.includes(col) ? 'field' : 'hidden';
   }
 
-  /** Card height: padding, a title line and one line per field. */
+  /** A column shows two lines in a card when it has a subtitle below its value. */
+  private isTwoLineCardCell(col: ResolvedColDef<TData, unknown>): boolean {
+    return Boolean(col.cellSubtitle) && col.cellSubtitlePosition === 'below';
+  }
+
+  /**
+   * Card height, the same for every card (virtual scrolling needs that): padding, the
+   * title, the fields (two lines for a subtitle below), the buttons, and at least the
+   * picture.
+   */
   private cardHeightPx(): number {
-    const fields = Math.max(0, this.cardColumns().length - 1);
-    return 20 + 26 + fields * 24;
+    const { image, title, fields, actions } = this.cardParts();
+    let lines = 0;
+    let h = 20;
+    if (title) {
+      h += this.isTwoLineCardCell(title) ? 44 : 26;
+      lines++;
+    }
+    for (const f of fields) {
+      h += this.isTwoLineCardCell(f) ? 40 : 24;
+      lines++;
+    }
+    if (actions) {
+      h += 40;
+      lines++;
+    }
+    this.rootEl.style.setProperty('--st-card-lines', String(Math.max(1, lines)));
+    this.rootEl.classList.toggle('st-card-has-image', image !== null);
+    return image ? Math.max(h, 20 + 76) : h;
   }
 
   /** `cardLayout`: "Sort by" (the header is hidden) above the cards. */
@@ -5394,6 +5435,9 @@ export class DomRenderer<TData = Record<string, unknown>> {
     if (this.cardMode) {
       const role = this.cardRole(col);
       cell.classList.toggle('st-card-title', role === 'title');
+      cell.classList.toggle('st-card-image', role === 'image');
+      cell.classList.toggle('st-card-actions', role === 'actions');
+      cell.classList.toggle('st-card-two-line', role !== 'system' && this.isTwoLineCardCell(col));
       cell.classList.toggle('st-card-hidden', role === 'hidden');
       if (role === 'field' && !cell.querySelector(':scope > .st-card-label')) {
         const label = document.createElement('span');

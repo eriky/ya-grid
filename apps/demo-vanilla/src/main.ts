@@ -93,7 +93,7 @@ app.innerHTML = `
   <main style="max-width: 1460px; margin: clamp(12px, 2.5vw, 24px) auto; padding: 0 clamp(12px, 2.5vw, 20px);">
     <header class="demo-page-header">
       <h1>Stramien — Vanilla TypeScript Playground</h1>
-      <p>One grid library, six demos. Each tab shows a different side of it.</p>
+      <p>One grid library, seven demos. Each tab shows a different side of it.</p>
     </header>
     <div class="demo-tabs" role="tablist" aria-label="Demos" id="demoTabs"></div>
     <div id="tab-employees" role="tabpanel" aria-labelledby="tab-btn-employees">

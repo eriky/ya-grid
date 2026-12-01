@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **`imageColumn()`:** thumbnails from a URL column, lazily loaded at a fixed size, with a placeholder while loading, for missing URLs and failed loads. Only http(s), relative and `data:image` URLs load.
+- **`ratingColumn()`:** star ratings, partly filled, with the value and an optional review count ("4.6 ★★★★★ (1,284)"), read as "4.6 out of 5, 1,284 reviews". Sorts and filters as a number.
+- **Card pictures and buttons:** in `cardLayout`, an image column is the card's picture on the left and an actions column its buttons at the bottom (`ColDef.cardRole`). Fields with a subtitle below get two lines in a card.
+- **Demos:** a Products tab: a store catalogue with thumbnails, sale prices, ratings with review counts, stock levels, Add to cart, and product cards on phones.
+
 ## [0.17.0] - 2026-12-01
 
 ### Added

@@ -795,3 +795,22 @@ serverSideDatasource: {
 ```
 
 The grid loads the first page (with placeholder rows), and the next one when the user scrolls near the end, until `nextCursor` is `null` (or `hasMore: false`). A page shorter than the screen loads the next one straight away. Sorting, filtering and searching are the server's: a change aborts the running request and starts over from the first page, at the top. When a later page fails, the loaded rows stay and a bar offers to try again; a failed first page shows the error with a Retry button. `pagination` doesn't apply.
+
+## 30. Thumbnails and Star Ratings
+
+Two presets for catalogues, media libraries and the like:
+
+```ts
+rowHeight: 64,
+columnDefs: [
+  { field: 'imageUrl', headerName: '', ...imageColumn({ width: 48, height: 48 }) },
+  { field: 'name', cellSubtitle: ({ data }) => data.brand, cellSubtitlePosition: 'below' },
+  { field: 'rating', ...ratingColumn({ count: (p) => p.reviews }) },
+],
+```
+
+**`imageColumn({ width, height, shape, fit, alt, src })`** shows the column's value (or `src(data)`) as a lazily loaded image of a fixed size (48 × 48 by default; give rows room with `rowHeight`), with a neutral placeholder while it loads, for a missing URL and when it fails to load. `shape` is `'rounded'`, `'circle'` (avatars) or `'square'`. Without `alt` the image is decorative, which suits a thumbnail next to the name; pass `alt: (data) => data.name` when the picture says something the row doesn't. Only http(s), relative and `data:image` URLs load. The column isn't sorted, filtered or searched; CSV export keeps the URL.
+
+**`ratingColumn({ max, count, showValue, locale })`** draws the value as stars, partly filled for 4.6, with the number before them and the review count after: **4.6 ★★★★★ (1,284)**. Screen readers hear "4.6 out of 5, 1,284 reviews". It sorts and filters as a number; search, copy and CSV use "4.6 (1,284)", so `rating>=4.5` works in the search box.
+
+In cards (`cardLayout`), an image column becomes the card's picture on the left and an `actionsColumn` its buttons at the bottom (`ColDef.cardRole: 'image' | 'actions' | 'title'` sets this for any column).

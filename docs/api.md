@@ -197,6 +197,7 @@ interface ColGroupDef<TData> {
 | `cellToneStyle` | `'text' \| 'dot'` | `'text'` colors the value; `'dot'` puts a shaped marker before it. |
 | `rowDrag` | `boolean` | A grip that drags the row to another place (Alt+↑/↓ with the keyboard). |
 | `cardHidden` | `boolean` | Leaves the column out of the cards of `cardLayout`. |
+| `cardRole` | `'image' \| 'title' \| 'actions'` | The column's place in a card: the picture on the left, the title, or the buttons at the bottom. Set by `imageColumn` and `actionsColumn`. |
 | `tooltip` | `boolean \| ({ value, formattedValue, data, node, colDef, api }) => string \| undefined` | Hover text for the cell: `true` shows the formatted value, a function returns the text. A native `title` (mouse only). |
 | `enableCellChangeFlash` | `boolean` | Per-column override for live cell change flashing. |
 | `rowGroup` | `boolean` | Groups the rows by this column's values (see [Row Grouping](#row-grouping)). Rows are grouped by the column's displayed text; empty values form one `(Blank)` group. |

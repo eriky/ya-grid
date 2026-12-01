@@ -1654,12 +1654,15 @@
     width: 100% !important;
   }
 
+  /*
+   * A card is a grid: the picture on the left over all lines, then the checkbox, title and
+   * expand toggle on the first line, a line per field, and the buttons at the bottom.
+   */
   .st-grid.st-card-layout .st-body-viewport .st-row {
     display: grid;
-    grid-template-columns: auto minmax(0, 1fr) auto;
-    grid-auto-rows: 24px;
+    grid-template-columns: [media] auto [sel] auto [main] minmax(0, 1fr) [tail] auto;
+    grid-template-rows: repeat(var(--st-card-lines, 1), auto);
     align-content: start;
-    column-gap: 8px;
     height: var(--st-card-height);
     min-height: var(--st-card-height);
     padding: 10px 14px;
@@ -1668,7 +1671,7 @@
   }
 
   .st-grid.st-card-layout .st-body-viewport .st-cell {
-    grid-column: 1 / -1;
+    grid-column: sel / -1;
     /* biome-ignore lint/complexity/noImportantStyles: overrides the inline column width */
     width: auto !important;
     height: 24px;
@@ -1682,33 +1685,67 @@
     display: none;
   }
 
-  /* The title on the first line, with the checkbox and expand toggle beside it */
+  .st-grid.st-card-layout .st-body-viewport .st-cell.st-card-two-line {
+    height: 40px;
+  }
+
   .st-grid.st-card-layout .st-body-viewport .st-cell.st-card-title {
-    grid-column: 2;
+    grid-column: main;
     grid-row: 1;
     height: 26px;
     font-size: 15px;
     font-weight: 600;
   }
 
-  .st-grid.st-card-layout .st-cell[data-st-col-id="__st_selection__"] {
-    grid-column: 1;
-    grid-row: 1;
+  .st-grid.st-card-layout .st-body-viewport .st-cell.st-card-title.st-card-two-line {
+    height: 44px;
   }
 
-  .st-grid.st-card-layout .st-cell[data-st-col-id="__st_detail__"] {
-    grid-column: 3;
+  .st-grid.st-card-layout .st-body-viewport .st-cell.st-card-image {
+    grid-column: media;
+    grid-row: 1 / -1;
+    align-items: flex-start;
+    height: auto;
+    margin-inline-end: 12px;
+  }
+
+  .st-grid.st-card-layout .st-card-image .st-image {
+    /* biome-ignore lint/complexity/noImportantStyles: a bigger picture than the table's inline size */
+    width: 76px !important;
+    /* biome-ignore lint/complexity/noImportantStyles: a bigger picture than the table's inline size */
+    height: 76px !important;
+  }
+
+  .st-grid.st-card-layout .st-body-viewport .st-cell.st-card-actions {
+    order: 1;
+    height: 40px;
+    align-items: flex-end;
+  }
+
+  .st-grid.st-card-layout .st-body-viewport .st-cell[data-st-col-id="__st_selection__"] {
+    grid-column: sel;
+    grid-row: 1;
+    margin-inline-end: 8px;
+  }
+
+  .st-grid.st-card-layout .st-body-viewport .st-cell[data-st-col-id="__st_detail__"] {
+    grid-column: tail;
     grid-row: 1;
   }
 
   .st-card-label {
-    flex: 0 0 38%;
+    flex: 0 0 min(38%, 112px);
     overflow: hidden;
     color: var(--st-text-secondary);
     font-size: 12px;
     font-weight: 400;
     white-space: nowrap;
     text-overflow: ellipsis;
+  }
+
+  /* Next to a picture there is less room: narrower labels */
+  .st-grid.st-card-has-image .st-card-label {
+    flex-basis: min(30%, 80px);
   }
 
   /* A tone dot goes between the label and the value */
@@ -2197,6 +2234,68 @@
     color: var(--st-text-primary);
     min-width: 34px;
     text-align: right;
+  }
+
+  /* imageColumn: thumbnails with a neutral placeholder */
+  /* biome-ignore lint/style/noDescendingSpecificity: base thumbnail rule; specificity, not order, decides */
+  .st-image {
+    display: inline-flex;
+    flex: 0 0 auto;
+    overflow: hidden;
+    border-radius: 6px;
+    background-color: color-mix(in srgb, var(--st-text-secondary) 12%, transparent);
+  }
+
+  .st-image[data-shape="circle"] {
+    border-radius: 999px;
+  }
+
+  .st-image[data-shape="square"] {
+    border-radius: 0;
+  }
+
+  .st-image img {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+
+  /* ratingColumn: stars filled to the rating, with the value and the review count */
+  .st-rating {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  .st-rating-value {
+    font-weight: 600;
+  }
+
+  .st-rating-stars {
+    position: relative;
+    display: inline-block;
+    color: color-mix(in srgb, var(--st-text-secondary) 35%, transparent);
+    font-size: 14px;
+    letter-spacing: 1px;
+    line-height: 1;
+  }
+
+  .st-rating-stars::after {
+    content: attr(data-stars);
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: var(--st-rating-fill);
+    overflow: hidden;
+    color: #f59e0b;
+    white-space: nowrap;
+  }
+
+  .st-rating-count {
+    color: var(--st-text-secondary);
+    font-size: 12px;
   }
 
   /* ColDef.cellTone: colored value text, or a shaped dot before the value */
