@@ -220,6 +220,9 @@ export interface ValueFormatterParams<TData = Record<string, unknown>, TValue = 
   api: GridApi<TData>;
 }
 
+/** Semantic color of a cell value (`ColDef.cellTone`), the same set as `badgeColumn` tones. */
+export type CellTone = 'success' | 'info' | 'warning' | 'danger' | 'purple' | 'neutral';
+
 export interface CellClassParams<TData = Record<string, unknown>, TValue = unknown> {
   value: TValue;
   formattedValue: string;
@@ -799,6 +802,19 @@ export interface ColDef<TData = Record<string, unknown>, TValue = unknown> {
 
   // Styling & Text Wrap
   cellClass?: string | string[] | ((params: CellClassParams<TData, TValue>) => string | string[]);
+  /**
+   * Colors the cell's value by what it means: `'danger'` (red), `'warning'` (amber),
+   * `'success'` (green), `'info'`, `'purple'` or `'neutral'`, from a function of the cell
+   * (nothing for no color), e.g. `({ value }) => value < 15 ? 'danger' : undefined`. The
+   * background stays as it is. See `toneColumn()` for thresholds.
+   */
+  cellTone?: CellTone | ((params: CellClassParams<TData, TValue>) => CellTone | null | undefined);
+  /**
+   * How `cellTone` shows: `'text'` colors the value (default), `'dot'` puts a small marker
+   * before it whose shape also differs per tone (circle, diamond for warning, triangle for
+   * danger), for readers who don't tell the colors apart.
+   */
+  cellToneStyle?: 'text' | 'dot';
   /**
    * Text shown when the pointer rests on a cell: `true` shows the cell's formatted value, a
    * function returns the text (nothing for no tooltip). Without it, cells whose text is cut

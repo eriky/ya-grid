@@ -1889,6 +1889,59 @@
     text-align: right;
   }
 
+  /* ColDef.cellTone: colored value text, or a shaped dot before the value */
+  .st-cell[data-st-tone]:not([data-st-tone-style]) {
+    color: var(--st-tone-color);
+    font-weight: 600;
+  }
+
+  .st-cell[data-st-tone="success"] {
+    --st-tone-color: var(--st-success);
+  }
+
+  .st-cell[data-st-tone="info"] {
+    --st-tone-color: var(--st-info);
+  }
+
+  .st-cell[data-st-tone="warning"] {
+    --st-tone-color: var(--st-warning);
+  }
+
+  .st-cell[data-st-tone="danger"] {
+    --st-tone-color: var(--st-danger);
+  }
+
+  .st-cell[data-st-tone="purple"] {
+    --st-tone-color: var(--st-purple);
+  }
+
+  .st-cell[data-st-tone="neutral"] {
+    --st-tone-color: var(--st-text-secondary);
+  }
+
+  .st-cell[data-st-tone][data-st-tone-style="dot"]::before {
+    content: "";
+    flex: 0 0 auto;
+    width: 8px;
+    height: 8px;
+    margin-inline-end: 7px;
+    border-radius: 999px;
+    background-color: var(--st-tone-color);
+  }
+
+  /* Shapes as well as colors: diamond for warning, triangle for danger */
+  .st-cell[data-st-tone="warning"][data-st-tone-style="dot"]::before {
+    border-radius: 1px;
+    transform: rotate(45deg) scale(0.85);
+  }
+
+  .st-cell[data-st-tone="danger"][data-st-tone-style="dot"]::before {
+    width: 10px;
+    height: 9px;
+    border-radius: 0;
+    clip-path: polygon(50% 0, 100% 100%, 0 100%);
+  }
+
   .st-badge {
     display: inline-flex;
     align-items: center;

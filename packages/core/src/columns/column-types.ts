@@ -1,6 +1,7 @@
 import type {
   CellClassParams,
   CellRendererParams,
+  CellTone,
   ColDef,
   ColumnTypeDef,
   VanillaCellRendererFn,
@@ -296,6 +297,68 @@ export interface BadgeStyleConfig {
   label?: string;
   bg?: string;
   color?: string;
+}
+
+export interface ToneColumnOptions {
+  /**
+   * Thresholds for low values: `{ 15: 'danger', 30: 'warning' }` makes values below 15
+   * danger and values from 15 to below 30 warning (the lowest threshold above the value).
+   */
+  below?: Record<number, CellTone>;
+  /**
+   * Thresholds for high values: `{ 90: 'warning', 95: 'danger' }` makes values above 95
+   * danger and above 90 (up to 95) warning (the highest threshold below the value).
+   */
+  above?: Record<number, CellTone>;
+  /** Tone for numbers below zero, e.g. `'danger'`. */
+  negative?: CellTone;
+  /** Tone for numbers above zero, e.g. `'success'`. */
+  positive?: CellTone;
+  /** Tone for zero. */
+  zero?: CellTone;
+  /** Tones for text values, e.g. `{ offline: 'danger', online: 'success' }`. */
+  map?: Record<string, CellTone>;
+  /** `'text'` (default) colors the value; `'dot'` puts a shaped marker before it. */
+  style?: 'text' | 'dot';
+}
+
+/**
+ * Colors a column's values by thresholds or sign (`ColDef.cellTone`): `below` and `above`
+ * thresholds come first, then `negative` / `positive` / `zero`, then `map` for text values.
+ *
+ * ```ts
+ * { field: 'battery', ...toneColumn({ below: { 15: 'danger', 30: 'warning' } }) }
+ * { field: 'margin', ...toneColumn({ negative: 'danger', positive: 'success' }) }
+ * ```
+ */
+export function toneColumn<TData = Record<string, unknown>>(
+  options: ToneColumnOptions,
+): Partial<ColDef<TData, unknown>> {
+  const below = Object.entries(options.below ?? {})
+    .map(([k, tone]) => [Number(k), tone] as const)
+    .filter(([n]) => Number.isFinite(n))
+    .sort((a, b) => a[0] - b[0]);
+  const above = Object.entries(options.above ?? {})
+    .map(([k, tone]) => [Number(k), tone] as const)
+    .filter(([n]) => Number.isFinite(n))
+    .sort((a, b) => b[0] - a[0]);
+  const { negative, positive, zero, map, style } = options;
+  return {
+    cellTone: ({ value }) => {
+      if (value === null || value === undefined || value === '') return undefined;
+      const n = typeof value === 'number' ? value : Number(value);
+      if (typeof value !== 'boolean' && Number.isFinite(n) && String(value).trim() !== '') {
+        for (const [limit, tone] of below) if (n < limit) return tone;
+        for (const [limit, tone] of above) if (n > limit) return tone;
+        if (n < 0 && negative) return negative;
+        if (n > 0 && positive) return positive;
+        if (n === 0 && zero) return zero;
+      }
+      const key = String(value);
+      return map && Object.hasOwn(map, key) ? map[key] : undefined;
+    },
+    ...(style === 'dot' ? { cellToneStyle: 'dot' as const } : {}),
+  };
 }
 
 export interface BadgeColumnOptions<TData = Record<string, unknown>> {

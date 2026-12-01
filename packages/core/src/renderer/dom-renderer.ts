@@ -363,6 +363,7 @@ export function dependsOnRowData<TData>(col: ResolvedColDef<TData, unknown>): bo
     col.cellRenderer !== undefined ||
     typeof col.cellClass === 'function' ||
     typeof col.tooltip === 'function' ||
+    typeof col.cellTone === 'function' ||
     typeof col.editable === 'function' ||
     typeof col.cellSubtitle === 'function' ||
     typeof col.cellEditor === 'function' ||
@@ -4775,6 +4776,27 @@ export class DomRenderer<TData = Record<string, unknown>> {
       this.appliedCellClasses.set(cell, list);
     } else if (previousClasses) {
       this.appliedCellClasses.delete(cell);
+    }
+
+    // ColDef.cellTone: the value's color (a dot marker with cellToneStyle 'dot')
+    const tone =
+      typeof col.cellTone === 'function'
+        ? col.cellTone({
+            value: rawValue,
+            formattedValue,
+            data: node.data,
+            node,
+            colDef: col,
+            api,
+          })
+        : col.cellTone;
+    if (tone) {
+      cell.dataset.stTone = tone;
+      if (col.cellToneStyle === 'dot') cell.dataset.stToneStyle = 'dot';
+      else delete cell.dataset.stToneStyle;
+    } else if (cell.dataset.stTone !== undefined) {
+      delete cell.dataset.stTone;
+      delete cell.dataset.stToneStyle;
     }
 
     cell.classList.toggle('st-tree-cell', isTreeCell);

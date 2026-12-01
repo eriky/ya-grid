@@ -17,6 +17,7 @@ export type {
   CellRendererParams,
   CellSelectionChangedEvent,
   CellSelectionConfig,
+  CellTone,
   CellTooltipParams,
   CellValidatorParams,
   CellValueChangedEvent,
@@ -133,6 +134,8 @@ export {
   relativeTimeColumn,
   type SparklineColumnOptions,
   sparklineColumn,
+  type ToneColumnOptions,
+  toneColumn,
   VANILLA_RENDERER_SYMBOL,
 } from './columns/column-types.js';
 export { createGrid, StramienGridCore } from './core/st-grid.js';
