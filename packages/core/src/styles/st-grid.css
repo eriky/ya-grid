@@ -2092,8 +2092,8 @@
     background-color: var(--st-surface-elevated);
   }
 
-  /* biome-ignore lint/style/noDescendingSpecificity: gallery hides these; specificity, not order, decides */
   /* Pinned top/bottom rows are table rows: cards leave them out */
+  /* biome-ignore lint/style/noDescendingSpecificity: cards hide these; specificity, not order, decides */
   .st-grid.st-card-layout .st-pinned-top-root,
   .st-grid.st-card-layout .st-pinned-bottom-root,
   .st-grid.st-card-gallery .st-cell[data-st-col-id="__st_detail__"],
