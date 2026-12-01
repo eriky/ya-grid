@@ -60,12 +60,20 @@ export interface Employee {
   yoyDelta: number;
   totalComp: number;
   hiredAt: string;
+  /** When the employee was last active, in ms since the epoch (for the relative-time column). */
+  lastActiveAt: number;
   notes: string;
   /** Optional reporting chain path for hierarchical Org Tree mode (`[CEO, VP, Lead, Employee]`). */
   orgPath?: string[];
 }
 
-export type DatasetMode = 'standard' | 'orgTree' | 'virtual10k' | 'virtual50k' | 'serverSide';
+export type DatasetMode =
+  | 'standard'
+  | 'orgTree'
+  | 'virtual10k'
+  | 'virtual50k'
+  | 'infinite'
+  | 'serverSide';
 
 export const DEFAULT_ROW_COUNT = 500;
 
@@ -290,15 +298,32 @@ function pickStatus(rand: () => number): EmployeeStatus {
   return 'On Leave';
 }
 
+/**
+ * A spread of "last active" times, from a few minutes to a few weeks ago. Derived from the id
+ * (not from the seeded random sequence) so the other generated values stay the same.
+ */
+function lastActiveAt(id: number): number {
+  const h = Math.imul(id, 2654435761) >>> 0;
+  const bucket = h % 10;
+  const minutes =
+    bucket < 3
+      ? 1 + (h % 59) // within the hour
+      : bucket < 7
+        ? 60 + (h % (23 * 60)) // today
+        : 24 * 60 + (h % (30 * 24 * 60)); // this month
+  return Date.now() - minutes * 60_000;
+}
+
 function makeEmail(first: string, last: string, id: number): string {
   const cleanFirst = first.toLowerCase().replace(/[^a-z]/g, '');
   const cleanLast = last.toLowerCase().replace(/[^a-z]/g, '');
   const suffix = id > 1500 ? `.${id}` : '';
-  return `${cleanFirst}.${cleanLast}${suffix}@yagrid.dev`;
+  return `${cleanFirst}.${cleanLast}${suffix}@stramien.dev`;
 }
 
 export function generateLargeEmployees(count: number, startId = 1001): Employee[] {
-  const rand = mulberry32(20261128);
+  // Same seed for the default start id; other start ids get their own names and values
+  const rand = mulberry32(20261128 + (startId - 1001));
   const rows: Employee[] = new Array(count);
 
   for (let i = 0; i < count; i++) {
@@ -371,6 +396,7 @@ export function generateLargeEmployees(count: number, startId = 1001): Employee[
       yoyDelta,
       totalComp,
       hiredAt: `${year}-${month}-${day}`,
+      lastActiveAt: lastActiveAt(id),
       notes: SAMPLE_NOTES[Math.floor(rand() * SAMPLE_NOTES.length)]!,
     };
   }
@@ -379,6 +405,21 @@ export function generateLargeEmployees(count: number, startId = 1001): Employee[
 }
 
 export const SAMPLE_EMPLOYEES: Employee[] = generateLargeEmployees(DEFAULT_ROW_COUNT, 1001);
+
+/** Infinite-scroll mode: rows per batch, and when it stops loading. */
+export const INFINITE_BATCH_SIZE = 50;
+export const INFINITE_MAX_ROWS = 1000;
+
+/**
+ * Loads the next batch for infinite-scroll mode, as a server would: after a short delay, and
+ * an empty batch once `INFINITE_MAX_ROWS` is reached.
+ */
+export function fetchEmployeeBatch(offset: number): Promise<Employee[]> {
+  const count = Math.max(0, Math.min(INFINITE_BATCH_SIZE, INFINITE_MAX_ROWS - offset));
+  return new Promise((resolve) => {
+    setTimeout(() => resolve(generateLargeEmployees(count, 200001 + offset)), 450);
+  });
+}
 
 export function createMockServerDatasource(totalCount = 100000): ServerSideDatasource<Employee> {
   let db: Employee[] | null = null;
@@ -550,6 +591,7 @@ export function applyRandomLiveTick(rows: Employee[]): {
       utilization: nextUtilization,
       quarterlyTrend: nextTrend,
       status: nextStatus,
+      lastActiveAt: Date.now(),
     };
     nextRows[idx] = nextEmp;
     updated.push(nextEmp);
@@ -1066,6 +1108,7 @@ export function generateOrgTreeEmployees(): Employee[] {
       yoyDelta,
       totalComp,
       hiredAt: `${year}-${month}-${day}`,
+      lastActiveAt: lastActiveAt(id),
       notes: SAMPLE_NOTES[id % SAMPLE_NOTES.length]!,
       orgPath: path,
     });

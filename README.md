@@ -15,7 +15,7 @@ Try all four identical interactive playgrounds directly on GitHub Pages:
 - **[Vue 3 Playground (Teleport + Scoped Slots)](https://stramien.github.io/stramien/vue/)**
 - **[Vanilla TypeScript Playground](https://stramien.github.io/stramien/vanilla/)**
 
-[![Stramien interactive playground screenshot showing multi-level column headers, Master-Detail row expansion, wrapped text, custom cell renderers, and live pinned bottom summary](./docs/demo-screenshot.png)](https://stramien.github.io/stramien/)
+[![Stramien React playground: grouped column headers, a pinned sparkline trend column, an expanded detail row, row actions and a pinned summary row](./docs/demo-screenshot.png)](https://stramien.github.io/stramien/)
 
 ## Packages
 

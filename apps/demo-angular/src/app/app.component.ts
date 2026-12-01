@@ -19,6 +19,7 @@ import {
   type GridApi,
   type GridDensity,
   type GridState,
+  relativeTimeColumn,
   type SelectionChangedEvent,
   type StateChangedEvent,
   StCellDirective,
@@ -34,6 +35,7 @@ import {
   DEPARTMENTS,
   type DemoThemeId,
   type Employee,
+  fetchEmployeeBatch,
   formatCompactSalary,
   formatPercent,
   formatRating,
@@ -53,7 +55,7 @@ import {
 } from './demo-data';
 import { SalaryBarComponent } from './salary-bar.component';
 
-const STATE_KEY = 'st-grid-demo-state-v6';
+const STATE_KEY = 'st-grid-demo-state-v7';
 
 const COLUMN_TYPES: Record<string, ColumnTypeDef<Employee>> = {
   ...createBuiltInColumnTypes<Employee>(),
@@ -78,6 +80,7 @@ const COLUMN_TYPES: Record<string, ColumnTypeDef<Employee>> = {
     trendColor: true,
     showLastValue: true,
   }),
+  lastActive: relativeTimeColumn<Employee>(),
   certifiedBool: booleanColumn<Employee>({
     trueLabel: 'Certified',
     falseLabel: 'Pending',
@@ -95,8 +98,8 @@ const COLUMN_TYPES: Record<string, ColumnTypeDef<Employee>> = {
         <div>
           <h1>Stramien — Angular Playground</h1>
           <p>
-            24 columns · Org Tree · Sparklines · Bars · Accounting currency · Row actions · 500–50k
-            rows · Server-side 100k
+            25 columns · Org Tree · Sparklines · Relative times · Bars · Accounting currency · Row
+            actions · Infinite scroll · 500–50k rows · Server-side 100k
           </p>
         </div>
 
@@ -106,6 +109,7 @@ const COLUMN_TYPES: Record<string, ColumnTypeDef<Employee>> = {
             <option value="orgTree">Data: Org Tree (VP → Lead → Team)</option>
             <option value="virtual10k">Data: 10,000 rows (Virtualized)</option>
             <option value="virtual50k">Data: 50,000 rows (Virtualized)</option>
+            <option value="infinite">Data: Infinite scroll (50 at a time)</option>
             <option value="serverSide">Data: Server-Side (100k async)</option>
           </select>
 
@@ -186,6 +190,8 @@ const COLUMN_TYPES: Record<string, ColumnTypeDef<Employee>> = {
           (gridReady)="onGridReady($event.api)"
           (selectionChanged)="onSelectionChanged($event)"
           (stateChanged)="onStateChanged($event)"
+          (rowsNearEnd)="loadNextBatch()"
+          [loading]="firstBatchLoading()"
         >
           <ng-template stCell="status" let-status>
             <span class="status-pill" [attr.data-status]="status">{{ status }}</span>
@@ -489,6 +495,12 @@ export class AppComponent {
   private liveTimer: ReturnType<typeof setInterval> | null = null;
   private nextCloneId = 90001;
 
+  // Infinite-scroll mode: load the next batch when the user nears the last row
+  readonly firstBatchLoading = signal(false);
+  private infiniteLoading = false;
+  private infiniteDone = false;
+  private infiniteGeneration = 0;
+
   readonly defaultColDef: Partial<ColDef<Employee>> = {
     sortable: true,
     resizable: true,
@@ -525,6 +537,19 @@ export class AppComponent {
             floatingFilter: true,
             editable: true,
             validator: ({ value }) => (!String(value ?? '').trim() ? 'Name is required' : null),
+          },
+        ],
+      },
+      {
+        groupId: 'trend',
+        headerName: 'Trend',
+        children: [
+          {
+            field: 'quarterlyTrend',
+            headerName: '8Q Trend',
+            type: 'trendSparkline',
+            width: 146,
+            pinned: 'left',
           },
         ],
       },
@@ -624,6 +649,12 @@ export class AppComponent {
             cellEditor: 'select',
             cellEditorParams: { values: WORK_MODES },
           },
+          {
+            field: 'lastActiveAt',
+            headerName: 'Last Active',
+            type: 'lastActive',
+            width: 140,
+          },
         ],
       },
       {
@@ -652,12 +683,6 @@ export class AppComponent {
             cellEditorParams: { min: 0, max: 100, step: 5 },
             aggFunc: 'avg',
             summaryFormatter: ({ value }) => `Avg ${formatPercent(value)}`,
-          },
-          {
-            field: 'quarterlyTrend',
-            headerName: '8Q Trend',
-            type: 'trendSparkline',
-            width: 146,
           },
           {
             field: 'projects',
@@ -856,6 +881,10 @@ export class AppComponent {
     const mode = (event.target as HTMLSelectElement).value as DatasetMode;
     this.stopLiveUpdates();
     this.datasetMode.set(mode);
+    this.infiniteGeneration++;
+    this.infiniteLoading = false;
+    this.infiniteDone = false;
+    this.firstBatchLoading.set(false);
     if (mode === 'standard') {
       this.employees.set(SAMPLE_EMPLOYEES.map((e) => ({ ...e })));
     } else if (mode === 'orgTree') {
@@ -864,8 +893,33 @@ export class AppComponent {
       this.employees.set(generateLargeEmployees(10000));
     } else if (mode === 'virtual50k') {
       this.employees.set(generateLargeEmployees(50000));
+    } else if (mode === 'infinite') {
+      // Starts empty: the grid reports that the end is in view, which loads the first batch
+      this.employees.set([]);
     }
     this.gridApi?.setColumnWidth('name', mode === 'orgTree' ? 256 : 172);
+  }
+
+  async loadNextBatch(): Promise<void> {
+    if (this.datasetMode() !== 'infinite' || this.infiniteLoading || this.infiniteDone) return;
+    this.infiniteLoading = true;
+    const generation = this.infiniteGeneration;
+    // The grid's loading overlay only for the first batch; later batches append quietly
+    if (this.employees().length === 0) this.firstBatchLoading.set(true);
+    try {
+      const batch = await fetchEmployeeBatch(this.employees().length);
+      if (generation !== this.infiniteGeneration) return; // the user switched datasets meanwhile
+      if (batch.length === 0) {
+        this.infiniteDone = true;
+        return;
+      }
+      this.employees.update((rows) => [...rows, ...batch]);
+    } finally {
+      if (generation === this.infiniteGeneration) {
+        this.infiniteLoading = false;
+        this.firstBatchLoading.set(false);
+      }
+    }
   }
 
   expandAllTree(): void {

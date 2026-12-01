@@ -11,6 +11,7 @@ import {
   createGrid,
   currencyColumn,
   type GridDensity,
+  relativeTimeColumn,
   sparklineColumn,
 } from '@stramien/core';
 import {
@@ -21,6 +22,7 @@ import {
   DEPARTMENTS,
   type DemoThemeId,
   type Employee,
+  fetchEmployeeBatch,
   formatCompactSalary,
   formatPercent,
   formatRating,
@@ -39,7 +41,7 @@ import {
   WORK_MODES,
 } from './demo-data';
 
-const STATE_KEY = 'st-grid-demo-state-v6';
+const STATE_KEY = 'st-grid-demo-state-v7';
 
 const COLUMN_TYPES: Record<string, ColumnTypeDef<Employee>> = {
   ...createBuiltInColumnTypes<Employee>(),
@@ -64,6 +66,7 @@ const COLUMN_TYPES: Record<string, ColumnTypeDef<Employee>> = {
     trendColor: true,
     showLastValue: true,
   }),
+  lastActive: relativeTimeColumn<Employee>(),
   certifiedBool: booleanColumn<Employee>({
     trueLabel: 'Certified',
     falseLabel: 'Pending',
@@ -80,7 +83,7 @@ app.innerHTML = `
       <div>
         <h1 style="margin:0; font-size:22px;">Stramien — Vanilla TypeScript Playground</h1>
         <p style="margin:4px 0 0; color:#64748b; font-size:13.5px;">
-          24 columns · Org Tree · Sparklines · Bars · Accounting currency · Row actions · 500–50k rows · Server-side 100k
+          25 columns · Org Tree · Sparklines · Relative times · Bars · Accounting currency · Row actions · Infinite scroll · 500–50k rows · Server-side 100k
         </p>
       </div>
       <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
@@ -90,6 +93,7 @@ app.innerHTML = `
           <option value="orgTree">Data: Org Tree (VP → Lead → Team)</option>
           <option value="virtual10k">Data: 10,000 rows (Virtualized)</option>
           <option value="virtual50k">Data: 50,000 rows (Virtualized)</option>
+          <option value="infinite">Data: Infinite scroll (50 at a time)</option>
           <option value="serverSide">Data: Server-Side (100k async)</option>
         </select>
         <button id="wrapBtn" type="button" style="height:32px; padding:0 11px; border-radius:6px; border:1px solid #2563eb; background:#2563eb; color:#fff; font-size:13px; font-weight:600; cursor:pointer;">Wrap Text: On</button>
@@ -155,6 +159,19 @@ function buildColumnDefs(): ColumnDefItem<Employee>[] {
           floatingFilter: true,
           editable: true,
           validator: ({ value }) => (!String(value ?? '').trim() ? 'Name is required' : null),
+        },
+      ],
+    },
+    {
+      groupId: 'trend',
+      headerName: 'Trend',
+      children: [
+        {
+          field: 'quarterlyTrend',
+          headerName: '8Q Trend',
+          type: 'trendSparkline',
+          width: 146,
+          pinned: 'left',
         },
       ],
     },
@@ -264,6 +281,12 @@ function buildColumnDefs(): ColumnDefItem<Employee>[] {
           cellEditor: 'select',
           cellEditorParams: { values: WORK_MODES },
         },
+        {
+          field: 'lastActiveAt',
+          headerName: 'Last Active',
+          type: 'lastActive',
+          width: 140,
+        },
       ],
     },
     {
@@ -292,12 +315,6 @@ function buildColumnDefs(): ColumnDefItem<Employee>[] {
           cellEditorParams: { min: 0, max: 100, step: 5 },
           aggFunc: 'avg',
           summaryFormatter: ({ value }) => `Avg ${formatPercent(value)}`,
-        },
-        {
-          field: 'quarterlyTrend',
-          headerName: '8Q Trend',
-          type: 'trendSparkline',
-          width: 146,
         },
         {
           field: 'projects',
@@ -482,6 +499,33 @@ const selectedBadge = document.getElementById('selectedBadge')!;
 const serverDatasource = createMockServerDatasource(100000);
 let rows = SAMPLE_EMPLOYEES.map((e) => ({ ...e }));
 
+// Infinite-scroll mode: load the next batch when the user nears the last row
+let infiniteLoading = false;
+let infiniteDone = false;
+let infiniteGeneration = 0;
+const loadNextBatch = async () => {
+  if (datasetMode !== 'infinite' || infiniteLoading || infiniteDone) return;
+  infiniteLoading = true;
+  const generation = infiniteGeneration;
+  // The grid's loading overlay only for the first batch; later batches append quietly
+  if (rows.length === 0) api.setLoading(true);
+  try {
+    const batch = await fetchEmployeeBatch(rows.length);
+    if (generation !== infiniteGeneration) return; // the user switched datasets meanwhile
+    if (batch.length === 0) {
+      infiniteDone = true;
+      return;
+    }
+    rows = [...rows, ...batch];
+    api.applyTransaction({ add: batch });
+  } finally {
+    if (generation === infiniteGeneration) {
+      infiniteLoading = false;
+      api.setLoading(false);
+    }
+  }
+};
+
 const api = createGrid<Employee>(document.getElementById('grid')!, {
   rowData: rows,
   columnDefs: buildColumnDefs(),
@@ -534,6 +578,7 @@ const api = createGrid<Employee>(document.getElementById('grid')!, {
     selectedBadge.textContent = `${selectedRows.length} selected`;
   },
   onStateChanged: ({ state }) => saveGridState(STATE_KEY, state),
+  onRowsNearEnd: () => void loadNextBatch(),
 });
 
 const wrapBtn = document.getElementById('wrapBtn') as HTMLButtonElement;
@@ -578,6 +623,10 @@ liveBtn.addEventListener('click', () => {
 document.getElementById('datasetSelect')!.addEventListener('change', (e) => {
   datasetMode = (e.target as HTMLSelectElement).value as DatasetMode;
   stopLive();
+  infiniteGeneration++;
+  infiniteLoading = false;
+  infiniteDone = false;
+  api.setLoading(false);
   liveBtn.disabled = datasetMode === 'serverSide';
   liveBtn.style.opacity = datasetMode === 'serverSide' ? '0.45' : '1';
   const isTree = datasetMode === 'orgTree' || datasetMode === 'grouped';
@@ -597,6 +646,16 @@ document.getElementById('datasetSelect')!.addEventListener('change', (e) => {
     api.updateOptions({
       rowModelType: 'clientSide',
       treeData: true,
+      pagination: false,
+      columnDefs: buildColumnDefs(),
+      rowData: rows,
+    });
+  } else if (datasetMode === 'infinite') {
+    // Starts empty: the grid reports that the end is in view, which loads the first batch
+    rows = [];
+    api.updateOptions({
+      rowModelType: 'clientSide',
+      treeData: false,
       pagination: false,
       columnDefs: buildColumnDefs(),
       rowData: rows,
