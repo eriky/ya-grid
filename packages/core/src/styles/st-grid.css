@@ -1596,6 +1596,39 @@
     font-size: 12px;
   }
 
+  /* cellSelectionSummary: totals of the selected cells, bottom right of the body */
+  .st-range-summary {
+    position: absolute;
+    right: 14px;
+    z-index: 6;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 14px;
+    max-width: calc(100% - 28px);
+    padding: 6px 12px;
+    border: 1px solid var(--st-border-strong);
+    border-radius: 999px;
+    background-color: var(--st-surface-elevated);
+    box-shadow: 0 4px 14px var(--st-shadow-color);
+    color: var(--st-text-primary);
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+    pointer-events: none;
+  }
+
+  .st-range-summary[hidden] {
+    display: none;
+  }
+
+  .st-range-summary-label {
+    margin-inline-end: 5px;
+    color: var(--st-text-secondary);
+  }
+
+  .st-range-summary-value {
+    font-weight: 600;
+  }
+
   /* columnMenuInsights: what the column holds, above the menu items */
   .st-column-insights {
     display: flex;

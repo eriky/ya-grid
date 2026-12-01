@@ -118,6 +118,13 @@ export const fr: CompleteLocaleText = {
   summaryNotContains: `pas «${NBSP}{value}${NBSP}»`,
   summaryFiltered: 'Filtré',
 
+  // Selected cells summary bar
+  selectionSum: 'Somme',
+  selectionAvg: 'Moy.',
+  selectionMin: 'Min',
+  selectionMax: 'Max',
+  selectionCount: 'Nombre',
+
   // Column insights
   insightsValues: plural('{count} valeur', '{count} valeurs'),
   insightsDistinct: '{count} distinctes',

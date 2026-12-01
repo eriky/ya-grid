@@ -177,6 +177,23 @@ export interface ContextMenuParams<TData = Record<string, unknown>> {
   rowIndex: number;
 }
 
+/** Totals of the selected block of cells (`cellSelectionSummary`, `api.getCellRangeSummary`). */
+export interface CellRangeSummary {
+  /** Cells in the block with a value. */
+  count: number;
+  /** Cells with a number (sum, average, lowest and highest count these). */
+  numberCount: number;
+  sum?: number;
+  avg?: number;
+  min?: number;
+  max?: number;
+  /**
+   * The same, formatted: like the column when all numbers come from one column (or columns
+   * with the same formatter), else as plain numbers.
+   */
+  formatted: { sum?: string; avg?: string; min?: string; max?: string };
+}
+
 /** What a column holds, as shown at the top of its column menu (`columnMenuInsights`). */
 export interface ColumnInsights {
   /** Rows counted (data rows that pass the filters). */
@@ -1172,6 +1189,12 @@ export interface GridOptions<TData = Record<string, unknown>> {
    * fills the whole block. Defaults to `false`.
    */
   cellSelection?: boolean | CellSelectionConfig;
+  /**
+   * While a block of two or more cells is selected (`cellSelection`), a small bar at the
+   * bottom right shows their Sum, Average, Min, Max and Count, as in a spreadsheet. Default:
+   * `true`.
+   */
+  cellSelectionSummary?: boolean;
 
   // Initial state
   initialState?: Partial<GridState>;
@@ -1440,6 +1463,8 @@ export interface GridApi<TData = Record<string, unknown>> {
   // Cell selection
   /** The selected block of cells (with `cellSelection`), or `null`. */
   getCellRange: () => CellRange | null;
+  /** Count, sum, average, lowest and highest of the selected block of cells, or `null`. */
+  getCellRangeSummary: () => CellRangeSummary | null;
   /** Selects a block of cells, or clears the selection with `null`. */
   setCellRange: (range: CellRangeParams | null) => void;
 

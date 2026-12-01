@@ -2,6 +2,7 @@ import { type GridFocusPosition, KeyboardNavigationController } from '../a11y/ke
 import type {
   CellEditorComponentParams,
   CellEditorType,
+  CellRangeSummary,
   CellRendererParams,
   ColumnFilterModel,
   ColumnInsights,
@@ -214,6 +215,8 @@ export interface RendererCallbacks<TData> {
   onVisibleRowsEnd: (lastVisibleRowIndex: number, rowCount: number) => void;
   /** Whether anything listens to `onVisibleRowsEnd` (skips the check when not). */
   wantsVisibleRowsEnd: () => boolean;
+  /** Totals of the selected block of cells, or null for no summary bar. */
+  getCellRangeSummary: () => CellRangeSummary | null;
   /** Summary for the top of the column menu, or null to leave it out. */
   getColumnInsights: (colId: string) => ColumnInsights | null;
   /** Classes from `getRowClass` and `rowClassRules` for a body row. */
@@ -519,6 +522,9 @@ export class DomRenderer<TData = Record<string, unknown>> {
   private outsideClickHandler: ((e: MouseEvent) => void) | null = null;
   /** The context menu (`contextMenu`): its own element, as it opens at the pointer. */
   private contextMenuEl!: HTMLDivElement;
+  /** `cellSelectionSummary` bar, created on first use. */
+  private rangeSummaryEl: HTMLDivElement | null = null;
+  private rangeSummaryRafId: number | null = null;
   /** Cell the open context menu belongs to (focus returns there). */
   private contextMenuCell: HTMLElement | null = null;
   private contextMenuDismissHandler: ((e: Event) => void) | null = null;
@@ -4531,6 +4537,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
   syncCellRange(): void {
     const b = this.callbacks.getCellRangeBounds();
     const multi = b && (b.bottom > b.top || b.right > b.left) ? b : null;
+    this.scheduleRangeSummary();
     if (!multi && !this.rootEl.classList.contains('st-has-cell-range')) return;
     this.rootEl.classList.toggle('st-has-cell-range', multi !== null);
     for (const entry of this.rowPool.values()) {
@@ -4552,6 +4559,62 @@ export class DomRenderer<TData = Record<string, unknown>> {
         else cell.removeAttribute('aria-selected');
       }
     }
+  }
+
+  /** Updates the selection summary bar once per frame (a drag changes the range often). */
+  private scheduleRangeSummary(): void {
+    if (this.rangeSummaryRafId !== null) return;
+    if (typeof requestAnimationFrame === 'undefined') {
+      this.renderRangeSummary();
+      return;
+    }
+    this.rangeSummaryRafId = requestAnimationFrame(() => {
+      this.rangeSummaryRafId = null;
+      this.renderRangeSummary();
+    });
+  }
+
+  /** `cellSelectionSummary`: Sum · Avg · Min · Max · Count of the selected cells. */
+  private renderRangeSummary(): void {
+    if (this.destroyed) return;
+    const summary = this.callbacks.getCellRangeSummary();
+    if (!summary || summary.count === 0) {
+      if (this.rangeSummaryEl) this.rangeSummaryEl.hidden = true;
+      return;
+    }
+    if (!this.rangeSummaryEl) {
+      this.rangeSummaryEl = document.createElement('div');
+      this.rangeSummaryEl.className = 'st-range-summary';
+      this.surfaceEl.appendChild(this.rangeSummaryEl);
+    }
+    const el = this.rangeSummaryEl;
+    el.innerHTML = '';
+    const add = (label: string, value: string) => {
+      const part = document.createElement('span');
+      part.className = 'st-range-summary-item';
+      const l = document.createElement('span');
+      l.className = 'st-range-summary-label';
+      l.textContent = label;
+      const v = document.createElement('span');
+      v.className = 'st-range-summary-value';
+      v.textContent = value;
+      part.append(l, v);
+      el.appendChild(part);
+    };
+    const f = summary.formatted;
+    if (summary.numberCount > 0) {
+      add(this.t('selectionSum'), f.sum ?? '');
+      add(this.t('selectionAvg'), f.avg ?? '');
+      add(this.t('selectionMin'), f.min ?? '');
+      add(this.t('selectionMax'), f.max ?? '');
+    }
+    add(this.t('selectionCount'), String(summary.count));
+    // Above the pinned bottom rows and the horizontal scrollbar
+    const surfaceBottom = this.surfaceEl.getBoundingClientRect().bottom;
+    const bodyBottom = this.bodyViewportEl.getBoundingClientRect().bottom;
+    const offset = Math.max(0, surfaceBottom - bodyBottom);
+    el.style.bottom = `${Math.round(offset) + 10}px`;
+    el.hidden = false;
   }
 
   /** Which center columns to render for a horizontal scroll offset (see `ColumnWindow`). */
@@ -6072,6 +6135,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
     this.editingCell?.suspend();
     if (this.scrollRafId !== null) cancelAnimationFrame(this.scrollRafId);
     if (this.nearEndRafId !== null) cancelAnimationFrame(this.nearEndRafId);
+    if (this.rangeSummaryRafId !== null) cancelAnimationFrame(this.rangeSummaryRafId);
     if (this.hScrollLeaderTimer !== null) clearTimeout(this.hScrollLeaderTimer);
     if (this.searchDebounceTimer) clearTimeout(this.searchDebounceTimer);
     for (const timer of this.floatingDebounceTimers.values()) clearTimeout(timer);

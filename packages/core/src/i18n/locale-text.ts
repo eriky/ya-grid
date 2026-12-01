@@ -166,6 +166,13 @@ export const DEFAULT_LOCALE_TEXT = {
   summaryNotContains: 'not “{value}”',
   summaryFiltered: 'Filtered',
 
+  // Selected cells summary bar (cellSelectionSummary)
+  selectionSum: 'Sum',
+  selectionAvg: 'Avg',
+  selectionMin: 'Min',
+  selectionMax: 'Max',
+  selectionCount: 'Count',
+
   // Column insights (columnMenuInsights)
   /** Placeholders: `{count}`. */
   insightsValues: plural('{count} value', '{count} values'),

@@ -107,6 +107,13 @@ export const nl: CompleteLocaleText = {
   summaryNotContains: 'niet “{value}”',
   summaryFiltered: 'Gefilterd',
 
+  // Selected cells summary bar
+  selectionSum: 'Som',
+  selectionAvg: 'Gem.',
+  selectionMin: 'Min',
+  selectionMax: 'Max',
+  selectionCount: 'Aantal',
+
   // Column insights
   insightsValues: plural('{count} waarde', '{count} waarden'),
   insightsDistinct: '{count} verschillend',

@@ -107,6 +107,13 @@ export const es: CompleteLocaleText = {
   summaryNotContains: 'no «{value}»',
   summaryFiltered: 'Filtrado',
 
+  // Selected cells summary bar
+  selectionSum: 'Suma',
+  selectionAvg: 'Media',
+  selectionMin: 'Mín.',
+  selectionMax: 'Máx.',
+  selectionCount: 'Recuento',
+
   // Column insights
   insightsValues: plural('{count} valor', '{count} valores'),
   insightsDistinct: '{count} distintos',

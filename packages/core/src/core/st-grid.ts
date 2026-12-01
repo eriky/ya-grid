@@ -3,6 +3,7 @@ import type {
   CellEditorType,
   CellRange,
   CellRangeParams,
+  CellRangeSummary,
   CellValueChangedEvent,
   ColumnDefItem,
   ColumnFilterModel,
@@ -435,6 +436,8 @@ export class StramienGridCore<TData = Record<string, unknown>> {
       onContextMenuCopy: (rowIndex, colIndex, withHeaders) =>
         this.handleCopy(rowIndex, colIndex, { fromMenu: true, withHeaders }),
       getRowClasses: (node, rowIndex) => this.resolveRowClasses(node, rowIndex),
+      getCellRangeSummary: () =>
+        this.options.cellSelectionSummary === false ? null : this.computeCellRangeSummary(),
       getColumnInsights: (colId) =>
         this.options.columnMenuInsights === false ? null : this.computeColumnInsights(colId),
       isTruncatedTextTooltipEnabled: () => this.options.truncatedTextTooltip !== false,
@@ -1004,6 +1007,74 @@ export class StramienGridCore<TData = Record<string, unknown>> {
       right: Math.max(r.anchor.colIndex, r.focus.colIndex),
       anchor: r.anchor,
     };
+  }
+
+  /** Totals of the selected block of cells (two or more), for the summary bar and the API. */
+  private computeCellRangeSummary(): CellRangeSummary | null {
+    const b = this.getCellRangeBounds();
+    if (!b || (b.bottom === b.top && b.right === b.left)) return null;
+    const rows = this.rowModel.getDisplayedNodes().slice(b.top, b.bottom + 1);
+    const cols = this.columnController
+      .getDisplayedColumnsFlat()
+      .slice(b.left, b.right + 1)
+      .filter((c) => !c.isSelectionColumn && !c.isDetailColumn);
+    let count = 0;
+    let numberCount = 0;
+    let sum = 0;
+    let min = Number.POSITIVE_INFINITY;
+    let max = Number.NEGATIVE_INFINITY;
+    const numberCols = new Set<ResolvedColDef<TData, unknown>>();
+    for (const node of rows) {
+      if (node.isGroupRow) continue;
+      for (const col of cols) {
+        const raw = getRawCellValue(node, col, this.api);
+        if (raw === null || raw === undefined || raw === '') continue;
+        count++;
+        const n =
+          typeof raw === 'number'
+            ? raw
+            : col.dataType === 'number' && typeof raw === 'string'
+              ? Number(raw)
+              : Number.NaN;
+        if (!Number.isFinite(n)) continue;
+        numberCount++;
+        sum += n;
+        if (n < min) min = n;
+        if (n > max) max = n;
+        numberCols.add(col);
+      }
+    }
+    const out: CellRangeSummary = { count, numberCount, formatted: {} };
+    if (numberCount === 0) return out;
+    out.sum = sum;
+    out.avg = sum / numberCount;
+    out.min = min;
+    out.max = max;
+    // One column, or columns sharing a formatter: format the totals like their cells
+    const formatters = new Set([...numberCols].map((c) => c.valueFormatter));
+    const col = formatters.size === 1 ? [...numberCols][0]! : null;
+    const plain = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 });
+    const dummyNode: RowNode<TData> = {
+      id: '__st_range_summary__',
+      data: {} as TData,
+      sourceIndex: -1,
+      rowIndex: -1,
+      selected: false,
+    };
+    const format = (value: number) => {
+      if (col?.valueFormatter) {
+        try {
+          return getFormattedCellValue(dummyNode, col, value, this.api);
+        } catch {
+          // fall through
+        }
+      }
+      return plain.format(value);
+    };
+    // A formatter gets the average rounded to two decimals, not 133.33333333333334
+    const avg = Math.round(out.avg * 100) / 100;
+    out.formatted = { sum: format(sum), avg: format(avg), min: format(min), max: format(max) };
+    return out;
   }
 
   private getCellRange(): CellRange | null {
@@ -2764,6 +2835,7 @@ export class StramienGridCore<TData = Record<string, unknown>> {
       },
 
       getCellRange: () => this.getCellRange(),
+      getCellRangeSummary: () => this.computeCellRangeSummary(),
 
       setCellRange: (range: CellRangeParams | null) => {
         if (!range) {
