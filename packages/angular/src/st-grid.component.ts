@@ -29,6 +29,7 @@ import {
   type ColumnTypeDef,
   type ColumnVisibilityChangedEvent,
   type CsvExportParams,
+  type CursorDatasource,
   createGrid,
   type DetailCellRenderer,
   type FilterChangedEvent,
@@ -45,6 +46,7 @@ import {
   type ResponsivePinningConfig,
   type RowClickedEvent,
   type RowDetailToggledEvent,
+  type RowDragEndEvent,
   type RowModelType,
   type RowNode,
   type RowSelectionConfig,
@@ -110,7 +112,9 @@ export class StramienGridComponent<TData = Record<string, unknown>> {
     undefined,
   );
   readonly rowModelType = input<RowModelType | undefined>(undefined);
-  readonly serverSideDatasource = input<ServerSideDatasource<TData> | null | undefined>(undefined);
+  readonly serverSideDatasource = input<
+    ServerSideDatasource<TData> | CursorDatasource<TData> | null | undefined
+  >(undefined);
   readonly masterDetail = input<boolean | undefined>(undefined);
   readonly isRowMaster = input<((data: TData, node: RowNode<TData>) => boolean) | undefined>(
     undefined,
@@ -161,6 +165,14 @@ export class StramienGridComponent<TData = Record<string, unknown>> {
   readonly rowClassRules = input<GridOptions<TData>['rowClassRules']>(undefined);
   readonly truncatedTextTooltip = input<boolean | undefined>(undefined);
   readonly contextMenu = input<boolean | undefined>(undefined);
+  readonly columnMenuInsights = input<boolean | undefined>(undefined);
+  readonly copyHtml = input<boolean | undefined>(undefined);
+  readonly searchSyntax = input<boolean | undefined>(undefined);
+  readonly cellSelectionSummary = input<boolean | undefined>(undefined);
+  readonly loadingSkeleton = input<boolean | undefined>(undefined);
+  readonly animateRows = input<boolean | undefined>(undefined);
+  readonly rowDragManaged = input<boolean | undefined>(undefined);
+  readonly cardLayout = input<GridOptions<TData>['cardLayout']>(undefined);
   readonly getContextMenuItems = input<GridOptions<TData>['getContextMenuItems']>(undefined);
   readonly asyncTransactionWaitMillis = input<number | undefined>(undefined);
   readonly rowsNearEndThreshold = input<number | undefined>(undefined);
@@ -197,6 +209,7 @@ export class StramienGridComponent<TData = Record<string, unknown>> {
   readonly treeExpansionChanged = output<TreeExpansionChangedEvent<TData>>();
   readonly cellSelectionChanged = output<CellSelectionChangedEvent<TData>>();
   readonly rowsNearEnd = output<RowsNearEndEvent<TData>>();
+  readonly rowDragEnd = output<RowDragEndEvent<TData>>();
 
   private api: GridApi<TData> | null = null;
   private readonly mountAdapter = new AngularMountAdapter(this.appRef, this.envInjector);
@@ -230,6 +243,7 @@ export class StramienGridComponent<TData = Record<string, unknown>> {
     onTreeExpansionChanged: (e) => this.treeExpansionChanged.emit(e),
     onCellSelectionChanged: (e) => this.cellSelectionChanged.emit(e),
     onRowsNearEnd: (e) => this.rowsNearEnd.emit(e),
+    onRowDragEnd: (e) => this.rowDragEnd.emit(e),
   };
 
   constructor() {
@@ -364,6 +378,14 @@ export class StramienGridComponent<TData = Record<string, unknown>> {
       rowClassRules: this.rowClassRules(),
       truncatedTextTooltip: this.truncatedTextTooltip(),
       contextMenu: this.contextMenu(),
+      columnMenuInsights: this.columnMenuInsights(),
+      copyHtml: this.copyHtml(),
+      searchSyntax: this.searchSyntax(),
+      cellSelectionSummary: this.cellSelectionSummary(),
+      loadingSkeleton: this.loadingSkeleton(),
+      animateRows: this.animateRows(),
+      rowDragManaged: this.rowDragManaged(),
+      cardLayout: this.cardLayout(),
       getContextMenuItems: this.getContextMenuItems(),
       asyncTransactionWaitMillis: this.asyncTransactionWaitMillis(),
       rowsNearEndThreshold: this.rowsNearEndThreshold(),

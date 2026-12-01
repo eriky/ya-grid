@@ -2,6 +2,7 @@ export type {
   AggFunc,
   AggFuncParams,
   BuiltInAggFunc,
+  CardLayoutConfig,
   CellClassParams,
   CellClickedEvent,
   CellContextMenuEvent,

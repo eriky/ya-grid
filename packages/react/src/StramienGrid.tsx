@@ -142,6 +142,7 @@ const EVENT_KEYS = [
   'onRowClicked',
   'onCellClicked',
   'onCellContextMenu',
+  'onRowDragEnd',
   'onCellValueChanged',
   'onSelectionChanged',
   'onSortChanged',

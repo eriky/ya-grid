@@ -14,6 +14,7 @@ import {
   type ColumnVisibilityChangedEvent,
   type ComponentMountAdapter,
   type CsvExportParams,
+  type CursorDatasource,
   createGrid,
   type DetailCellRenderer,
   type DetailCellRendererParams,
@@ -32,6 +33,7 @@ import {
   type ResponsivePinningConfig,
   type RowClickedEvent,
   type RowDetailToggledEvent,
+  type RowDragEndEvent,
   type RowHeightParams,
   type RowHrefParams,
   type RowModelType,
@@ -424,6 +426,14 @@ const OPTION_KEYS = [
   'getRowClass',
   'rowClassRules',
   'truncatedTextTooltip',
+  'columnMenuInsights',
+  'copyHtml',
+  'searchSyntax',
+  'cellSelectionSummary',
+  'loadingSkeleton',
+  'animateRows',
+  'rowDragManaged',
+  'cardLayout',
   'contextMenu',
   'getContextMenuItems',
   'asyncTransactionWaitMillis',
@@ -459,7 +469,7 @@ export const StramienGrid = defineComponent({
     },
     rowModelType: { type: String as PropType<RowModelType>, default: undefined },
     serverSideDatasource: {
-      type: Object as PropType<ServerSideDatasource<any> | null>,
+      type: Object as PropType<ServerSideDatasource<any> | CursorDatasource<any> | null>,
       default: undefined,
     },
     masterDetail: { type: Boolean as PropType<boolean | undefined>, default: undefined },
@@ -567,6 +577,17 @@ export const StramienGrid = defineComponent({
     },
     truncatedTextTooltip: { type: Boolean as PropType<boolean | undefined>, default: undefined },
     contextMenu: { type: Boolean as PropType<boolean | undefined>, default: undefined },
+    columnMenuInsights: { type: Boolean as PropType<boolean | undefined>, default: undefined },
+    copyHtml: { type: Boolean as PropType<boolean | undefined>, default: undefined },
+    searchSyntax: { type: Boolean as PropType<boolean | undefined>, default: undefined },
+    cellSelectionSummary: { type: Boolean as PropType<boolean | undefined>, default: undefined },
+    loadingSkeleton: { type: Boolean as PropType<boolean | undefined>, default: undefined },
+    animateRows: { type: Boolean as PropType<boolean | undefined>, default: undefined },
+    rowDragManaged: { type: Boolean as PropType<boolean | undefined>, default: undefined },
+    cardLayout: {
+      type: [Boolean, Object] as PropType<GridOptions<any>['cardLayout']>,
+      default: undefined,
+    },
     getContextMenuItems: {
       type: Function as PropType<GridOptions<any>['getContextMenuItems']>,
       default: undefined,
@@ -607,6 +628,7 @@ export const StramienGrid = defineComponent({
     treeExpansionChanged: (_e: TreeExpansionChangedEvent<any>) => true,
     cellSelectionChanged: (_e: CellSelectionChangedEvent<any>) => true,
     rowsNearEnd: (_e: RowsNearEndEvent<any>) => true,
+    rowDragEnd: (_e: RowDragEndEvent<any>) => true,
   },
   setup(props, { emit, slots, expose, attrs }) {
     const hostRef = ref<HTMLDivElement | null>(null);
@@ -761,6 +783,7 @@ export const StramienGrid = defineComponent({
       onTreeExpansionChanged: (e) => emit('treeExpansionChanged', e),
       onCellSelectionChanged: (e) => emit('cellSelectionChanged', e),
       onRowsNearEnd: (e) => emit('rowsNearEnd', e),
+      onRowDragEnd: (e) => emit('rowDragEnd', e),
     };
 
     /** Grid options for the current props. Reads props shallowly (tracked by the watcher). */
