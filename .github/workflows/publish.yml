@@ -38,7 +38,7 @@ jobs:
         env:
           TAG_NAME: ${{ github.event.release.tag_name || github.ref_name }}
         run: |
-          for DIR in . packages/core packages/angular packages/react packages/vue; do
+          for DIR in . packages/core packages/charts packages/angular packages/react packages/vue; do
             PKG_VERSION=$(node -p "require('./${DIR}/package.json').version")
             if [ "$TAG_NAME" != "v${PKG_VERSION}" ]; then
               echo "::error::Tag ${TAG_NAME} does not match ${DIR}/package.json version v${PKG_VERSION}"
@@ -72,7 +72,7 @@ jobs:
           if [ "$PRERELEASE" = "true" ] || [[ "$VERSION" == *-* ]]; then
             DIST_TAG=next
           fi
-          for PKG in @stramien/core @stramien/angular @stramien/react @stramien/vue; do
+          for PKG in @stramien/core @stramien/charts @stramien/angular @stramien/react @stramien/vue; do
             if npm view "${PKG}@${VERSION}" version >/dev/null 2>&1; then
               echo "Skipping ${PKG}@${VERSION} (already published on npm)"
             else
