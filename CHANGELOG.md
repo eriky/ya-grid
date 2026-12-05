@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.19.0] - 2026-12-05
+
 ### Added
 - **Charts (`@stramien/charts`):** a new package with column, bar, line, area, pie, donut and scatter charts, drawn as SVG without dependencies. `createChart()` charts a grid (`api`) or plain rows (`data`) and follows the grid's data, filters, selection, pages, theme and language. Components for React (`@stramien/charts/react`), Vue (`@stramien/charts/vue`) and Angular (`@stramien/angular/charts`). See [docs/charts.md](./docs/charts.md).
 - **Chart panel (`gridCharts()`):** "Chart selection" in the context menu and an optional toolbar button open a resizable panel below or beside the rows. It plots the selected cells, the selected rows or the filtered rows, with pickers for the category, the values and how rows that share a category are combined, a type switcher, stacking, and SVG and PNG downloads. `attachGridCharts(api)` does the same for a running grid and returns a handle.
