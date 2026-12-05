@@ -82,6 +82,18 @@ describe('panel controls', () => {
     api.destroy();
   });
 
+  it('keeps handle.setType() to the allowed types', () => {
+    const { el, api } = setupGrid({
+      plugins: [gridCharts({ open: true, allowedTypes: ['column', 'line'] })],
+    });
+    attachGridCharts(api).setType('pie');
+    expect(el.querySelector('.st-chart-slices')).toBeNull();
+    expect(panelButton(el, 'Column').getAttribute('aria-pressed')).toBe('true');
+    attachGridCharts(api).setType('line');
+    expect(panelButton(el, 'Line').getAttribute('aria-pressed')).toBe('true');
+    api.destroy();
+  });
+
   it('follows allowedTypes when it changes', () => {
     const { el, api } = setupGrid({
       plugins: [gridCharts({ open: true, allowedTypes: ['column', 'line', 'pie'] })],
@@ -123,6 +135,30 @@ describe('panel controls', () => {
     api.updateOptions({ plugins: [gridCharts({ open: true })] });
     expect(el.querySelector('.st-chart-datum-clickable')).not.toBeNull();
     handle.destroy();
+    api.destroy();
+  });
+
+  it('does not draw again when a render passes the same declared options', () => {
+    const declared = () =>
+      gridCharts({ open: true, chartOptions: { values: [{ field: 'revenue' }], title: 'Sales' } });
+    const { el, api } = setupGrid({ plugins: [declared()] });
+    const svg = el.querySelector('.st-chart-panel svg')!;
+    const marker = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+    marker.setAttribute('class', 'probe');
+    svg.appendChild(marker);
+    api.updateOptions({ plugins: [declared()] });
+    // The same svg, not drawn again
+    expect(el.querySelector('.st-chart-panel svg .probe')).not.toBeNull();
+    // A change is drawn
+    api.updateOptions({
+      plugins: [
+        gridCharts({ open: true, chartOptions: { values: [{ field: 'profit' }], title: 'Sales' } }),
+      ],
+    });
+    expect(el.querySelector('.st-chart-panel svg .probe')).toBeNull();
+    expect(
+      el.querySelector('.st-chart-panel .st-chart-bars rect')!.getAttribute('aria-label'),
+    ).toContain('Profit');
     api.destroy();
   });
 
@@ -239,6 +275,18 @@ describe('opening and closing the panel', () => {
     typeBtn.focus();
     typeBtn.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     expect(api.getPaginationState().currentPage).toBe(1);
+    expect(el.querySelector('.st-body-viewport')!.contains(document.activeElement)).toBe(true);
+    api.destroy();
+  });
+
+  it('tells the app the panel closed, and gives focus to the grid, when the plugin goes', () => {
+    const onOpenChange = vi.fn();
+    const { el, api } = setupGrid({ plugins: [gridCharts({ open: true, onOpenChange })] });
+    onOpenChange.mockClear();
+    panelButton(el, 'Line').focus();
+    api.updateOptions({ plugins: [] });
+    expect(el.querySelector('.st-chart-panel')).toBeNull();
+    expect(onOpenChange).toHaveBeenCalledWith(false);
     expect(el.querySelector('.st-body-viewport')!.contains(document.activeElement)).toBe(true);
     api.destroy();
   });
@@ -440,6 +488,118 @@ describe('clicking a date', () => {
   });
 });
 
+describe('clicking a category', () => {
+  type Sale = { id: number; region: string | null; revenue: number };
+  const sales = (): Sale[] => [
+    { id: 1, region: 'EMEA', revenue: 400 },
+    { id: 2, region: '', revenue: 300 },
+    { id: 3, region: null, revenue: 200 },
+    { id: 4, region: 'APAC', revenue: 100 },
+  ];
+
+  function setup(filter: 'set' | 'text') {
+    const api = createGrid<Sale>(mountHost(), {
+      rowData: sales(),
+      getRowId: ({ data }) => String(data.id),
+      columnDefs: [
+        { field: 'region', filter },
+        { field: 'revenue', dataType: 'number' },
+      ],
+    });
+    const host = mountHost();
+    const chart = createChart(host, {
+      api,
+      clickAction: 'filter',
+      category: 'region',
+      values: ['revenue'],
+    });
+    const click = (selector: string, label: string) =>
+      [...host.querySelectorAll<SVGElement>(selector)]
+        .find((r) => /^(.*?)[,:] /.exec(r.getAttribute('aria-label') ?? '')?.[1] === label)!
+        .dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    return { api, chart, click };
+  }
+
+  it('cross-filters the column it plots when it picks the category itself', () => {
+    // Revenue is the series, so the chart plots by id, the other shown column
+    const api = createGrid<Sale>(mountHost(), {
+      rowData: sales(),
+      getRowId: ({ data }) => String(data.id),
+      columnDefs: [
+        { field: 'revenue', dataType: 'number' },
+        { field: 'id', dataType: 'number' },
+      ],
+    });
+    const host = mountHost();
+    const chart = createChart(host, { api, clickAction: 'filter', values: ['revenue'] });
+    const bar = (label: string) =>
+      [...host.querySelectorAll<SVGElement>('.st-chart-bars rect')].find((r) =>
+        r.getAttribute('aria-label')?.startsWith(`${label},`),
+      )!;
+    bar('1').dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    expect(api.getFilterModel().id).toEqual({ filterType: 'set', values: ['1'] });
+    // The other bars stay, dimmed, and a second click clears the filter
+    chart.refresh();
+    expect(host.querySelectorAll('.st-chart-bars rect')).toHaveLength(4);
+    expect(host.querySelectorAll('.st-chart-bars rect.is-dimmed')).toHaveLength(3);
+    bar('1').dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    expect(api.getFilterModel().id).toBeUndefined();
+    chart.destroy();
+    api.destroy();
+  });
+
+  it('filters the bar of empty cells to the blanks of a set filter', () => {
+    const { api, chart, click } = setup('set');
+    click('.st-chart-bars rect', '—');
+    expect(api.getFilterModel().region).toEqual({ filterType: 'set', values: ['(Blank)'] });
+    expect(api.getFilteredRows().map((n) => n.id)).toEqual(['2', '3']);
+    chart.destroy();
+    api.destroy();
+  });
+
+  it('filters by the text as the grid formats it, also with spaces around it', () => {
+    const api = createGrid<Sale>(mountHost(), {
+      rowData: sales(),
+      getRowId: ({ data }) => String(data.id),
+      columnDefs: [
+        { field: 'region', filter: 'set', valueFormatter: ({ value }) => ` ${value ?? ''} ` },
+        { field: 'revenue', dataType: 'number' },
+      ],
+    });
+    const host = mountHost();
+    const chart = createChart(host, {
+      api,
+      clickAction: 'filter',
+      category: 'region',
+      values: ['revenue'],
+    });
+    [...host.querySelectorAll<SVGElement>('.st-chart-bars rect')]
+      .find((r) => r.getAttribute('aria-label')?.startsWith('EMEA,'))!
+      .dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    expect(api.getFilterModel().region).toEqual({ filterType: 'set', values: [' EMEA '] });
+    expect(api.getFilteredRows().map((n) => n.id)).toEqual(['1']);
+    chart.destroy();
+    api.destroy();
+  });
+
+  it('filters the bar of empty cells to the blanks of a text filter', () => {
+    const { api, chart, click } = setup('text');
+    click('.st-chart-bars rect', '—');
+    expect(api.getFilterModel().region).toEqual({ filterType: 'text', operator: 'blank' });
+    expect(api.getFilteredRows().map((n) => n.id)).toEqual(['2', '3']);
+    api.setFilterModel({});
+    chart.refresh();
+    click('.st-chart-bars rect', 'APAC');
+    expect(api.getFilterModel().region).toEqual({
+      filterType: 'text',
+      operator: 'equals',
+      value: 'APAC',
+    });
+    chart.destroy();
+    api.destroy();
+  });
+});
+
 describe('exported image', () => {
   it('carries the title, the subtitle and the legend of the chart', () => {
     const host = mountHost();
@@ -556,6 +716,18 @@ describe('column pickers', () => {
       .map((b) => b.value);
   const barCount = (el: HTMLElement) => el.querySelectorAll('.st-chart-bars rect').length;
   const pick = (box: HTMLInputElement) => box.click();
+
+  it('closes the Values list with the panel', () => {
+    const { el, api } = setupWide();
+    valuesBtn(el).click();
+    expect(el.querySelector<HTMLElement>('.st-chart-values-list')!.hidden).toBe(false);
+    const handle = attachGridCharts(api);
+    handle.close();
+    handle.open();
+    expect(el.querySelector<HTMLElement>('.st-chart-values-list')!.hidden).toBe(true);
+    expect(valuesBtn(el).getAttribute('aria-expanded')).toBe('false');
+    api.destroy();
+  });
 
   it('lists the columns and shows what the chart plots', () => {
     const { el, api } = setupWide();

@@ -177,6 +177,47 @@ describe('plugin lifecycle', () => {
     api.destroy();
     expect(good.calls.destroy).toBe(1);
   });
+
+  it('keeps the grid working when another hook of a plugin throws', () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const good = probePlugin('good', 'Good');
+    const boom = () => {
+      throw new Error('boom');
+    };
+    const broken: GridPlugin<Row> = {
+      id: 'broken',
+      setup: () => ({
+        getToolbarItems: boom,
+        getContextMenuItems: boom,
+        update: boom,
+        destroy: boom,
+      }),
+    };
+    const { el, api } = setup({ plugins: [broken, good.plugin] });
+    // The toolbar still shows the buttons of the other plugins
+    expect(el.querySelector('[data-st-plugin-item="good-btn"]')).not.toBeNull();
+    // A right click still opens the menu
+    el.querySelector('.st-body-viewport .st-cell')!.dispatchEvent(
+      new MouseEvent('contextmenu', { bubbles: true, cancelable: true }),
+    );
+    expect(el.querySelector('.st-context-menu')).not.toBeNull();
+    // update and destroy: the options go through, and the plugin is gone
+    api.updateOptions({ plugins: [broken, good.plugin] });
+    expect(good.calls.update).toBe(1);
+    api.updateOptions({ plugins: [good.plugin] });
+    api.updateOptions({ plugins: [broken, good.plugin] });
+    expect(good.calls.setup).toBe(1);
+    expect(error).toHaveBeenCalled();
+    api.destroy();
+  });
+
+  it('sets up no plugin after the grid is destroyed', () => {
+    const late = probePlugin('late');
+    const { api } = setup();
+    api.destroy();
+    api.updateOptions({ plugins: [late.plugin] });
+    expect(late.calls.setup).toBe(0);
+  });
 });
 
 describe('plugin context menu items', () => {

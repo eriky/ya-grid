@@ -1610,7 +1610,9 @@ export class StramienGridCore<TData = Record<string, unknown>> {
     if (this.pluginEntries.size === 0) return [];
     const items: GridPluginToolbarItem[] = [];
     for (const entry of this.pluginEntries.values()) {
-      const contributed = entry.instance.getToolbarItems?.();
+      const contributed = this.callPlugin(entry.plugin, 'getToolbarItems', () =>
+        entry.instance.getToolbarItems?.(),
+      );
       if (contributed && contributed.length > 0) items.push(...contributed);
     }
     return items;
@@ -1632,13 +1634,17 @@ export class StramienGridCore<TData = Record<string, unknown>> {
     };
     const items: ContextMenuItemDef<TData>[] = [];
     for (const entry of this.pluginEntries.values()) {
-      const contributed = entry.instance.getContextMenuItems?.(params);
+      const contributed = this.callPlugin(entry.plugin, 'getContextMenuItems', () =>
+        entry.instance.getContextMenuItems?.(params),
+      );
       if (contributed && contributed.length > 0) items.push(...contributed);
     }
     return items;
   }
 
   private syncOptionPlugins(nextPlugins: GridPlugin<TData>[] = []): void {
+    // A late update from a framework after destroy must not set plugins up again
+    if (this.destroyed) return;
     const nextById = new Map<string, GridPlugin<TData>>();
     for (const plugin of nextPlugins) {
       if (plugin) nextById.set(plugin.id, plugin);
@@ -1647,8 +1653,8 @@ export class StramienGridCore<TData = Record<string, unknown>> {
     for (const [id, entry] of [...this.pluginEntries]) {
       if (entry.imperative) continue;
       if (!nextById.has(id)) {
-        entry.instance.destroy?.();
         this.pluginEntries.delete(id);
+        this.callPlugin(entry.plugin, 'destroy', () => entry.instance.destroy?.());
         toolbarMayHaveChanged = true;
       }
     }
@@ -1657,7 +1663,7 @@ export class StramienGridCore<TData = Record<string, unknown>> {
       const existing = this.pluginEntries.get(id);
       if (existing) {
         existing.plugin = plugin;
-        existing.instance.update?.(plugin);
+        this.callPlugin(plugin, 'update', () => existing.instance.update?.(plugin));
         toolbarMayHaveChanged = true;
         continue;
       }
@@ -1668,6 +1674,19 @@ export class StramienGridCore<TData = Record<string, unknown>> {
     }
     if (toolbarMayHaveChanged && !this.destroyed) {
       this.renderer.refreshToolbar();
+    }
+  }
+
+  /**
+   * Runs a hook of a plugin. A plugin that throws is reported, and the grid goes on without
+   * what the hook would have given.
+   */
+  private callPlugin<R>(plugin: GridPlugin<TData>, hook: string, run: () => R): R | undefined {
+    try {
+      return run();
+    } catch (err) {
+      console.error(`[stramien] plugin "${plugin.id}" failed in ${hook}.`, err);
+      return undefined;
     }
   }
 
@@ -1697,7 +1716,7 @@ export class StramienGridCore<TData = Record<string, unknown>> {
       existing.plugin = plugin;
       existing.imperative = true;
       existing.registration = registration;
-      existing.instance.update?.(plugin);
+      this.callPlugin(plugin, 'update', () => existing.instance.update?.(plugin));
       this.renderer.refreshToolbar();
     } else {
       const instance = this.setupPlugin(plugin, this.createPluginHost());
@@ -1708,8 +1727,8 @@ export class StramienGridCore<TData = Record<string, unknown>> {
     return () => {
       const current = this.pluginEntries.get(plugin.id);
       if (!current || current.registration !== registration) return;
-      current.instance.destroy?.();
       this.pluginEntries.delete(plugin.id);
+      this.callPlugin(current.plugin, 'destroy', () => current.instance.destroy?.());
       if (!this.destroyed) this.renderer.refreshToolbar();
     };
   }
@@ -3689,11 +3708,7 @@ export class StramienGridCore<TData = Record<string, unknown>> {
         if (this.destroyed) return;
         this.destroyed = true;
         for (const entry of this.pluginEntries.values()) {
-          try {
-            entry.instance.destroy?.();
-          } catch {
-            // Ignore cleanup errors from plugins
-          }
+          this.callPlugin(entry.plugin, 'destroy', () => entry.instance.destroy?.());
         }
         this.pluginEntries.clear();
         this.stopRefreshTimers();

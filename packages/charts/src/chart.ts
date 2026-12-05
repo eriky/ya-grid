@@ -1,4 +1,9 @@
-import { type GridApi, type GridThemeMode, resolveColumnFilterType } from '@stramien/core';
+import {
+  BLANK_SET_KEY,
+  type GridApi,
+  type GridThemeMode,
+  resolveColumnFilterType,
+} from '@stramien/core';
 import { type ExtractedChartModel, extractChartModel, toDayKey } from './data/extract.js';
 import { resolveChartLocale } from './i18n.js';
 import { renderBarChart } from './renderers/bar-chart.js';
@@ -835,17 +840,21 @@ export class StramienChartCore<TData = Record<string, unknown>> implements Chart
       }
       const colDef = api.getColumns().find((c) => c.colId === colId);
       const filterType = colDef ? resolveColumnFilterType(colDef) : null;
+      // The set filter keys of the rows of this bar: its text, or `(Blank)` for empty cells.
+      // More than one when texts differ only in spaces around them, which the label trims
+      const keys = this.lastModel?.categoryFilterKeys?.get(datum.category) ?? [datum.category];
+      const bySet = () => api.setColumnFilter(colId, { filterType: 'set', values: keys });
+      const blank = keys.length === 1 && keys[0] === BLANK_SET_KEY;
       if (filterType === 'date' || colDef?.dataType === 'date') {
         const days = this.lastModel?.categoryDays;
         const range = days?.get(datum.category);
         const day = toDayKey(datum.rawCategory);
-        const raw = datum.rawCategory;
-        if (raw === null || raw === undefined || raw === '') {
+        if (blank) {
           // The bar of the rows without a date
           api.setColumnFilter(colId, { filterType: 'date', operator: 'blank' });
-        } else if (days === null) {
-          // Labels that do not follow the calendar (weekdays, hours): the rows with this label
-          api.setColumnFilter(colId, { filterType: 'set', values: [datum.category] });
+        } else if (days === null || keys.length > 1) {
+          // Labels that do not follow the calendar (weekdays, hours): by the label
+          bySet();
         } else if (range || day) {
           // From the first to the last day of the category: one day, or a month or year bucket
           api.setColumnFilter(colId, {
@@ -855,23 +864,15 @@ export class StramienChartCore<TData = Record<string, unknown>> implements Chart
             valueTo: range?.to ?? day,
           });
         } else {
-          api.setColumnFilter(colId, {
-            filterType: 'date',
-            operator: 'equals',
-            value: String(datum.rawCategory ?? datum.category),
-          });
+          // A value that is not a date: by its text
+          bySet();
         }
-      } else if (filterType === 'text') {
-        api.setColumnFilter(colId, {
-          filterType: 'text',
-          operator: 'equals',
-          value: datum.category,
-        });
+      } else if (filterType === 'text' && blank) {
+        api.setColumnFilter(colId, { filterType: 'text', operator: 'blank' });
+      } else if (filterType === 'text' && keys.length === 1) {
+        api.setColumnFilter(colId, { filterType: 'text', operator: 'equals', value: keys[0] });
       } else {
-        api.setColumnFilter(colId, {
-          filterType: 'set',
-          values: [datum.category],
-        });
+        bySet();
       }
       return;
     }

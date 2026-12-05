@@ -7,6 +7,7 @@ import {
   type ResolvedColDef,
   type RowNode,
   resolveColumnFilterType,
+  setFilterKey,
 } from '@stramien/core';
 import { formatChartValue } from '../scales/nice-scale.js';
 import type {
@@ -74,6 +75,11 @@ export interface ExtractedChartModel<TData = Record<string, unknown>> {
    * weekday or per hour), so that a range of days would also catch other categories.
    */
   categoryDays?: Map<string, { from: string; to: string }> | null;
+  /**
+   * The set filter keys (as the grid's set filter writes them, `(Blank)` for empty cells) of
+   * the rows of each category, which a click filters to.
+   */
+  categoryFilterKeys?: Map<string, string[]>;
   /** Whether some category has more than one row, whose values are then combined. */
   groupsRows?: boolean;
 }
@@ -416,6 +422,18 @@ function pickDefaultCategory<TData>(
   return visible[0] ?? metas.find((m) => !excludeIds.has(m.colId));
 }
 
+/** The category: the one the options name, else a column that is not one of the series. */
+function pickCategory<TData>(
+  options: ChartOptions<TData>,
+  metas: ChartColumnMeta<TData>[],
+  nodes: RowNode<TData>[],
+  api: GridApi<TData> | undefined,
+): ChartColumnMeta<TData> | undefined {
+  if (options.category) return resolveFieldMeta(options.category, metas);
+  const tentativeSeries = resolveNormalizedSeries(options, metas, nodes, null, undefined);
+  return pickDefaultCategory(metas, nodes, new Set(tentativeSeries.map((s) => s.field)), api);
+}
+
 function resolveNormalizedSeries<TData>(
   options: ChartOptions<TData>,
   metas: ChartColumnMeta<TData>[],
@@ -506,18 +524,22 @@ function getCategoryDisplay<TData>(
   node: RowNode<TData>,
   index: number,
   categoryMeta: ChartColumnMeta<TData> | undefined,
-): { label: string; raw: unknown } {
+): { label: string; raw: unknown; key: string } {
   if (node.isGroupRow && node.treeGroupKey && !categoryMeta) {
-    return { label: node.treeGroupKey, raw: node.treeGroupKey };
+    return { label: node.treeGroupKey, raw: node.treeGroupKey, key: node.treeGroupKey };
   }
   if (!categoryMeta) {
     const fallback = String(index + 1);
-    return { label: fallback, raw: fallback };
+    return { label: fallback, raw: fallback, key: fallback };
   }
   const raw = categoryMeta.nodeToRaw(node);
-  const formatted = categoryMeta.nodeToFormatted(node, raw).trim();
-  const label = formatted || (node.isGroupRow && node.treeGroupKey ? node.treeGroupKey : '—');
-  return { label, raw };
+  const text = categoryMeta.nodeToFormatted(node, raw);
+  const formatted = text.trim();
+  if (!formatted && node.isGroupRow && node.treeGroupKey) {
+    return { label: node.treeGroupKey, raw, key: node.treeGroupKey };
+  }
+  // The key the grid's set filter gives the cell: the text as formatted, `(Blank)` when empty
+  return { label: formatted || '—', raw, key: setFilterKey(raw, text) };
 }
 
 export function extractChartModel<TData = Record<string, unknown>>(
@@ -573,6 +595,7 @@ export function extractChartModel<TData = Record<string, unknown>>(
   let rangeColIds: string[] | null = null;
   const activeCategories = new Set<string>();
   let hasFilterSelection = false;
+  let plotOptions = options;
 
   if (scope === 'cellRange') {
     const range = api.getCellRange();
@@ -594,11 +617,15 @@ export function extractChartModel<TData = Record<string, unknown>>(
   } else {
     // 'filtered' (default) — preserve sibling categories when cross-filtering on categoryColId
     const filterModel = api.getFilterModel();
-    const explicitCatMeta = options.category
-      ? resolveFieldMeta(options.category, metas)
-      : undefined;
-    const catColId =
-      explicitCatMeta?.colId ?? pickDefaultCategory(metas, api.getAllRows(), new Set(), api)?.colId;
+    // The category is picked once, from all rows, and the chart plots that one: the column a
+    // click filters is the column whose filter makes the cross-filter view
+    const catColId = pickCategory(
+      options,
+      metas,
+      api.getAllRows().filter((n) => !n.isGroupRow),
+      api,
+    )?.colId;
+    if (catColId && !options.category) plotOptions = { ...options, category: catColId };
 
     const catFilter = catColId ? filterModel[catColId] : undefined;
     if (options.clickAction === 'filter' && catColId && catFilter) {
@@ -631,7 +658,7 @@ export function extractChartModel<TData = Record<string, unknown>>(
 
   if (nodes.length === 0) return emptyModel();
   return extractFromNodes(
-    options,
+    plotOptions,
     locale,
     api,
     metas,
@@ -664,7 +691,7 @@ function extractFromNodes<TData>(
     categoryMeta = resolved.categoryMeta;
     seriesDefs = resolved.seriesDefs;
   } else {
-    categoryMeta = options.category ? resolveFieldMeta(options.category, metas) : undefined;
+    categoryMeta = pickCategory(options, metas, nodes, api);
     const tentativeSeries = resolveNormalizedSeries(
       options,
       metas,
@@ -672,10 +699,6 @@ function extractFromNodes<TData>(
       null,
       categoryMeta?.colId,
     );
-    if (!categoryMeta) {
-      const exclude = new Set(tentativeSeries.map((s) => s.field));
-      categoryMeta = pickDefaultCategory(metas, nodes, exclude, api);
-    }
     seriesDefs =
       tentativeSeries.length > 0
         ? tentativeSeries
@@ -735,6 +758,7 @@ function extractFromNodes<TData>(
     perSeriesNums: number[][];
     firstDay: string | null;
     lastDay: string | null;
+    filterKeys: Set<string>;
   }
   const isDateCategory =
     categoryMeta?.dataType === 'date' ||
@@ -746,7 +770,7 @@ function extractFromNodes<TData>(
 
   for (let i = 0; i < nodes.length; i++) {
     const node = nodes[i]!;
-    const { label, raw } = getCategoryDisplay(node, i, categoryMeta);
+    const { label, raw, key } = getCategoryDisplay(node, i, categoryMeta);
     let bucket = bucketMap.get(label);
     if (!bucket) {
       bucket = {
@@ -757,6 +781,7 @@ function extractFromNodes<TData>(
         perSeriesNums: seriesMetas.map(() => []),
         firstDay: null,
         lastDay: null,
+        filterKeys: new Set(),
       };
       bucketMap.set(label, bucket);
       buckets.push(bucket);
@@ -770,6 +795,7 @@ function extractFromNodes<TData>(
         if (bucket.lastDay === null || day > bucket.lastDay) bucket.lastDay = day;
       }
     }
+    bucket.filterKeys.add(key);
     bucket.rows.push(node.data);
     if (api) bucket.rowIds.push(node.id);
 
@@ -798,6 +824,7 @@ function extractFromNodes<TData>(
   const effectiveSeries =
     type === 'pie' || type === 'donut' ? seriesMetas.slice(0, 1) : seriesMetas;
   const categoryDays = isDateCategory ? categoryDayRanges(buckets) : undefined;
+  const categoryFilterKeys = new Map(buckets.map((b) => [b.label, [...b.filterKeys]]));
 
   // Pie / Donut slice bucketing (top N + Other)
   if ((type === 'pie' || type === 'donut') && effectiveSeries.length === 1) {
@@ -901,6 +928,7 @@ function extractFromNodes<TData>(
       totalValue,
       isEmpty: false,
       categoryDays,
+      categoryFilterKeys,
       groupsRows: hasDuplicateCategory,
     };
   }
@@ -1005,6 +1033,7 @@ function extractFromNodes<TData>(
     isEmpty: !hasAnyValue,
     sampled,
     categoryDays,
+    categoryFilterKeys,
     groupsRows: hasDuplicateCategory,
   };
 }

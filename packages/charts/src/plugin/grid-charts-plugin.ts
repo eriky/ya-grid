@@ -190,6 +190,9 @@ class GridChartsController<TData> implements GridPluginInstance<TData> {
    * those that changed are applied.
    */
   updateOptions(next: Partial<GridChartsOptions<TData>>, explicit = true): void {
+    // The same declared options again, as a framework passes on every render: nothing to do,
+    // and above all no new drawing of the chart
+    if (!explicit && sameOptions(next, this.declared)) return;
     // What the declared options had before: a declared value is compared with that
     const prev = explicit ? this.options : this.declared;
     const prevFallback = this.options.fallbackScope ?? 'filtered';
@@ -240,7 +243,8 @@ class GridChartsController<TData> implements GridPluginInstance<TData> {
   }
 
   setType(type: ChartType): void {
-    this.currentType = type;
+    // Only a type the panel has a button for
+    this.currentType = this.allowedType(type);
     this.syncPanelChrome();
     this.syncChartOptions();
   }
@@ -292,6 +296,7 @@ class GridChartsController<TData> implements GridPluginInstance<TData> {
     this.openState = false;
     const focused = this.focusedElement();
     const hadFocus = Boolean(focused && this.panelEl?.contains(focused));
+    this.setValuesListOpen(false);
     if (this.panelEl) this.panelEl.hidden = true;
     // A closed panel does no work: the chart stops following the grid until it opens again
     this.chart?.suspend();
@@ -312,9 +317,11 @@ class GridChartsController<TData> implements GridPluginInstance<TData> {
    * After the panel closed with focus in it: to the toolbar button, else the cell the panel
    * was opened from, else the element that opened it, else the grid's own tab stop.
    */
-  private returnFocus(): void {
+  private returnFocus(toToggle = true): void {
     const root = this.host.rootEl;
-    const toggle = root.querySelector<HTMLElement>(`[data-st-plugin-item="${TOOLBAR_ITEM_ID}"]`);
+    const toggle = toToggle
+      ? root.querySelector<HTMLElement>(`[data-st-plugin-item="${TOOLBAR_ITEM_ID}"]`)
+      : null;
     // The cell only if the grid shows it now: closing the panel does not scroll the grid or
     // change its page
     const cellEl = () => {
@@ -336,6 +343,12 @@ class GridChartsController<TData> implements GridPluginInstance<TData> {
   }
 
   destroy(): void {
+    // The plugin goes while the panel is open: the app hears that it closed, and focus that was
+    // in it goes to the grid (the toolbar button goes with the plugin)
+    const wasOpen = this.openState;
+    const focused = this.focusedElement();
+    const hadFocus = Boolean(focused && this.panelEl?.contains(focused));
+    this.openState = false;
     this.setValuesListOpen(false);
     this.dragCleanup?.();
     this.dragCleanup = null;
@@ -347,6 +360,8 @@ class GridChartsController<TData> implements GridPluginInstance<TData> {
     this.chart = null;
     this.panelEl?.remove();
     this.panelEl = null;
+    if (hadFocus && this.host.rootEl.isConnected) this.returnFocus(false);
+    if (wasOpen) this.options.onOpenChange?.(false);
   }
 
   private ensurePanelBuilt(): void {
@@ -1006,4 +1021,40 @@ export function attachGridCharts<TData = Record<string, unknown>>(
       controller = null;
     },
   };
+}
+
+/**
+ * Whether two option objects are the same, value for value: plain objects and arrays by
+ * their contents (to a few levels, as `gridCharts({ chartOptions: { values: [...] } })`
+ * nests them), anything else, functions included, by identity.
+ */
+function sameOptions(a: unknown, b: unknown, depth = 0): boolean {
+  if (Object.is(a, b)) return true;
+  if (depth > 4 || typeof a !== 'object' || typeof b !== 'object' || !a || !b) return false;
+  if (Array.isArray(a)) {
+    return (
+      Array.isArray(b) &&
+      a.length === b.length &&
+      a.every((item, i) => sameOptions(item, b[i], depth + 1))
+    );
+  }
+  const plain = (o: object) => {
+    const proto = Object.getPrototypeOf(o);
+    return proto === Object.prototype || proto === null;
+  };
+  if (Array.isArray(b) || !plain(a) || !plain(b)) return false;
+  const ka = Object.keys(a);
+  const kb = Object.keys(b);
+  return (
+    ka.length === kb.length &&
+    ka.every(
+      (k) =>
+        Object.hasOwn(b, k) &&
+        sameOptions(
+          (a as Record<string, unknown>)[k],
+          (b as Record<string, unknown>)[k],
+          depth + 1,
+        ),
+    )
+  );
 }

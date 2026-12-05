@@ -177,7 +177,7 @@ A category column with `dataType: 'date'` is plotted in time order, whatever the
 
 ### Clicking a chart
 
-With `clickAction: 'filter'`, a click on a bar, slice or point filters the grid to that category, using the column's own filter (set, text or date). The chart keeps showing the other categories with the chosen one highlighted. A second click on it clears the filter. A date category filters to its first and last day with an "in range" date filter: one day, or a whole month or year when the column's `valueFormatter` groups dates that way. Labels whose days interleave, such as weekdays or hours, filter by the label instead.
+With `clickAction: 'filter'`, a click on a bar, slice or point filters the grid to that category, using the column's own filter (set, text or date). The chart keeps showing the other categories with the chosen one highlighted. A second click on it clears the filter. A date category filters to its first and last day with an "in range" date filter: one day, or a whole month or year when the column's `valueFormatter` groups dates that way. Labels whose days interleave, such as weekdays or hours, filter by the label instead. The bar of empty cells (labelled —) filters to the blanks. The "Other" slice of a pie or donut does not filter.
 
 With `clickAction: 'select'`, a click selects the rows behind the bar, slice or point, and fires `selectionChanged` once. A second click clears the selection. The grid needs `rowSelection`.
 

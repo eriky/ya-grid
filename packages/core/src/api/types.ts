@@ -1544,7 +1544,8 @@ export interface GridOptions<TData = Record<string, unknown>> {
   onCellSelectionChanged?: (event: CellSelectionChangedEvent<TData>) => void;
   /**
    * Called after the rows the grid shows were worked out again: new or changed data, a sort,
-   * filter, search, grouping or page change, or a page loaded from a server datasource.
+   * filter, search or grouping, or a page of rows that arrived from a server datasource. Not
+   * for a change of page in the browser: listen to `onPaginationChanged` for that.
    */
   onModelUpdated?: (event: ModelUpdatedEvent<TData>) => void;
   /** Called when the theme mode changes, with `updateOptions` or `api.setTheme()`. */

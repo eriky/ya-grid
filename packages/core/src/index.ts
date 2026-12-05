@@ -182,6 +182,7 @@ export {
   plural,
 } from './i18n/locale-text.js';
 export {
+  BLANK_SET_KEY,
   buildQuickFilterHaystack,
   filterRowNodes,
   getFormattedCellValue,
@@ -189,6 +190,7 @@ export {
   matchesColumnFilter,
   parseQuickFilterTokens,
   resolveColumnFilterType,
+  setFilterKey,
 } from './pipeline/filter-engine.js';
 export { RowModel } from './pipeline/row-model.js';
 export { sortRowNodes } from './pipeline/sort-engine.js';
