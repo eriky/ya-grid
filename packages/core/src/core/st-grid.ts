@@ -8,6 +8,7 @@ import type {
   ColumnDefItem,
   ColumnFilterModel,
   ColumnInsights,
+  ContextMenuBuiltInItem,
   ContextMenuItemDef,
   ContextMenuParams,
   CsvExportParams,
@@ -1599,8 +1600,6 @@ export class StramienGridCore<TData = Record<string, unknown>> {
       api: this.api,
       rootEl: this.renderer.getRootElement(),
       mainEl: this.renderer.getMainElement(),
-      surfaceEl: this.renderer.getSurfaceElement(),
-      paginationEl: this.renderer.getPaginationElement(),
       refreshToolbar: () => {
         if (!this.destroyed) this.renderer.refreshToolbar();
       },
@@ -1730,24 +1729,28 @@ export class StramienGridCore<TData = Record<string, unknown>> {
     ) {
       return null;
     }
-    const defaultItems: ContextMenuItemDef<TData>[] = ['copy', 'copyWithHeaders', 'separator'];
+    const defaultItems: ContextMenuBuiltInItem[] = ['copy', 'copyWithHeaders', 'separator'];
     if (this.rowModel.getMode() === 'clientSide' || this.options.csvExport) {
       defaultItems.push('exportCsv');
     }
-    if (pluginItems.length > 0) {
-      defaultItems.push('separator', ...pluginItems);
-    }
-    if (!getContextMenuItems) return defaultItems;
-    const items = getContextMenuItems({
-      api: this.api,
-      node,
-      data: node.data,
-      colDef,
-      value: getRawCellValue(node, colDef, this.api),
-      rowIndex,
-      defaultItems: [...defaultItems],
-    });
-    return items && items.length > 0 ? items : null;
+    const items: ContextMenuItemDef<TData>[] | null | undefined = getContextMenuItems
+      ? getContextMenuItems({
+          api: this.api,
+          node,
+          data: node.data,
+          colDef,
+          value: getRawCellValue(node, colDef, this.api),
+          rowIndex,
+          defaultItems: [...defaultItems],
+        })
+      : defaultItems;
+    // A handler that returns no items asks for no menu on this cell: plugins don't add one
+    if (!items || items.length === 0) return null;
+    if (pluginItems.length === 0) return items;
+    // Plugin items come last, whatever the handler did with `defaultItems`
+    return items.at(-1) === 'separator'
+      ? [...items, ...pluginItems]
+      : [...items, 'separator', ...pluginItems];
   }
 
   /**
@@ -1948,7 +1951,7 @@ export class StramienGridCore<TData = Record<string, unknown>> {
       // A page shorter than the viewport: check again whether the end is still in view
       this.rowsNearEndFiredCount = -1;
       this.renderer.scheduleVisibleEndCheck();
-      this.eventBus.emit('modelUpdated', { api: this.api });
+      this.emitModelUpdated();
     } catch (err) {
       if (stale()) return;
       const message = err instanceof Error ? err.message : this.t('loadError');
@@ -2015,7 +2018,7 @@ export class StramienGridCore<TData = Record<string, unknown>> {
       this.syncSelectionAndExpansion();
       if (this.syncInferredColumns()) this.renderer.renderAll();
       else this.renderer.renderDataUpdate();
-      this.eventBus.emit('modelUpdated', { api: this.api });
+      this.emitModelUpdated();
     } catch (err) {
       if (this.destroyed || seq !== this.serverRequestSeq || controller.signal.aborted) {
         return;
@@ -2101,7 +2104,7 @@ export class StramienGridCore<TData = Record<string, unknown>> {
     if (this.cellRange) this.setCellRangeInternal(null, undefined, false);
     this.renderer.renderAll();
     if (selectionPruned) this.emitSelectionChanged();
-    this.eventBus.emit('modelUpdated', { api: this.api });
+    this.emitModelUpdated();
   }
 
   /**
@@ -2258,7 +2261,7 @@ export class StramienGridCore<TData = Record<string, unknown>> {
     if (cellChanges && aggBefore) this.addTreeAggregateChanges(cellChanges, aggBefore);
     this.renderer.renderDataUpdate(cellChanges, bodyMode);
     if (selectionPruned) this.emitSelectionChanged();
-    this.eventBus.emit('modelUpdated', { api: this.api });
+    this.emitModelUpdated();
   }
 
   /**
@@ -2490,6 +2493,24 @@ export class StramienGridCore<TData = Record<string, unknown>> {
       this.renderer.updateSelectionVisuals();
       this.emitSelectionChanged();
     }
+  }
+
+  private emitModelUpdated(): void {
+    const payload = { api: this.api };
+    this.options.onModelUpdated?.(payload);
+    this.eventBus.emit('modelUpdated', payload);
+  }
+
+  private emitThemeChanged(theme: GridThemeMode): void {
+    const payload = { api: this.api, theme };
+    this.options.onThemeChanged?.(payload);
+    this.eventBus.emit('themeChanged', payload);
+  }
+
+  private emitLocaleTextChanged(): void {
+    const payload = { api: this.api, localeText: this.options.localeText };
+    this.options.onLocaleTextChanged?.(payload);
+    this.eventBus.emit('localeTextChanged', payload);
   }
 
   private emitSelectionChanged(): void {
@@ -2943,9 +2964,8 @@ export class StramienGridCore<TData = Record<string, unknown>> {
           }
         }
 
-        if (this.theme !== prevTheme) {
-          this.eventBus.emit('themeChanged', { api: this.api, theme: this.theme });
-        }
+        if (this.theme !== prevTheme) this.emitThemeChanged(this.theme);
+        if (localeChanged) this.emitLocaleTextChanged();
         if ('plugins' in partial) {
           this.syncOptionPlugins(partial.plugins ?? []);
         }
@@ -2957,6 +2977,11 @@ export class StramienGridCore<TData = Record<string, unknown>> {
       getAllRows: () => [...this.rowModel.getAllNodes()],
       getFilteredRowCount: () => this.rowModel.getFilteredCount(),
       getTotalRowCount: () => this.rowModel.getTotalCount(),
+      hasMoreRows: () => {
+        if (this.rowModel.getMode() !== 'serverSide') return false;
+        if (this.isCursorSource()) return this.cursorHasMore;
+        return this.rowModel.getFilteredCount() > this.rowModel.getRealFilteredNodes().length;
+      },
 
       setQuickFilter: (text: string) => {
         if (text === this.quickFilterText) return;
@@ -3621,9 +3646,7 @@ export class StramienGridCore<TData = Record<string, unknown>> {
         this.theme = theme;
         this.options.theme = theme;
         this.applyAppearance();
-        if (prev !== theme) {
-          this.eventBus.emit('themeChanged', { api: this.api, theme });
-        }
+        if (prev !== theme) this.emitThemeChanged(theme);
       },
 
       getTheme: () => this.theme,

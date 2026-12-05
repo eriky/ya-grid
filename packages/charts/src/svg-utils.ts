@@ -69,6 +69,135 @@ function resolveBackgroundColor(el: Element | null): string {
  * computed them for the theme on screen, and the background the chart sits on.
  */
 export function serializeInlinedSvg(svg: SVGSVGElement, styleSource: HTMLElement): string {
+  return new XMLSerializer().serializeToString(inlineSvgClone(svg, styleSource));
+}
+
+/** A line of text of the chart that sits outside its SVG on the page. */
+export interface ExportText {
+  text: string;
+  /** The element that shows it on the page: the export takes its font and colour. */
+  el: HTMLElement;
+  fontSize: number;
+  fontWeight: number;
+}
+
+export interface ExportLegendItem {
+  label: string;
+  /** The colour as the chart has it, which may be a `var(--...)`. */
+  color: string;
+  /** The item on the page, for its measured width and the colour as computed. */
+  el: HTMLElement | null;
+}
+
+export interface ExportParts {
+  title?: ExportText;
+  subtitle?: ExportText;
+  note?: ExportText;
+  legend?: { items: ExportLegendItem[]; fontSize: number };
+}
+
+const EXPORT_PAD_X = 12;
+const LEGEND_SWATCH = 9;
+const LEGEND_ROW = 18;
+
+/**
+ * The chart as one image: the plot with what the page shows around it (title, subtitle, the
+ * note of a sampled chart and the legend), so that an exported chart still says what it shows.
+ * Without any of those the image is the plot alone.
+ */
+export function buildExportSvg(
+  svg: SVGSVGElement,
+  styleSource: HTMLElement,
+  parts: ExportParts,
+): { markup: string; width: number; height: number } {
+  const plot = inlineSvgClone(svg, styleSource);
+  const width = Number(svg.getAttribute('width')) || 560;
+  const plotHeight = Number(svg.getAttribute('height')) || 240;
+  const legendItems = parts.legend?.items ?? [];
+  if (!parts.title && !parts.subtitle && !parts.note && legendItems.length === 0) {
+    return { markup: new XMLSerializer().serializeToString(plot), width, height: plotHeight };
+  }
+
+  const canCompute = typeof getComputedStyle === 'function';
+  const rootStyle = canCompute ? getComputedStyle(styleSource) : null;
+  const colorOf = (el: Element | null, prop: string, fallback: string): string => {
+    const val = el && canCompute ? getComputedStyle(el).getPropertyValue(prop).trim() : '';
+    return val && !val.includes('var(') && !val.includes('light-dark(') ? val : fallback;
+  };
+  const textColor = colorOf(styleSource, 'color', '#1f2937');
+
+  // The plot keeps its own coordinates, in a group below the head
+  const background = plot.firstElementChild!;
+  const plotGroup = svgEl('g');
+  while (background.nextSibling) plotGroup.appendChild(background.nextSibling);
+  const above: SVGElement[] = [];
+  const below: SVGElement[] = [];
+
+  let y = 0;
+  const addLine = (line: ExportText, into: SVGElement[], gapBefore: number) => {
+    y += gapBefore;
+    const text = svgEl('text', { x: EXPORT_PAD_X, y: (y + line.fontSize).toFixed(1) });
+    text.textContent = line.text;
+    text.style.setProperty('font-size', `${line.fontSize}px`);
+    if (line.fontWeight !== 400) text.style.setProperty('font-weight', String(line.fontWeight));
+    text.style.setProperty('fill', colorOf(line.el, 'color', textColor));
+    into.push(text);
+    y += line.fontSize * 1.35;
+  };
+  if (parts.title) addLine(parts.title, above, 10);
+  if (parts.subtitle) addLine(parts.subtitle, above, parts.title ? 2 : 10);
+  if (above.length > 0) y += 8;
+  plotGroup.setAttribute('transform', `translate(0 ${y.toFixed(1)})`);
+  y += plotHeight;
+  if (parts.note) addLine(parts.note, below, 4);
+
+  if (parts.legend && legendItems.length > 0) {
+    const fontSize = parts.legend.fontSize;
+    y += 8;
+    let x = EXPORT_PAD_X;
+    for (const item of legendItems) {
+      // The width as the page drew it; an estimate where nothing is laid out
+      const measured = item.el?.getBoundingClientRect().width ?? 0;
+      const itemWidth =
+        measured > 0 ? measured : LEGEND_SWATCH + 6 + item.label.length * fontSize * 0.58 + 16;
+      if (x > EXPORT_PAD_X && x + itemWidth > width - EXPORT_PAD_X) {
+        x = EXPORT_PAD_X;
+        y += LEGEND_ROW;
+      }
+      const swatchEl = item.el?.querySelector('.st-chart-legend-swatch') ?? null;
+      const rawColor = item.color.includes('var(')
+        ? (rootStyle?.getPropertyValue(item.color.replace(/^var\(|\)$/g, '').trim()).trim() ?? '')
+        : item.color;
+      const swatch = svgEl('rect', {
+        x: x.toFixed(1),
+        y: (y + (LEGEND_ROW - LEGEND_SWATCH) / 2).toFixed(1),
+        width: LEGEND_SWATCH,
+        height: LEGEND_SWATCH,
+        rx: 2,
+      });
+      swatch.style.setProperty('fill', colorOf(swatchEl, 'background-color', rawColor || '#888'));
+      const text = svgEl('text', {
+        x: (x + LEGEND_SWATCH + 6).toFixed(1),
+        y: (y + LEGEND_ROW / 2 + fontSize * 0.36).toFixed(1),
+      });
+      text.textContent = item.label;
+      text.style.setProperty('font-size', `${fontSize}px`);
+      text.style.setProperty('fill', colorOf(item.el, 'color', textColor));
+      below.push(swatch, text);
+      x += itemWidth + 6;
+    }
+    y += LEGEND_ROW;
+  }
+  y += 10;
+
+  const height = Math.ceil(y);
+  plot.setAttribute('viewBox', `0 0 ${width} ${height}`);
+  plot.setAttribute('height', String(height));
+  plot.append(...above, plotGroup, ...below);
+  return { markup: new XMLSerializer().serializeToString(plot), width, height };
+}
+
+function inlineSvgClone(svg: SVGSVGElement, styleSource: HTMLElement): SVGSVGElement {
   // No `xmlns` attribute by hand: XMLSerializer writes the namespace of the root itself, and
   // a second one makes the file invalid XML in serializers that follow the spec to the letter
   const clone = svg.cloneNode(true) as SVGSVGElement;
@@ -104,6 +233,10 @@ export function serializeInlinedSvg(svg: SVGSVGElement, styleSource: HTMLElement
       node.setAttribute('style', resolveCssValue(styleAttr));
     }
 
+    // What only the chart on the page needs
+    node.removeAttribute('tabindex');
+    node.removeAttribute('data-st-key');
+
     const live = liveNodes[i];
     const tag = node.tagName.toLowerCase();
     // Groups and the root only pass styles down, and every shape below gets its own
@@ -135,8 +268,10 @@ export function serializeInlinedSvg(svg: SVGSVGElement, styleSource: HTMLElement
     fill: canCompute ? resolveBackgroundColor(styleSource) : '#ffffff',
   });
   clone.insertBefore(background, clone.firstChild);
+  // The focus ring of a slice is for the chart on the page
+  for (const ring of clone.querySelectorAll('.st-chart-focus-ring')) ring.remove();
 
-  return new XMLSerializer().serializeToString(clone);
+  return clone;
 }
 
 export function triggerBlobDownload(blob: Blob, fileName: string): void {
@@ -157,7 +292,10 @@ export async function exportSvgToPng(
   height: number,
   fileName: string,
 ): Promise<void> {
-  const dpr = Math.min(2, typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1);
+  // At least twice the size on screen, so that the image stays sharp on a high-density screen
+  // or in a slide; at most three times, to keep the file small
+  const screenDpr = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
+  const dpr = Math.min(3, Math.max(2, screenDpr));
   const canvas = document.createElement('canvas');
   canvas.width = Math.max(1, Math.round(width * dpr));
   canvas.height = Math.max(1, Math.round(height * dpr));

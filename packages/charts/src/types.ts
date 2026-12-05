@@ -78,6 +78,23 @@ export interface ChartLocaleText {
   chartScopeSelected: string;
   chartScopeAll: string;
   chartScopeDisplayed: string;
+  /** Label of the picker for the column a docked chart plots by. */
+  chartCategory: string;
+  /** Label of the picker for the columns a docked chart plots. */
+  chartValues: string;
+  /** Label of the picker for how a docked chart combines rows that share a category. */
+  chartAggregation: string;
+  chartAggSum: string;
+  chartAggAvg: string;
+  chartAggMin: string;
+  chartAggMax: string;
+  chartAggCount: string;
+  /** Shown in that picker while the values are combined in different ways. */
+  chartAggMixed: string;
+  /** Scope label in the server-side row model, where the grid holds only the rows it loaded. */
+  chartScopeLoaded: string;
+  /** Shown when a chart draws a sample; `{shown}` and `{total}` are replaced by the counts. */
+  chartSampled: string;
   chartResizePanel: string;
 }
 
@@ -160,19 +177,41 @@ export interface GridChartsOptions<TData = Record<string, unknown>> {
   toolbarButton?: boolean;
   /** Allowed chart types in the switcher (defaults to all 7). */
   allowedTypes?: ChartType[];
+  /**
+   * Add "Chart selection" to the context menu of the grid's cells (default `true`). This turns
+   * the grid's context menu on, also when the grid has `contextMenu` unset; `false` leaves the
+   * menu as the grid has it, and the panel then opens from `toolbarButton` or the handle of
+   * `attachGridCharts()`.
+   */
+  contextMenu?: boolean;
   /** Custom context menu label (defaults to localized "Chart selection"). */
   contextMenuLabel?: string;
+  /**
+   * Show the Category and Values pickers in the panel, with which the user chooses the
+   * columns of the chart (default `true`). They are off while the chart plots a cell range.
+   */
+  columnPicker?: boolean;
   /** Chart interaction mode inside the docked panel (default `'none'`). */
   clickAction?: ChartClickAction;
   /** Localized chart panel strings. */
   localeText?: Partial<ChartLocaleText>;
   /** Called whenever the docked chart panel opens or closes. */
   onOpenChange?: (open: boolean) => void;
-  /** Optional defaults passed through to the docked chart. */
+  /**
+   * Options for the docked chart. `category` and `values` are the columns it starts with,
+   * until the user picks others in the panel; `stacked` is the starting state of that button.
+   */
   chartOptions?: Partial<
     Pick<
       ChartOptions<TData>,
-      'aggFunc' | 'stacked' | 'maxSlices' | 'gridlines' | 'dataLabels' | 'onDatumClick'
+      | 'category'
+      | 'values'
+      | 'aggFunc'
+      | 'stacked'
+      | 'maxSlices'
+      | 'gridlines'
+      | 'dataLabels'
+      | 'onDatumClick'
     >
   >;
 }

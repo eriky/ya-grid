@@ -1037,14 +1037,6 @@ export class DomRenderer<TData = Record<string, unknown>> {
     return this.mainEl;
   }
 
-  getSurfaceElement(): HTMLElement {
-    return this.surfaceEl;
-  }
-
-  getPaginationElement(): HTMLElement {
-    return this.paginationEl;
-  }
-
   refreshToolbar(): void {
     this.renderToolbar();
   }

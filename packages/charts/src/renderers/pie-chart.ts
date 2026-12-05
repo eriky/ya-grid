@@ -77,6 +77,7 @@ export function renderPieChart<TData>(ctx: RendererContext<TData>): void {
         });
       } else {
         shape = svgEl('circle', {
+          class: 'st-chart-slice',
           cx: cx.toFixed(2),
           cy: cy.toFixed(2),
           r: outerR.toFixed(2),

@@ -28,6 +28,8 @@ import {
   type GridReadyEvent,
   type GridState,
   type GridThemeMode,
+  type LocaleTextChangedEvent,
+  type ModelUpdatedEvent,
   markVanillaRenderer,
   type PaginationChangedEvent,
   type PinnedSummaryConfig,
@@ -46,6 +48,7 @@ import {
   type SortChangedEvent,
   type SortModelItem,
   type StateChangedEvent,
+  type ThemeChangedEvent,
   type TreeExpandAllControl,
   type TreeExpansionChangedEvent,
   type TreeNodeToggledEvent,
@@ -649,6 +652,9 @@ export const StramienGrid = defineComponent({
     cellSelectionChanged: (_e: CellSelectionChangedEvent<any>) => true,
     rowsNearEnd: (_e: RowsNearEndEvent<any>) => true,
     rowDragEnd: (_e: RowDragEndEvent<any>) => true,
+    modelUpdated: (_e: ModelUpdatedEvent<any>) => true,
+    themeChanged: (_e: ThemeChangedEvent<any>) => true,
+    localeTextChanged: (_e: LocaleTextChangedEvent<any>) => true,
   },
   setup(props, { emit, slots, expose, attrs }) {
     const hostRef = ref<HTMLDivElement | null>(null);
@@ -804,6 +810,9 @@ export const StramienGrid = defineComponent({
       onCellSelectionChanged: (e) => emit('cellSelectionChanged', e),
       onRowsNearEnd: (e) => emit('rowsNearEnd', e),
       onRowDragEnd: (e) => emit('rowDragEnd', e),
+      onModelUpdated: (e) => emit('modelUpdated', e),
+      onThemeChanged: (e) => emit('themeChanged', e),
+      onLocaleTextChanged: (e) => emit('localeTextChanged', e),
     };
 
     /** Grid options for the current props. Reads props shallowly (tracked by the watcher). */

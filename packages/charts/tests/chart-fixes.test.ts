@@ -569,6 +569,8 @@ describe('export', () => {
     expect(hoverDot.getAttribute('style')).toContain('opacity: 0');
     expect(markup).not.toContain('var(');
     expect(markup.match(/xmlns="/g)).toHaveLength(1);
+    expect(markup).not.toContain('tabindex');
+    expect(markup).not.toContain('data-st-key');
     // A background the image carries itself, not one that depends on the viewer's theme
     expect(doc.documentElement.firstElementChild!.tagName).toBe('rect');
     // The chart on screen is left as it was

@@ -6,6 +6,7 @@ import {
   matchesColumnFilter,
   type ResolvedColDef,
   type RowNode,
+  resolveColumnFilterType,
 } from '@stramien/core';
 import { formatChartValue } from '../scales/nice-scale.js';
 import type {
@@ -25,6 +26,8 @@ export interface ExtractedSeries<TData = Record<string, unknown>> {
   colorOverride?: string;
   formatter: (value: number) => string;
   datums: Array<ChartDatum<TData> | null>;
+  /** How the rows of a category are combined, when several rows share one. */
+  aggFunc?: ChartAggFunc;
 }
 
 export interface ExtractedScatterPoint<TData = Record<string, unknown>> {
@@ -52,6 +55,8 @@ export interface ExtractedChartModel<TData = Record<string, unknown>> {
   categoryHeaderName?: string;
   series: ExtractedSeries<TData>[];
   scatterPoints: ExtractedScatterPoint<TData>[];
+  scatterXColId?: string;
+  scatterYColId?: string;
   scatterXLabel?: string;
   scatterYLabel?: string;
   scatterSizeLabel?: string;
@@ -61,9 +66,24 @@ export interface ExtractedChartModel<TData = Record<string, unknown>> {
   hasFilterSelection: boolean;
   totalValue: number;
   isEmpty: boolean;
+  /** Set when the chart draws a sample: `shown` of the `total` points the data has. */
+  sampled?: { shown: number; total: number };
+  /**
+   * For a date category: the first and last calendar day (`YYYY-MM-DD`) of the rows of each
+   * category, which a click filters to. `null` when the categories share days (a label per
+   * weekday or per hour), so that a range of days would also catch other categories.
+   */
+  categoryDays?: Map<string, { from: string; to: string }> | null;
+  /** Whether some category has more than one row, whose values are then combined. */
+  groupsRows?: boolean;
 }
 
+/** Most points of a line, area or scatter chart; more are sampled, keeping the extremes. */
 const MAX_UNAGGREGATED_POINTS = 1200;
+/** Most categories of a column or bar chart: beyond this the bars are thinner than a pixel. */
+const MAX_BAR_CATEGORIES = 300;
+/** A column the chart picks itself is left out below this share of the first one's scale. */
+const DEFAULT_SERIES_MIN_SCALE = 0.05;
 
 export function toFiniteNumber(value: unknown): number | null {
   if (typeof value === 'number') return Number.isFinite(value) ? value : null;
@@ -125,6 +145,25 @@ function buildGridColumnMetas<TData>(api: GridApi<TData>): ChartColumnMeta<TData
       colDef,
       nodeToRaw: (node) => getRawCellValue(node, colDef, api),
       nodeToFormatted: (node, raw) => getFormattedCellValue(node, colDef, raw, api),
+    }));
+}
+
+/** A grid column a chart can plot by (any) or plot (the numeric ones). */
+export interface ChartableColumn {
+  colId: string;
+  label: string;
+  numeric: boolean;
+}
+
+/** The visible columns of a grid, for the column pickers of the docked chart panel. */
+export function listChartableColumns<TData>(api: GridApi<TData>): ChartableColumn[] {
+  const nodes = api.getAllRows();
+  return buildGridColumnMetas(api)
+    .filter((meta) => !meta.colDef?.hide)
+    .map((meta) => ({
+      colId: meta.colId,
+      label: meta.headerName,
+      numeric: isNumericMeta(meta, nodes),
     }));
 }
 
@@ -239,6 +278,45 @@ function aggregateValues(values: number[], agg: ChartAggFunc, rowCount: number):
 }
 
 /** A date value (`Date`, timestamp, or a string `Date.parse` reads) as a time, else `null`. */
+/**
+ * The calendar day of a date value as the grid's date filter reads it, written `YYYY-MM-DD`:
+ * the local day of a `Date` or timestamp, the literal day of a `YYYY-MM-DD…` string.
+ */
+export function toDayKey(raw: unknown): string | null {
+  const pad = (n: number) => String(n).padStart(2, '0');
+  const ofDate = (d: Date) =>
+    Number.isNaN(d.getTime())
+      ? null
+      : `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  if (raw instanceof Date) return ofDate(raw);
+  if (typeof raw === 'number') return Number.isFinite(raw) ? ofDate(new Date(raw)) : null;
+  if (typeof raw !== 'string' || !raw.trim()) return null;
+  const iso = /^(\d{4}-\d{2}-\d{2})/.exec(raw.trim());
+  if (iso) return iso[1]!;
+  const parsed = Date.parse(raw);
+  return Number.isNaN(parsed) ? null : ofDate(new Date(parsed));
+}
+
+/**
+ * First and last day of each category, or `null` when categories share days. A category
+ * without a date (the blank one) has no range.
+ */
+function categoryDayRanges(
+  buckets: Array<{ label: string; firstDay: string | null; lastDay: string | null }>,
+): Map<string, { from: string; to: string }> | null {
+  const ranges = new Map<string, { from: string; to: string }>();
+  for (const b of buckets) {
+    if (b.firstDay !== null && b.lastDay !== null) {
+      ranges.set(b.label, { from: b.firstDay, to: b.lastDay });
+    }
+  }
+  const sorted = [...ranges.values()].sort((a, b) => a.from.localeCompare(b.from));
+  for (let i = 1; i < sorted.length; i++) {
+    if (sorted[i]!.from <= sorted[i - 1]!.to) return null;
+  }
+  return ranges;
+}
+
 function toTimeValue(raw: unknown): number | null {
   if (raw instanceof Date) {
     const t = raw.getTime();
@@ -272,7 +350,8 @@ function downsampleIndices(length: number, maxPoints: number): number[] {
 function downsampleMinMaxIndices(values: Array<number | null>, maxPoints: number): number[] {
   const n = values.length;
   if (n <= maxPoints) return Array.from({ length: n }, (_, i) => i);
-  const buckets = Math.max(2, Math.floor(maxPoints / 2));
+  // Two points a bucket (its lowest and highest) plus the first and last: at most `maxPoints`
+  const buckets = Math.max(1, Math.floor((maxPoints - 2) / 2));
   const bucketSize = n / buckets;
   const out = new Set<number>([0, n - 1]);
   for (let b = 0; b < buckets; b++) {
@@ -356,12 +435,40 @@ function resolveNormalizedSeries<TData>(
   if (numericMetas.length > 0) {
     const nonId = numericMetas.filter((m) => !/^(id|_id)$/i.test(m.colId));
     const preferred = nonId.length > 0 ? nonId : numericMetas;
-    return preferred.slice(0, 6).map((m) => ({
+    // A cell range is the user's own pick of columns. Left to itself, the chart keeps to
+    // columns on the scale of the first one: revenue next to a score of 1 to 10 on one axis
+    // shows the score as a flat line.
+    const comparable = rangeColIds ? preferred : keepComparableScale(preferred, nodes);
+    return comparable.slice(0, 6).map((m) => ({
       field: m.colId,
       label: m.headerName,
     }));
   }
   return [];
+}
+
+/** The first column, and the ones whose largest value is within sight of the first one's. */
+function keepComparableScale<TData>(
+  metas: ChartColumnMeta<TData>[],
+  nodes: RowNode<TData>[],
+): ChartColumnMeta<TData>[] {
+  if (metas.length < 2) return metas;
+  const sample = Math.min(nodes.length, 200);
+  const scaleOf = (meta: ChartColumnMeta<TData>): number => {
+    let max = 0;
+    for (let i = 0; i < sample; i++) {
+      const n = toFiniteNumber(meta.nodeToRaw(nodes[i]!));
+      if (n !== null && Math.abs(n) > max) max = Math.abs(n);
+    }
+    return max;
+  };
+  const base = scaleOf(metas[0]!);
+  if (base === 0) return metas;
+  return metas.filter((meta, i) => {
+    if (i === 0) return true;
+    const scale = scaleOf(meta);
+    return scale >= base * DEFAULT_SERIES_MIN_SCALE && scale * DEFAULT_SERIES_MIN_SCALE <= base;
+  });
 }
 
 function resolveCategoryAndSeriesFromRange<TData>(
@@ -626,7 +733,12 @@ function extractFromNodes<TData>(
     rows: TData[];
     rowIds: string[];
     perSeriesNums: number[][];
+    firstDay: string | null;
+    lastDay: string | null;
   }
+  const isDateCategory =
+    categoryMeta?.dataType === 'date' ||
+    (categoryMeta?.colDef ? resolveColumnFilterType(categoryMeta.colDef) === 'date' : false);
 
   const buckets: Bucket[] = [];
   const bucketMap = new Map<string, Bucket>();
@@ -643,11 +755,20 @@ function extractFromNodes<TData>(
         rows: [],
         rowIds: [],
         perSeriesNums: seriesMetas.map(() => []),
+        firstDay: null,
+        lastDay: null,
       };
       bucketMap.set(label, bucket);
       buckets.push(bucket);
     } else {
       hasDuplicateCategory = true;
+    }
+    if (isDateCategory) {
+      const day = toDayKey(raw);
+      if (day !== null) {
+        if (bucket.firstDay === null || day < bucket.firstDay) bucket.firstDay = day;
+        if (bucket.lastDay === null || day > bucket.lastDay) bucket.lastDay = day;
+      }
     }
     bucket.rows.push(node.data);
     if (api) bucket.rowIds.push(node.id);
@@ -676,12 +797,14 @@ function extractFromNodes<TData>(
 
   const effectiveSeries =
     type === 'pie' || type === 'donut' ? seriesMetas.slice(0, 1) : seriesMetas;
+  const categoryDays = isDateCategory ? categoryDayRanges(buckets) : undefined;
 
   // Pie / Donut slice bucketing (top N + Other)
   if ((type === 'pie' || type === 'donut') && effectiveSeries.length === 1) {
     const sm = effectiveSeries[0]!;
     const colAgg =
       typeof sm.meta?.colDef?.aggFunc === 'string' ? sm.meta.colDef.aggFunc : undefined;
+    const groupAgg: ChartAggFunc = sm.def.aggFunc ?? options.aggFunc ?? colAgg ?? 'sum';
     const agg: ChartAggFunc =
       sm.def.aggFunc ?? options.aggFunc ?? colAgg ?? (hasDuplicateCategory ? 'sum' : 'none');
 
@@ -767,6 +890,7 @@ function extractFromNodes<TData>(
           colorOverride: sm.def.color,
           formatter: sm.formatter,
           datums,
+          aggFunc: groupAgg,
         },
       ],
       scatterPoints: [],
@@ -776,6 +900,8 @@ function extractFromNodes<TData>(
       hasFilterSelection,
       totalValue,
       isEmpty: false,
+      categoryDays,
+      groupsRows: hasDuplicateCategory,
     };
   }
 
@@ -783,6 +909,7 @@ function extractFromNodes<TData>(
   const seriesModels: ExtractedSeries<TData>[] = effectiveSeries.map((sm, sIdx) => {
     const colAgg =
       typeof sm.meta?.colDef?.aggFunc === 'string' ? sm.meta.colDef.aggFunc : undefined;
+    const groupAgg: ChartAggFunc = sm.def.aggFunc ?? options.aggFunc ?? colAgg ?? 'sum';
     const agg: ChartAggFunc =
       sm.def.aggFunc ?? options.aggFunc ?? colAgg ?? (hasDuplicateCategory ? 'sum' : 'none');
 
@@ -810,20 +937,27 @@ function extractFromNodes<TData>(
       colorOverride: sm.def.color,
       formatter: sm.formatter,
       datums,
+      aggFunc: groupAgg,
     };
   });
 
-  // Downsample huge unaggregated line/area series while preserving extrema
+  // More categories than a chart can show are sampled, keeping the lowest and highest of
+  // each stretch so that the shape stays. The chart says that it shows a sample.
   let categories = buckets.map((b) => b.label);
   let rawCategories = buckets.map((b) => b.raw);
-  if ((type === 'line' || type === 'area') && categories.length > MAX_UNAGGREGATED_POINTS) {
+  let sampled: ExtractedChartModel<TData>['sampled'];
+  const maxCategories =
+    type === 'line' || type === 'area' ? MAX_UNAGGREGATED_POINTS : MAX_BAR_CATEGORIES;
+  if (categories.length > maxCategories) {
+    const total = categories.length;
     const firstNums = seriesModels[0]?.datums.map((d) => (d ? d.value : null)) ?? [];
-    const keep = downsampleMinMaxIndices(firstNums, MAX_UNAGGREGATED_POINTS);
+    const keep = downsampleMinMaxIndices(firstNums, maxCategories);
     categories = keep.map((i) => categories[i]!);
     rawCategories = keep.map((i) => rawCategories[i]);
     for (const ser of seriesModels) {
       ser.datums = keep.map((i) => ser.datums[i] ?? null);
     }
+    sampled = { shown: categories.length, total };
   }
 
   let totalValue = 0;
@@ -869,6 +1003,9 @@ function extractFromNodes<TData>(
     hasFilterSelection,
     totalValue,
     isEmpty: !hasAnyValue,
+    sampled,
+    categoryDays,
+    groupsRows: hasDuplicateCategory,
   };
 }
 
@@ -1001,6 +1138,8 @@ function extractScatterModel<TData>(
     categoryHeaderName: categoryMeta?.headerName,
     series: legendSeries,
     scatterPoints: rawPoints,
+    scatterXColId: xMeta?.colId,
+    scatterYColId: yMeta?.colId,
     scatterXLabel: xMeta?.headerName ?? 'X',
     scatterYLabel: yMeta?.headerName ?? 'Y',
     scatterSizeLabel: sizeMeta?.headerName,
@@ -1010,5 +1149,7 @@ function extractScatterModel<TData>(
     hasFilterSelection,
     totalValue: rawPoints.length,
     isEmpty: rawPoints.length === 0,
+    sampled:
+      indices.length < nodes.length ? { shown: indices.length, total: nodes.length } : undefined,
   };
 }

@@ -1,6 +1,7 @@
-import { formatAxisTick, niceLinearScale } from '../scales/nice-scale.js';
+import { niceLinearScale } from '../scales/nice-scale.js';
 import { seriesColorVar, svgEl, truncateLabel } from '../svg-utils.js';
 import {
+  axisFormatterOf,
   bindDatumInteraction,
   drawHorizontalGridlines,
   drawVerticalGridlines,
@@ -38,7 +39,8 @@ export function renderScatterChart<TData>(ctx: RendererContext<TData>): void {
   const xSpan = Math.max(1e-9, xScale.max - xScale.min);
   const ySpan = Math.max(1e-9, yScale.max - yScale.min);
 
-  const pad = { top: 14, right: 18, bottom: 40, left: 56 };
+  // Room on the left for the title of the Y axis, turned on its side
+  const pad = { top: 14, right: 18, bottom: 40, left: model.scatterYLabel ? 72 : 56 };
   const plotW = Math.max(40, width - pad.left - pad.right);
   const plotH = Math.max(40, height - pad.top - pad.bottom);
 
@@ -46,11 +48,24 @@ export function renderScatterChart<TData>(ctx: RendererContext<TData>): void {
   const valToY = (v: number) => pad.top + ((yScale.max - v) / ySpan) * plotH;
 
   const gridG = svgEl('g', { class: 'st-chart-grid' });
-  drawHorizontalGridlines(gridG, pad.left, plotW, yScale.ticks, valToY, ctx.gridlines, (v) =>
-    Math.abs(v) >= 10_000 ? formatAxisTick(v) : ctx.model.scatterYFormatter(v),
+  // One format for all the labels of an axis, as in the other charts
+  drawHorizontalGridlines(
+    gridG,
+    pad.left,
+    plotW,
+    yScale.ticks,
+    valToY,
+    ctx.gridlines,
+    axisFormatterOf([model.scatterYFormatter], yScale.ticks),
   );
-  drawVerticalGridlines(gridG, pad.top, plotH, xScale.ticks, valToX, ctx.gridlines, (v) =>
-    Math.abs(v) >= 10_000 ? formatAxisTick(v) : ctx.model.scatterXFormatter(v),
+  drawVerticalGridlines(
+    gridG,
+    pad.top,
+    plotH,
+    xScale.ticks,
+    valToX,
+    ctx.gridlines,
+    axisFormatterOf([model.scatterXFormatter], xScale.ticks),
   );
   svg.appendChild(gridG);
 
@@ -87,5 +102,18 @@ export function renderScatterChart<TData>(ctx: RendererContext<TData>): void {
     });
     xAxisLbl.textContent = truncateLabel(model.scatterXLabel, 32);
     svg.appendChild(xAxisLbl);
+  }
+
+  if (model.scatterYLabel) {
+    const midY = pad.top + plotH / 2;
+    const yAxisLbl = svgEl('text', {
+      x: 12,
+      y: midY.toFixed(1),
+      transform: `rotate(-90 12 ${midY.toFixed(1)})`,
+      'text-anchor': 'middle',
+      class: 'st-chart-axis-title',
+    });
+    yAxisLbl.textContent = truncateLabel(model.scatterYLabel, Math.max(8, Math.floor(plotH / 7)));
+    svg.appendChild(yAxisLbl);
   }
 }

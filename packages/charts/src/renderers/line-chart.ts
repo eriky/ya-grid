@@ -1,8 +1,9 @@
-import { formatAxisTick, niceLinearScale } from '../scales/nice-scale.js';
+import { niceLinearScale } from '../scales/nice-scale.js';
 import { seriesColorVar, svgEl, truncateLabel } from '../svg-utils.js';
 import {
   bindDatumInteraction,
   drawHorizontalGridlines,
+  makeAxisTickFormatter,
   type RendererContext,
 } from './render-context.js';
 
@@ -41,11 +42,7 @@ export function renderLineChart<TData>(ctx: RendererContext<TData>): void {
 
   const scale = niceLinearScale(min, max, 5, isArea);
   const span = Math.max(1e-9, scale.max - scale.min);
-  const singleFormatter = visibleSeries.length === 1 ? visibleSeries[0]!.formatter : undefined;
-  const tickFmt = (v: number) => {
-    if (singleFormatter && Math.abs(v) < 10_000) return singleFormatter(v);
-    return formatAxisTick(v);
-  };
+  const tickFmt = makeAxisTickFormatter(visibleSeries, scale.ticks);
 
   const pad = { top: 14, right: 16, bottom: 32, left: 54 };
   const plotW = Math.max(40, width - pad.left - pad.right);

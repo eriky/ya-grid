@@ -4,6 +4,7 @@ import {
   type GridApi,
   type GridOptions,
   type GridPlugin,
+  type GridPluginHost,
   type GridPluginInstance,
 } from '../src/index.js';
 
@@ -175,6 +176,130 @@ describe('plugin lifecycle', () => {
     expect(error).toHaveBeenCalledTimes(2);
     api.destroy();
     expect(good.calls.destroy).toBe(1);
+  });
+});
+
+describe('plugin context menu items', () => {
+  const menuPlugin: GridPlugin<Row> = {
+    id: 'menu',
+    setup: () => ({
+      getContextMenuItems: () => [{ label: 'From plugin', action: () => {} }],
+    }),
+  };
+  const openMenu = (el: HTMLElement): string[] => {
+    const cell = el.querySelector<HTMLElement>(
+      '.st-body-viewport .st-cell[data-st-col-id="name"]',
+    )!;
+    cell.dispatchEvent(
+      new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 10, clientY: 10 }),
+    );
+    return [...el.querySelectorAll('.st-context-menu .st-menu-item')].map(
+      (b) => b.textContent ?? '',
+    );
+  };
+
+  it('passes only the built-in items as defaultItems, with or without plugins', () => {
+    const seen: unknown[][] = [];
+    const options: Partial<GridOptions<Row>> = {
+      getContextMenuItems: ({ defaultItems }) => {
+        seen.push(defaultItems);
+        return defaultItems;
+      },
+    };
+    const plain = setup(options);
+    openMenu(plain.el);
+    const withPlugin = setup({ ...options, plugins: [menuPlugin] });
+    openMenu(withPlugin.el);
+    expect(seen).toEqual([
+      ['copy', 'copyWithHeaders', 'separator', 'exportCsv'],
+      ['copy', 'copyWithHeaders', 'separator', 'exportCsv'],
+    ]);
+    plain.api.destroy();
+    withPlugin.api.destroy();
+  });
+
+  it('adds plugin items after the items of a handler that ignores defaultItems', () => {
+    const { el, api } = setup({
+      plugins: [menuPlugin],
+      getContextMenuItems: () => [{ label: 'Mine', action: () => {} }],
+    });
+    expect(openMenu(el)).toEqual(['Mine', 'From plugin']);
+    expect(el.querySelectorAll('.st-context-menu [role="separator"]')).toHaveLength(1);
+    api.destroy();
+  });
+
+  it('shows no menu when the handler returns no items, or with contextMenu: false', () => {
+    const empty = setup({ plugins: [menuPlugin], getContextMenuItems: () => [] });
+    expect(openMenu(empty.el)).toEqual([]);
+    empty.api.destroy();
+    const off = setup({ plugins: [menuPlugin], contextMenu: false });
+    expect(openMenu(off.el)).toEqual([]);
+    off.api.destroy();
+  });
+
+  it('shows the built-in items and the plugin items when only a plugin asks for a menu', () => {
+    const { el, api } = setup({ plugins: [menuPlugin] });
+    const labels = openMenu(el);
+    expect(labels.at(-1)).toBe('From plugin');
+    expect(labels.length).toBeGreaterThan(1);
+    api.destroy();
+    // And without plugins the grid has no menu of its own, as before
+    const plain = setup();
+    expect(openMenu(plain.el)).toEqual([]);
+    plain.api.destroy();
+  });
+
+  it('gives a plugin the grid elements it docks into', () => {
+    let host: GridPluginHost<Row> | undefined;
+    const { el, api } = setup({
+      plugins: [
+        {
+          id: 'host',
+          setup: (h) => {
+            host = h;
+            return {};
+          },
+        },
+      ],
+    });
+    expect(Object.keys(host!).sort()).toEqual(['api', 'mainEl', 'refreshToolbar', 'rootEl']);
+    expect(host!.api).toBe(api);
+    expect(host!.rootEl).toBe(api.getRootElement());
+    expect(el.contains(host!.rootEl)).toBe(true);
+    expect(host!.rootEl.contains(host!.mainEl)).toBe(true);
+    api.destroy();
+  });
+});
+
+describe('modelUpdated, themeChanged and localeTextChanged options', () => {
+  it('calls each option with the same event as the listeners', () => {
+    const calls: string[] = [];
+    const { api } = setup({
+      onModelUpdated: (e) => calls.push(`model ${e.api.getTotalRowCount()}`),
+      onThemeChanged: (e) => calls.push(`theme ${e.theme}`),
+      onLocaleTextChanged: (e) => calls.push(`locale ${e.localeText?.columns}`),
+    });
+    calls.length = 0;
+    api.applyTransaction({ add: [{ id: 4, name: 'Barbara' }] });
+    api.setTheme('dark');
+    api.updateOptions({ theme: 'light' });
+    api.updateOptions({ localeText: { columns: 'Kolommen' } });
+    expect(calls).toEqual(['model 4', 'theme dark', 'theme light', 'locale Kolommen']);
+    api.destroy();
+  });
+});
+
+describe('localeTextChanged', () => {
+  it('fires when the texts change, and not for other options or the same texts', () => {
+    const { api } = setup({ localeText: { columns: 'Kolommen' } });
+    const seen: unknown[] = [];
+    api.on('localeTextChanged', (e) => seen.push(e.localeText));
+    api.updateOptions({ pagination: true });
+    api.updateOptions({ localeText: { columns: 'Kolommen' } });
+    expect(seen).toEqual([]);
+    api.updateOptions({ localeText: { columns: 'Spalten' } });
+    expect(seen).toEqual([{ columns: 'Spalten' }]);
+    api.destroy();
   });
 });
 

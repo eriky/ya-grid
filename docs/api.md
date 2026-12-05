@@ -134,7 +134,7 @@ Group the rows by column values with `ColDef.rowGroup` / `rowGroupIndex` or `api
 | `ariaLabel` | `string` | `'Data grid'` | Accessible label applied to `role="grid"`. |
 | `noRowsMessage` | `string` | `'No rows to display'` | Body overlay text when dataset is empty. |
 | `noMatchingRowsMessage` | `string` | `'No matching rows found'` | Body overlay text when filters return zero rows (includes a **Clear filters** action). |
-| `localeText` | `LocaleText` | English | Overrides for every built-in text: toolbar, header and menu labels, filter operators, placeholders, pagination and screen reader announcements. Keys and defaults are exported as `DEFAULT_LOCALE_TEXT`; ready-made Dutch, German, French and Spanish translations come from `@stramien/core/locales` (`nl`, `de`, `fr`, `es`). Values are strings with `{name}` placeholders or functions of those values. Text-specific options (`noRowsMessage`, `ariaLabel`, `globalSearch.placeholder`, `treeToggleLabel`, …) win. Can be changed at runtime. |
+| `localeText` | `LocaleText` | English | Overrides for every built-in text: toolbar, header and menu labels, filter operators, placeholders, pagination and screen reader announcements. Keys and defaults are exported as `DEFAULT_LOCALE_TEXT`; ready-made Dutch, German, French and Spanish translations come from `@stramien/core/locales` (`nl`, `de`, `fr`, `es`). Values are strings with `{name}` placeholders or functions of those values. Text-specific options (`noRowsMessage`, `ariaLabel`, `globalSearch.placeholder`, `treeToggleLabel`, …) win. Can be changed at runtime. The key `localeCode` (`'en'`, `'nl'`, …) is not shown anywhere: it names the language, so that packages with texts of their own, such as `@stramien/charts`, use the same one. Set it in a translation you write yourself. |
 | `loading` | `boolean` | `false` | Displays a non-disruptive top progress bar. |
 | `loadingSkeleton` | `boolean` | `true` | Placeholder rows instead of a "Loading…" message while the first rows load. |
 | `animateRows` | `boolean` | `true` | Rows slide to their new place on sort, filter and data changes. See [Animated rows](./guides.md#22-animated-rows). |
@@ -144,6 +144,12 @@ Group the rows by column values with `ColDef.rowGroup` / `rowGroupIndex` or `api
 | `filterPanel` | `boolean \| { columns?, position?, open? }` | `false` | Filters as a sidebar: checkboxes with counts, min–max, from–to; a drawer on narrow grids. See [Filter panel](./guides.md#32-filter-panel). |
 | `cardLayout` | `boolean \| { breakpoint?: number; fields?: number }` | off | Rows as cards when the grid is narrower than `breakpoint` (600). See [Cards](./guides.md#25-cards-on-narrow-screens). |
 | `rowDragManaged` | `boolean` | `false` | The grid moves a dragged row (`ColDef.rowDrag`) itself. See [Moving rows](./guides.md#24-moving-rows-by-dragging). |
+
+### Plugins
+
+| Option | Type | Default | Description |
+| --- | --- | --- | --- |
+| `plugins` | `GridPlugin[]` | `[]` | Extensions of the grid, such as `gridCharts()` from `@stramien/charts`. Can be changed at runtime: a plugin whose `id` is already running is updated, one that is no longer passed is removed. See [Plugins](#plugins-1). |
 
 ---
 
@@ -222,6 +228,8 @@ Returned by `createGrid(...)` and passed on `(gridReady)` (Angular) / `onGridRea
 - `applyTransactionAsync(tx, callback?)` / `flushAsyncTransactions()` — Queues transactions and applies them together after `asyncTransactionWaitMillis` (default 50 ms), merged per row id with `getRowId`. The queue is held while the page is hidden. See [Live Data Updates](./guides.md#2-live-data-updates).
 - `setColumnDefs(columnDefs)` / `updateOptions(partial)` — Dynamically updates columns or options. Column changes the user (or the API) made — width, order, pinning, visibility — are kept for columns that still exist; `resetState()` clears them.
 - `getRowNode(id)` / `getDisplayedRows()` / `getFilteredRowCount()` / `getTotalRowCount()`
+- `getFilteredRows()` / `getAllRows()` — The row nodes that match the filters and the search, over all pages, and all row nodes the grid holds. `getDisplayedRows()` is the current page, with group rows. In the server-side row model the grid holds only the rows it loaded, so both return those, while `getFilteredRowCount()` is the total the server reported.
+- `hasMoreRows()` — Whether the server has matching rows the grid has not loaded: rows on other pages of a server-side datasource, or a next page of a cursor datasource, whose total the grid does not know. Always `false` in the client-side row model.
 
 ### Search, Filters & Sorting
 - `setQuickFilter(text)` / `getQuickFilter()`
@@ -260,7 +268,10 @@ Returned by `createGrid(...)` and passed on `(gridReady)` (Angular) / `onGridRea
 - `setServerSideDatasource(datasource)` / `refreshServerSide()`
 
 ### Theme, Events & Lifecycle
-- `setTheme(theme)` / `setDensity(density)` / `setLoading(loading)`
+- `setTheme(theme)` / `getTheme()` / `setDensity(density)` / `setLoading(loading)`
+- `getRootElement()` — The grid's own root element (`.st-grid`), for reading its theme variables or placing something next to it.
+- `getLocaleText()` — The `localeText` option as passed.
+- `registerPlugin(plugin)` — Adds a plugin to a running grid and returns a function that removes it. See [Plugins](#plugins-1).
 - `refreshCells({ columns?, rowIds? }?)` — Renders the cells on screen again, in place, from the current row data (for values that change without new data, such as a relative time). Cell components with an `update` and an open editor are kept. Does not filter or sort again. See [Values that change without new data](./guides.md#values-that-change-without-new-data).
 - `on(event, listener)` — Subscribes to any event in `GridEventMap` and returns an `unsubscribe` function.
 - `destroy()` — Cleans up DOM nodes, observers, and framework mounts.
@@ -274,6 +285,9 @@ Available as `on<EventName>` callbacks in `GridOptions` / React props, camelCase
 | Event | Payload Highlights |
 | --- | --- |
 | `gridReady` | `{ api }` |
+| `modelUpdated` | `{ api }` — the rows the grid shows changed: new data, a transaction, an edit, a filter, a sort, grouping, or a page of server-side rows that arrived. For code that draws something from the rows. |
+| `themeChanged` | `{ api, theme }` — after `setTheme()` or a new `theme` option. |
+| `localeTextChanged` | `{ api, localeText }` — after `localeText` changed. |
 | `rowClicked` | `{ api, node, data, rowIndex, event }` |
 | `cellClicked` | `{ api, node, data, colDef, value, rowIndex, event }` |
 | `cellContextMenu` | `{ api, node, data, colDef, value, rowIndex, event }` — a right-click (or the context menu key, or Shift+F10) on a body cell, with or without `contextMenu`; not in editors, links, form controls or detail panels. |
@@ -293,3 +307,54 @@ Available as `on<EventName>` callbacks in `GridOptions` / React props, camelCase
 | `rowDragEnd` | `{ api, node, data, fromIndex, toIndex }` — a row was dragged (or moved with Alt+↑/↓) to another displayed position. |
 | `rowsNearEnd` | `{ api, lastVisibleRowIndex, rowCount }` — the user scrolled near the last row, or the rows don't fill the grid (see `onRowsNearEnd`). `lastVisibleRowIndex` is `-1` with no rows. |
 | `treeExpansionChanged` | `{ api, source: 'node' \| 'expandAll' \| 'collapseAll', node?, expanded, expandedIds }` — after any change to the expanded tree nodes: one node, `expandAllTreeNodes()` / `collapseAllTreeNodes()`, or the built-in expand/collapse-all controls. `expandedIds` is `getExpandedTreeNodeIds()` after the change, ready to persist. |
+
+---
+
+## Plugins
+
+A plugin adds to a grid from outside the core package: items in the context menu, buttons in the toolbar, a panel docked below or beside the rows. `@stramien/charts` is built this way. Pass plugins in `plugins`, or add one to a running grid with `api.registerPlugin(plugin)`.
+
+```ts
+import type { GridPlugin } from '@stramien/core';
+
+const rowCounter: GridPlugin = {
+  id: 'row-counter',
+  setup({ api, rootEl, refreshToolbar }) {
+    const footer = document.createElement('div');
+    rootEl.appendChild(footer);
+    const show = () => {
+      footer.textContent = `${api.getFilteredRowCount()} rows`;
+    };
+    const off = api.on('modelUpdated', show);
+    show();
+    return {
+      getToolbarItems: () => [{ id: 'row-counter-reset', label: 'Reset filters', onClick: () => api.clearAllFilters() }],
+      getContextMenuItems: ({ data }) => [{ label: 'Log row', action: () => console.log(data) }],
+      destroy() {
+        off();
+        footer.remove();
+      },
+    };
+  },
+};
+```
+
+`setup(host)` runs once per grid and gets:
+
+| Member | Description |
+| --- | --- |
+| `api` | The grid's `GridApi`. |
+| `rootEl` | The grid's root element. A panel appended here sits below the rows. |
+| `mainEl` | The row that holds the table and its side panels. A panel appended here sits beside the rows. |
+| `refreshToolbar()` | Renders the toolbar again, after what `getToolbarItems()` returns has changed. |
+
+It returns an object with any of these:
+
+| Member | Description |
+| --- | --- |
+| `getContextMenuItems(params)` | Items for the context menu of a cell. They come after the grid's own items, or after those of `getContextMenuItems` in the options, below a separator. A plugin with items turns the menu on for a grid that has `contextMenu` unset. `contextMenu: false` keeps the menu off, and a `getContextMenuItems` option that returns no items for a cell keeps the browser's menu there. |
+| `getToolbarItems()` | Buttons for the toolbar: `{ id, label, active?, disabled?, onClick }`. `active` makes it a toggle button. |
+| `update(plugin)` | Called with the new plugin object when one with the same `id` is passed again, which a framework does on every render. |
+| `destroy()` | Called when the plugin is removed or the grid is destroyed. |
+
+A grid runs one instance per `id`. A `setup` that throws is logged and that plugin is left out; the grid and the other plugins keep working.

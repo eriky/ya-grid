@@ -43,7 +43,7 @@ describe('createChart SVG rendering', () => {
 
       const svg = host.querySelector('svg.st-chart-svg');
       expect(svg).not.toBeNull();
-      expect(svg?.getAttribute('role')).toBe('img');
+      expect(svg?.getAttribute('role')).toBe('graphics-document');
       const symbols = host.querySelectorAll('[role="graphics-symbol"]');
       expect(symbols.length).toBeGreaterThan(0);
 

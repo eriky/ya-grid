@@ -1,11 +1,30 @@
-import { formatAxisTick, niceLinearScale } from '../scales/nice-scale.js';
+import { niceLinearScale } from '../scales/nice-scale.js';
 import { seriesColorVar, svgEl, truncateLabel } from '../svg-utils.js';
 import {
   bindDatumInteraction,
   drawHorizontalGridlines,
   drawVerticalGridlines,
+  makeAxisTickFormatter,
   type RendererContext,
 } from './render-context.js';
+
+/**
+ * Thickness of a bar and the gap between the bars of one category, for a band of `band` px
+ * holding `count` bars side by side. With many categories the bars get thinner than a pixel
+ * rather than overlap their neighbours.
+ */
+function layoutBand(
+  band: number,
+  count: number,
+  stacked: boolean,
+  maxThickness: number,
+  maxGap: number,
+): { thickness: number; gap: number } {
+  const group = band * 0.72;
+  if (stacked || count <= 1) return { thickness: Math.min(maxThickness, group), gap: 0 };
+  const gap = Math.min(maxGap, group * 0.12, group / (count * 4));
+  return { thickness: Math.min(maxThickness, (group - gap * (count - 1)) / count), gap };
+}
 
 function computeValueExtents<TData>(ctx: RendererContext<TData>): { min: number; max: number } {
   const { categories } = ctx.model;
@@ -45,11 +64,7 @@ export function renderBarChart<TData>(ctx: RendererContext<TData>): void {
   const { min, max } = computeValueExtents(ctx);
   const scale = niceLinearScale(min, max, 5, true);
   const span = Math.max(1e-9, scale.max - scale.min);
-  const singleFormatter = series.length === 1 ? series[0]!.formatter : undefined;
-  const tickFmt = (v: number) => {
-    if (singleFormatter && Math.abs(v) < 10_000) return singleFormatter(v);
-    return formatAxisTick(v);
-  };
+  const tickFmt = makeAxisTickFormatter(series, scale.ticks);
 
   if (isHorizontal) {
     renderHorizontalBars(ctx, scale, span, tickFmt);
@@ -78,14 +93,10 @@ function renderVerticalColumns<TData>(
   svg.appendChild(gridG);
 
   const bandW = plotW / categories.length;
-  const groupW = Math.max(4, bandW * 0.72);
-  const groupOffset = (bandW - groupW) / 2;
   const stacked = model.stacked;
   const seriesCount = visibleSeries.length;
-  const gap = seriesCount > 1 && !stacked ? Math.min(4, groupW * 0.12) : 0;
-  const barW = stacked
-    ? Math.min(48, groupW)
-    : Math.max(2, Math.min(44, (groupW - gap * (seriesCount - 1)) / seriesCount));
+  const { thickness: barW, gap } = layoutBand(bandW, seriesCount, stacked, stacked ? 48 : 44, 4);
+  const radius = Math.min(stacked ? 1.5 : 3, barW / 2);
 
   const barsG = svgEl('g', { class: 'st-chart-bars' });
   const labelsG = svgEl('g', { class: 'st-chart-axis-labels' });
@@ -129,11 +140,11 @@ function renderVerticalColumns<TData>(
       const x = stacked ? startX : startX + sIdx * (barW + gap);
 
       const rect = svgEl('rect', {
-        x: x.toFixed(1),
+        x: x.toFixed(2),
         y: yTop.toFixed(1),
-        width: barW.toFixed(1),
+        width: barW.toFixed(2),
         height: barH.toFixed(1),
-        rx: stacked ? 1.5 : 3,
+        rx: Number(radius.toFixed(2)),
         fill: color,
       });
       bindDatumInteraction(rect, datum, `${cat}, ${ser.label}: ${datum.formattedValue}`, ctx);
@@ -163,8 +174,6 @@ function renderVerticalColumns<TData>(
     }
   }
 
-  // Keep baseline visible on top of bars
-  void groupOffset;
   svg.append(barsG, labelsG);
 }
 
@@ -195,13 +204,10 @@ function renderHorizontalBars<TData>(
   svg.appendChild(gridG);
 
   const bandH = plotH / categories.length;
-  const groupH = Math.max(4, bandH * 0.72);
   const stacked = model.stacked;
   const seriesCount = visibleSeries.length;
-  const gap = seriesCount > 1 && !stacked ? Math.min(3, groupH * 0.12) : 0;
-  const barH = stacked
-    ? Math.min(32, groupH)
-    : Math.max(2, Math.min(28, (groupH - gap * (seriesCount - 1)) / seriesCount));
+  const { thickness: barH, gap } = layoutBand(bandH, seriesCount, stacked, stacked ? 32 : 28, 3);
+  const radius = Math.min(stacked ? 1.5 : 3, barH / 2);
 
   const barsG = svgEl('g', { class: 'st-chart-bars' });
   const labelsG = svgEl('g', { class: 'st-chart-axis-labels' });
@@ -245,10 +251,10 @@ function renderHorizontalBars<TData>(
 
       const rect = svgEl('rect', {
         x: xLeft.toFixed(1),
-        y: y.toFixed(1),
+        y: y.toFixed(2),
         width: barW.toFixed(1),
-        height: barH.toFixed(1),
-        rx: stacked ? 1.5 : 3,
+        height: barH.toFixed(2),
+        rx: Number(radius.toFixed(2)),
         fill: color,
       });
       bindDatumInteraction(rect, datum, `${cat}, ${ser.label}: ${datum.formattedValue}`, ctx);

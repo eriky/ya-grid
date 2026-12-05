@@ -24,6 +24,17 @@ export const DEFAULT_CHART_LOCALE_TEXT: ChartLocaleText = {
   chartScopeSelected: 'Selected rows',
   chartScopeAll: 'All rows',
   chartScopeDisplayed: 'Displayed rows',
+  chartCategory: 'Category',
+  chartValues: 'Values',
+  chartAggregation: 'Combine rows',
+  chartAggSum: 'Sum',
+  chartAggAvg: 'Average',
+  chartAggMin: 'Minimum',
+  chartAggMax: 'Maximum',
+  chartAggCount: 'Count',
+  chartAggMixed: 'Per column',
+  chartScopeLoaded: 'Loaded rows',
+  chartSampled: 'Showing {shown} of {total} points',
   chartResizePanel: 'Resize chart panel',
 };
 
@@ -50,6 +61,17 @@ export const CHART_LOCALE_NL: ChartLocaleText = {
   chartScopeSelected: 'Geselecteerde rijen',
   chartScopeAll: 'Alle rijen',
   chartScopeDisplayed: 'Weergegeven rijen',
+  chartCategory: 'Categorie',
+  chartValues: 'Waarden',
+  chartAggregation: 'Rijen samenvoegen',
+  chartAggSum: 'Som',
+  chartAggAvg: 'Gemiddelde',
+  chartAggMin: 'Minimum',
+  chartAggMax: 'Maximum',
+  chartAggCount: 'Aantal',
+  chartAggMixed: 'Per kolom',
+  chartScopeLoaded: 'Geladen rijen',
+  chartSampled: '{shown} van {total} punten weergegeven',
   chartResizePanel: 'Formaat grafiekpaneel wijzigen',
 };
 
@@ -76,6 +98,17 @@ export const CHART_LOCALE_DE: ChartLocaleText = {
   chartScopeSelected: 'Ausgewählte Zeilen',
   chartScopeAll: 'Alle Zeilen',
   chartScopeDisplayed: 'Angezeigte Zeilen',
+  chartCategory: 'Kategorie',
+  chartValues: 'Werte',
+  chartAggregation: 'Zeilen zusammenfassen',
+  chartAggSum: 'Summe',
+  chartAggAvg: 'Durchschnitt',
+  chartAggMin: 'Minimum',
+  chartAggMax: 'Maximum',
+  chartAggCount: 'Anzahl',
+  chartAggMixed: 'Je Spalte',
+  chartScopeLoaded: 'Geladene Zeilen',
+  chartSampled: '{shown} von {total} Punkten angezeigt',
   chartResizePanel: 'Größe des Diagrammbereichs ändern',
 };
 
@@ -102,6 +135,17 @@ export const CHART_LOCALE_FR: ChartLocaleText = {
   chartScopeSelected: 'Lignes sélectionnées',
   chartScopeAll: 'Toutes les lignes',
   chartScopeDisplayed: 'Lignes affichées',
+  chartCategory: 'Catégorie',
+  chartValues: 'Valeurs',
+  chartAggregation: 'Regrouper les lignes',
+  chartAggSum: 'Somme',
+  chartAggAvg: 'Moyenne',
+  chartAggMin: 'Minimum',
+  chartAggMax: 'Maximum',
+  chartAggCount: 'Nombre',
+  chartAggMixed: 'Par colonne',
+  chartScopeLoaded: 'Lignes chargées',
+  chartSampled: '{shown} points affichés sur {total}',
   chartResizePanel: 'Redimensionner le panneau graphique',
 };
 
@@ -128,18 +172,37 @@ export const CHART_LOCALE_ES: ChartLocaleText = {
   chartScopeSelected: 'Filas seleccionadas',
   chartScopeAll: 'Todas las filas',
   chartScopeDisplayed: 'Filas mostradas',
+  chartCategory: 'Categoría',
+  chartValues: 'Valores',
+  chartAggregation: 'Combinar filas',
+  chartAggSum: 'Suma',
+  chartAggAvg: 'Promedio',
+  chartAggMin: 'Mínimo',
+  chartAggMax: 'Máximo',
+  chartAggCount: 'Recuento',
+  chartAggMixed: 'Por columna',
+  chartScopeLoaded: 'Filas cargadas',
+  chartSampled: 'Se muestran {shown} de {total} puntos',
   chartResizePanel: 'Cambiar tamaño del panel de gráfico',
 };
 
+const CHART_LOCALES: Record<string, ChartLocaleText> = {
+  nl: CHART_LOCALE_NL,
+  de: CHART_LOCALE_DE,
+  fr: CHART_LOCALE_FR,
+  es: CHART_LOCALE_ES,
+};
+
+/**
+ * The chart texts in the language of the grid's texts, by their `localeCode` (`'nl'`, or the
+ * language of `'nl-BE'`). English when the grid has none or one the charts have no texts for;
+ * `localeText` of the chart or of `gridCharts()` then translates them.
+ */
 function detectCoreLocale(localeText: LocaleText | undefined): ChartLocaleText {
-  if (!localeText) return DEFAULT_CHART_LOCALE_TEXT;
-  const clear = localeText.clearFilter;
-  const cols = localeText.columns;
-  if (clear === 'Wissen' || cols === 'Kolommen') return CHART_LOCALE_NL;
-  if (clear === 'Zurücksetzen' || cols === 'Spalten') return CHART_LOCALE_DE;
-  if (clear === 'Effacer' || cols === 'Colonnes') return CHART_LOCALE_FR;
-  if (clear === 'Limpiar' || cols === 'Columnas') return CHART_LOCALE_ES;
-  return DEFAULT_CHART_LOCALE_TEXT;
+  const code = localeText?.localeCode;
+  if (typeof code !== 'string') return DEFAULT_CHART_LOCALE_TEXT;
+  const language = code.toLowerCase().split(/[-_]/)[0] ?? '';
+  return CHART_LOCALES[language] ?? DEFAULT_CHART_LOCALE_TEXT;
 }
 
 export function resolveChartLocale<TData>(

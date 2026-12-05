@@ -9,6 +9,7 @@ const NBSP = ' ';
 
 /** French (Français). */
 export const fr: CompleteLocaleText = {
+  localeCode: 'fr',
   // Grid
   gridLabel: 'Tableau de données',
   loading: 'Chargement…',

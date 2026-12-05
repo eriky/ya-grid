@@ -84,6 +84,7 @@ export type {
   ImageColumnOptions,
   InferColumnDefsOptions,
   LocaleText,
+  LocaleTextChangedEvent,
   LocaleTextKey,
   LocaleTextParams,
   LocaleTextValue,

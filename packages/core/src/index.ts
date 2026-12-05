@@ -69,6 +69,7 @@ export type {
   GridState,
   GridThemeMode,
   HeaderGroupMeta,
+  LocaleTextChangedEvent,
   ModelUpdatedEvent,
   MountedComponentHandle,
   NumberFilterModel,

@@ -17,7 +17,7 @@ import '@stramien/charts/styles.css';
 
 ## 1. Interactive Grid Charts (`gridCharts`)
 
-Pass `plugins: [gridCharts()]` on any Stramien grid to enable **Chart selection** in the right-click context menu, an optional toolbar toggle, and a live resizable docked chart panel (`position: 'bottom' | 'right'`).
+Pass `plugins: [gridCharts()]` on any Stramien grid to enable **Chart selection** in the right-click context menu, an optional toolbar toggle, and a live resizable docked chart panel (`position: 'bottom' | 'right'`). The options are listed under [The chart panel](#the-chart-panel-gridcharts).
 
 ```ts
 import { createGrid } from '@stramien/core';
@@ -118,15 +118,147 @@ import { StramienChartComponent } from '@stramien/angular/charts';
 />
 ```
 
-## Chart Types & Options
+## Chart options
 
-- **`type`**: `'column' | 'bar' | 'line' | 'area' | 'pie' | 'donut' | 'scatter'`
-- **`scope`** (with `api`): `'filtered'` (default), `'displayed'`, `'all'`, `'selected'`, `'cellRange'`
-- **`stacked`**: `true | false` for `column`, `bar`, and `area`
-- **`aggFunc`**: `'sum' | 'avg' | 'min' | 'max' | 'count' | 'none'` (defaults to the column's `aggFunc`, or `'sum'` when categories repeat)
-- **`clickAction`**: `'none' | 'filter' | 'select'`. With `'filter'`, sibling categories stay visible in the chart with the active filter highlighted, and clicking the active category again clears that column's filter.
-- **`exportSvg(fileName?)` / `exportPng(fileName?)`**: exports standalone vector SVG or 2× PNG with resolved theme colors.
+`createChart(container, options)` and the framework components take these options. `chart.update(partial)` changes them later.
+
+| Option | Type | Default | Description |
+| --- | --- | --- | --- |
+| `api` | `GridApi` | | The grid to chart. The chart follows its data, filters, sorting, selection, pages, theme and language. |
+| `data` | `TData[]` | | Rows to chart without a grid, such as a row's history in a detail panel. |
+| `type` | `'column' \| 'bar' \| 'line' \| 'area' \| 'pie' \| 'donut' \| 'scatter'` | `'column'` | |
+| `scope` | `'filtered' \| 'displayed' \| 'all' \| 'selected' \| 'cellRange'` | `'filtered'` | Which rows of the grid to plot: those that match the filters, those on screen (the current page), all rows, the selected rows, or the selected block of cells. |
+| `category` | `string` | first text column | Column id or field to plot by. |
+| `values` | `Array<string \| ChartSeriesDef>` | see below | The columns to plot. For `scatter` the first is X and the second Y. |
+| `xField` / `yField` / `sizeField` | `string` | | Columns of a `scatter` chart: X, Y and the size of the points. |
+| `stacked` | `boolean` | `false` | Stack the series of a `column`, `bar` or `area` chart. |
+| `aggFunc` | `'sum' \| 'avg' \| 'min' \| 'max' \| 'count' \| 'none'` | the column's `aggFunc`, else `'sum'` | How rows with the same category become one value. |
+| `maxSlices` | `number` | `8` | Slices of a `pie` or `donut` before the rest becomes "Other". |
+| `title` / `subtitle` | `string` | | Shown above the chart, and in exported images. |
+| `legend` | `boolean` | on with several series, and for pie and donut | |
+| `gridlines` | `boolean` | `true` | |
+| `dataLabels` | `boolean` | `false` | Values on bars and points where there is room. |
+| `height` | `number` | height of the container, else `240` | In pixels. |
+| `theme` | `'auto' \| 'light' \| 'dark' \| 'inherit'` | the grid's theme | For a chart outside a grid. |
+| `clickAction` | `'none' \| 'filter' \| 'select'` | `'none'` | What a click (or Enter) on a bar, slice or point does to the grid. See [Clicking a chart](#clicking-a-chart). |
+| `onDatumClick` | `(event) => void` | | Called with `{ datum, chart, event }` for a click or Enter on a bar, slice or point. `datum` has the category, value, the rows behind it (`rows`, `rowIds`) and more. |
+| `ariaLabel` | `string` | the title | Name of the chart for screen readers. |
+| `emptyMessage` | `string` | "No numeric data to plot" | |
+| `localeText` | `Partial<ChartLocaleText>` | | Replaces chart texts. See [Translations](#translations). |
+
+A chart instance has `update(options)`, `refresh()`, `exportSvg(fileName?)`, `exportPng(fileName?)`, `getElement()` and `destroy()`.
+
+### Which columns a chart plots
+
+Without `values`, a chart plots the numeric columns of the grid (not a column named `id`), up to six. It leaves out columns on a very different scale from the first one, more than twenty times larger or smaller: revenue in the hundreds of thousands and a score from 1 to 10 share one axis, and the score would be a flat line at the bottom. Name the columns in `values` to plot them whatever their scale. A chart of a cell range plots the numeric columns in the range, up to six.
+
+A value can be a column id or an object:
+
+```ts
+values: [
+  'revenue',
+  { field: 'profit', label: 'Net profit', color: '#0a7', aggFunc: 'avg' },
+  { field: 'margin', valueFormatter: (v) => `${v.toFixed(1)}%` },
+]
+```
+
+| Property | Description |
+| --- | --- |
+| `field` | Column id, or a property path in the rows. |
+| `label` | Name in the legend and tooltips. Default: the column's `headerName`. |
+| `color` | Any CSS color. Default: `--st-chart-1` to `--st-chart-8`. |
+| `aggFunc` | Aggregation for this series. |
+| `valueFormatter` | `(value: number) => string` for tooltips, labels and the axis. Default: the column's `valueFormatter`. |
+| `valueGetter` | `(row) => unknown`, for plain `data` without grid columns. |
+
+The axis uses the format of the series when all series format a value the same way (one series, or several in the same currency or unit). Otherwise it shows short plain numbers (`150K`).
+
+A category column with `dataType: 'date'` is plotted in time order, whatever the sort of the grid.
+
+### Clicking a chart
+
+With `clickAction: 'filter'`, a click on a bar, slice or point filters the grid to that category, using the column's own filter (set, text or date). The chart keeps showing the other categories with the chosen one highlighted. A second click on it clears the filter. A date category filters to its first and last day with an "in range" date filter: one day, or a whole month or year when the column's `valueFormatter` groups dates that way. Labels whose days interleave, such as weekdays or hours, filter by the label instead.
+
+With `clickAction: 'select'`, a click selects the rows behind the bar, slice or point, and fires `selectionChanged` once. A second click clears the selection. The grid needs `rowSelection`.
+
+### Scatter charts
+
+A scatter chart draws a point for each row, at the values of `xField` and `yField` (or the first two `values`), and titles both axes with the column names. `sizeField` sets the size of the points. Rows are not combined.
+
+### Large data
+
+Rows with the same category are aggregated, so a chart of 100,000 rows by region is a handful of bars. A chart with more categories than fit draws a sample: at most 300 bars, or 1,200 points of a line, area or scatter chart. The sample keeps the lowest and highest values of each stretch, so the shape stays. The chart then says "Showing 300 of 12,000 points" below the plot, and in an exported image.
+
+## The chart panel (`gridCharts`)
+
+| Option | Type | Default | Description |
+| --- | --- | --- | --- |
+| `position` | `'bottom' \| 'right'` | `'bottom'` | Where the panel docks. In a narrow or low grid it opens as a drawer over the rows. |
+| `open` | `boolean` | `false` | Open the panel. A framework can bind it; the panel only opens or closes when the value changes. |
+| `onOpenChange` | `(open: boolean) => void` | | Called when the panel opens or closes. |
+| `defaultType` | `ChartType` | `'column'` | |
+| `allowedTypes` | `ChartType[]` | all seven | The types in the switcher, in this order. |
+| `fallbackScope` | `'filtered' \| 'displayed' \| 'all' \| 'selected'` | `'filtered'` | The rows to plot when no block of cells is selected. |
+| `panelSize` | `number` | `260` (bottom), `380` (right) | Height or width in pixels. The user can drag the edge. |
+| `toolbarButton` | `boolean` | `false` | A Chart button in the grid's toolbar. |
+| `contextMenu` | `boolean` | `true` | Add "Chart selection" to the context menu. See [Context menu](#context-menu). |
+| `contextMenuLabel` | `string` | "Chart selection" | |
+| `columnPicker` | `boolean` | `true` | Show the Category, Values and Combine rows pickers. |
+| `clickAction` | `'none' \| 'filter' \| 'select'` | `'none'` | As for a chart. |
+| `chartOptions` | object | | For the chart in the panel: `category` and `values` (the columns it starts with), `stacked` (the starting state of the Stacked button), `aggFunc`, `maxSlices`, `gridlines`, `dataLabels` and `onDatumClick`. |
+| `localeText` | `Partial<ChartLocaleText>` | | Replaces chart texts. |
+
+Options passed with `gridCharts()` are declarative: pass the plugin again with other options (as a framework does on every render) and the panel follows. An option you no longer pass goes back to its default. What the user did in the meantime, such as resizing the panel or closing it, stays.
+
+`attachGridCharts(api, options)` returns a handle:
+
+| Method | Description |
+| --- | --- |
+| `open(scope?)` / `close()` / `toggle()` / `isOpen()` | |
+| `setType(type)` | |
+| `update(options)` | Changes options. These stay in effect until you change them again. |
+| `destroy()` | Removes the panel. |
+
+### What the user sees
+
+"Chart selection" plots the selected block of cells. With one cell selected it plots the selected rows if there are several, and otherwise the rows of `fallbackScope`. The panel says which: "Selected cells", "Selected rows", "Filtered rows". The chart follows the grid while the panel is open; a closed panel does no work.
+
+The panel has a **Category** select and a **Values** list to choose the columns, the chart types, a **Stacked** button (disabled for types that cannot stack), and SVG and PNG download buttons. A pie or donut plots one value and a scatter chart two, so ticking another value there replaces the oldest. While the chart plots a block of cells the Category and Values pickers are disabled and show the columns of the block.
+
+A **Combine rows** select says how the rows of a category are combined: Sum, Average, Minimum, Maximum or Count. It starts from each column's `aggFunc` (a sum when it has none), and says "Per column" when those differ. A choice there applies to all values, also those described with an `aggFunc` in `chartOptions.values`. It is disabled when each category is one row, and for a scatter chart, which draws a point for each row. Give a column such as a score or a percentage `aggFunc: 'avg'`, so that the chart does not add them up.
+
+### Context menu
+
+`gridCharts()` adds "Chart selection" after the grid's own menu items, or after the items of your `getContextMenuItems`. On a grid without `contextMenu` this turns the menu on, with Copy, Copy with headers and Export CSV above the chart item. To keep the grid without a menu, pass `gridCharts({ contextMenu: false, toolbarButton: true })`. The grid's `contextMenu: false` also keeps the item out, and so does a `getContextMenuItems` that returns no items for a cell.
+
+### Server-side rows
+
+In the server-side row model the grid holds the rows it loaded, not all rows that match the filters. A chart plots those, and the panel says "Loaded rows". With pages that is the current page. With a cursor datasource it is the rows loaded so far, until the last page is in. The panel asks the grid with `api.hasMoreRows()`. For totals over all rows on the server, fetch them yourself and pass them to `createChart({ data })`.
+
+## Keyboard and screen readers
+
+A chart is one stop in the tab order. Inside it, the arrow keys move between bars, slices or points, and Home and End go to the first and last. Enter or Space does what a click does. Focus stays on the same point when the chart is drawn again, for example after it filtered the grid. Tab moves on to the legend, where each item switches a series off and on.
+
+Every bar, slice and point has a name for screen readers ("EMEA, Revenue: 400"), and a focused one has a visible outline. A chart of plain `data` also has its values as a table that only screen readers get, up to 100 rows. A chart of a grid has none, because the grid is that table.
+
+In the panel, Escape closes the Values list and then the panel. Focus returns to the toolbar button, else to the cell the panel was opened from, else, when that row is gone, to the grid. The edge of the panel is a separator that the arrow keys move.
+
+In forced colors mode (Windows high contrast) the bars, slices, points and legend swatches keep their series colors, axis text and lines take the system colors, and a focused point gets a system-color outline.
+
+## Exporting
+
+`chart.exportSvg('sales.svg')` downloads an SVG and returns its markup; without a file name it only returns the markup. `chart.exportPng('sales.png')` downloads a PNG at twice the size of the chart on screen (three times on a screen of that density), so that it stays sharp in a document or a slide. The image has the title, the subtitle and the legend, the colors of the theme on screen and its background, so a chart exported in dark mode is readable anywhere. Series switched off in the legend are left out.
+
+## Translations
+
+Charts take their language from the grid: a grid with `localeText` from `@stramien/core/locales` (`nl`, `de`, `fr`, `es`) has its charts in that language, also when you spread the translation and change a few texts. The grid's texts carry a `localeCode` (`'nl'`) that the charts go by. For another language, pass the chart texts yourself:
+
+```ts
+gridCharts({ localeText: { chartStacked: 'Staplad', chartClose: 'Stäng diagrammet' } });
+```
+
+`DEFAULT_CHART_LOCALE_TEXT`, exported from `@stramien/charts`, has every key. `chartSampled` takes `{shown}` and `{total}`.
 
 ## Theming
 
-Charts inherit Stramien's `--st-*` light/dark/custom CSS variables automatically and use `--st-chart-1` through `--st-chart-8` (`--st-chart-1` defaults to `--st-accent`) for series colors.
+Charts use the grid's `--st-*` variables, so they follow the light, dark and custom themes. Series colors are `--st-chart-1` to `--st-chart-8`; `--st-chart-1` defaults to `--st-accent`.

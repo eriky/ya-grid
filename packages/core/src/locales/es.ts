@@ -2,6 +2,7 @@ import { type CompleteLocaleText, plural } from '../i18n/locale-text.js';
 
 /** Spanish (Español). */
 export const es: CompleteLocaleText = {
+  localeCode: 'es',
   // Grid
   gridLabel: 'Tabla de datos',
   loading: 'Cargando…',

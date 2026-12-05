@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **Charts (`@stramien/charts`):** a new package with column, bar, line, area, pie, donut and scatter charts, drawn as SVG without dependencies. `createChart()` charts a grid (`api`) or plain rows (`data`) and follows the grid's data, filters, selection, pages, theme and language. Components for React (`@stramien/charts/react`), Vue (`@stramien/charts/vue`) and Angular (`@stramien/angular/charts`). See [docs/charts.md](./docs/charts.md).
+- **Chart panel (`gridCharts()`):** "Chart selection" in the context menu and an optional toolbar button open a resizable panel below or beside the rows. It plots the selected cells, the selected rows or the filtered rows, with pickers for the category, the values and how rows that share a category are combined, a type switcher, stacking, and SVG and PNG downloads. `attachGridCharts(api)` does the same for a running grid and returns a handle.
+- **Click a chart to filter or select:** `clickAction: 'filter'` filters the grid to the bar, slice or point that was clicked and keeps the other categories in view; `'select'` selects its rows. A date category filters to its range of days, so a bar per month filters to that month.
+- **Charts from the keyboard:** a chart is one tab stop; arrow keys, Home and End move between its points and Enter acts as a click. Every point has a name for screen readers, and a chart of plain data also has its values as a table for them.
+- **Plugins:** `GridOptions.plugins` and `api.registerPlugin()` let a package add context menu items, toolbar buttons and docked panels to a grid. See [Plugins](./docs/api.md#plugins-1).
+- **API:** `api.setSelectedRows(rowIds)` replaces the selection with one `selectionChanged` event. `api.getFilteredRows()`, `api.getAllRows()`, `api.getTheme()`, `api.getRootElement()` and `api.getLocaleText()`. `api.hasMoreRows()` says whether a server datasource has rows the grid has not loaded. Events `modelUpdated`, `themeChanged` and `localeTextChanged`, with the options `onModelUpdated`, `onThemeChanged` and `onLocaleTextChanged`, React props, Vue events and Angular outputs of the same names.
+- **`localeCode`:** the translations in `@stramien/core/locales` carry their language code, which packages with their own texts go by.
+- **Demos:** a Charts tab in all four playgrounds.
+
 ## [0.18.1] - 2026-12-01
 
 ### Fixed

@@ -191,6 +191,21 @@
   .st-chart-datum:focus-visible {
     stroke: var(--st-text-primary);
     stroke-width: 1.8;
+    outline: 2px solid var(--st-accent);
+    outline-offset: 2px;
+  }
+
+  /* A box around a slice would cut across the others: a ring drawn over them shows focus */
+  .st-chart-slice.st-chart-datum:focus-visible {
+    outline: none;
+  }
+
+  .st-chart-focus-ring {
+    fill: none;
+    stroke: var(--st-text-primary);
+    stroke-width: 3;
+    stroke-linejoin: round;
+    pointer-events: none;
   }
 
   .st-chart-datum.is-dimmed {
@@ -214,6 +229,26 @@
   .st-chart-slice {
     stroke: var(--st-bg);
     stroke-width: 1.5;
+  }
+
+  .st-chart-note {
+    margin: 0;
+    font-size: 11.5px;
+    line-height: 1.3;
+    color: var(--st-text-secondary);
+  }
+
+  /* The values as a table: read by assistive technology, not shown */
+  .st-chart-data {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+    border: 0;
   }
 
   .st-chart-empty {
@@ -408,6 +443,92 @@
     color: var(--st-text-secondary);
   }
 
+  .st-chart-panel-fields {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+
+  .st-chart-panel-select {
+    height: 24px;
+    max-width: 150px;
+    padding: 0 4px;
+    border: 1px solid var(--st-border-color);
+    border-radius: 5px;
+    background-color: var(--st-bg);
+    color: var(--st-text-primary);
+    font-family: inherit;
+    font-size: 11.5px;
+    font-weight: 600;
+  }
+
+  .st-chart-panel-select:disabled {
+    opacity: 0.6;
+  }
+
+  .st-chart-panel-select:focus-visible {
+    outline: var(--st-focus-ring, 2px solid var(--st-accent));
+    outline-offset: 1px;
+  }
+
+  .st-chart-values {
+    position: relative;
+  }
+
+  .st-chart-values-btn {
+    border-color: var(--st-border-color);
+  }
+
+  .st-chart-values-btn::after {
+    content: " ▾";
+  }
+
+  .st-chart-values-list {
+    position: absolute;
+    top: calc(100% + 4px);
+    left: 0;
+    z-index: 3;
+    display: flex;
+    flex-direction: column;
+    min-width: 150px;
+    max-width: 240px;
+    padding: 4px;
+    overflow-y: auto;
+    border: 1px solid var(--st-border-strong);
+    border-radius: 7px;
+    background-color: var(--st-surface-elevated);
+    box-shadow: 0 6px 18px var(--st-shadow-color);
+  }
+
+  .st-chart-values-list-end {
+    right: 0;
+    left: auto;
+  }
+
+  .st-chart-values-list[hidden] {
+    display: none;
+  }
+
+  .st-chart-values-item {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 6px;
+    border-radius: 4px;
+    font-size: 12px;
+    color: var(--st-text-primary);
+    cursor: pointer;
+  }
+
+  .st-chart-values-item:hover {
+    background-color: var(--st-surface);
+  }
+
+  .st-chart-values-item input {
+    margin: 0;
+    accent-color: var(--st-accent);
+  }
+
   .st-chart-panel-controls {
     display: flex;
     align-items: center;
@@ -475,6 +596,13 @@
     color: var(--st-text-primary);
   }
 
+  .st-chart-panel-btn:disabled {
+    opacity: 0.45;
+    cursor: default;
+    color: var(--st-text-secondary);
+    background-color: transparent;
+  }
+
   .st-chart-panel-btn:focus-visible,
   .st-chart-panel-close:focus-visible {
     outline: var(--st-focus-ring, 2px solid var(--st-accent));
@@ -491,6 +619,37 @@
   .st-chart-panel-body > .st-chart {
     flex: 1 1 auto;
     min-height: 0;
+  }
+
+  /* High contrast: system colours for text, lines and the focus ring; series keep theirs */
+  @media (forced-colors: active) {
+    .st-chart-tick-label,
+    .st-chart-axis-title,
+    .st-chart-data-label,
+    .st-chart-donut-total,
+    .st-chart-donut-label {
+      fill: CanvasText;
+    }
+
+    .st-chart-gridline,
+    .st-chart-axis-line {
+      stroke: GrayText;
+    }
+
+    /* Series colours carry meaning: keep them on the points and in the legend */
+    .st-chart-datum,
+    .st-chart-legend-swatch {
+      forced-color-adjust: none;
+    }
+
+    .st-chart-datum:focus-visible {
+      stroke: CanvasText;
+      outline-color: Highlight;
+    }
+
+    .st-chart-focus-ring {
+      stroke: Highlight;
+    }
   }
 
   @media (prefers-reduced-motion: reduce) {

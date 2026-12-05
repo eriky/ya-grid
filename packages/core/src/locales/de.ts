@@ -2,6 +2,7 @@ import { type CompleteLocaleText, plural } from '../i18n/locale-text.js';
 
 /** German (Deutsch). */
 export const de: CompleteLocaleText = {
+  localeCode: 'de',
   // Grid
   gridLabel: 'Datentabelle',
   loading: 'Wird geladen…',

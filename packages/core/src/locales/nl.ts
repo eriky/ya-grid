@@ -2,6 +2,7 @@ import { type CompleteLocaleText, plural } from '../i18n/locale-text.js';
 
 /** Dutch (Nederlands). */
 export const nl: CompleteLocaleText = {
+  localeCode: 'nl',
   // Grid
   gridLabel: 'Gegevenstabel',
   loading: 'Laden…',
