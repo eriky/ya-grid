@@ -231,7 +231,7 @@ Returned by `createGrid(...)` and passed on `(gridReady)` (Angular) / `onGridRea
 ### Columns, Selection & Pagination
 - `getColumns()` / `setColumnWidth(colId, width, finished?)` / `setColumnPinned(colId, pinned)` / `moveColumn(colId, toIndex, targetPinned?)` / `setColumnVisible(colId, visible)`
 - `sizeColumnsToFit()` / `autoSizeColumn(colId)` / `autoSizeAllColumns()`
-- `selectRow(rowId, selected?)` / `selectAll(scope?)` / `deselectAll()` / `getSelectedNodes()` / `getSelectedRows()` — in the server-side row model, selection is kept across page, sort and filter changes, and these return selected rows from other pages too (as last loaded). `selectionChanged` also fires when selected rows disappear from client-side data.
+- `selectRow(rowId, selected?)` / `selectAll(scope?)` / `deselectAll()` / `setSelectedRows(rowIds)` / `getSelectedNodes()` / `getSelectedRows()` — `setSelectedRows` replaces the selection in one step and fires `selectionChanged` once (the first row only in single selection mode). In the server-side row model, selection is kept across page, sort and filter changes, and these return selected rows from other pages too (as last loaded). `selectionChanged` also fires when selected rows disappear from client-side data.
 - `goToPage(index)` / `goToNextPage()` / `goToPreviousPage()` / `goToFirstPage()` / `goToLastPage()` / `setPageSize(size)` / `getPaginationState()`
 
 ### Inline Editing & Undo/Redo

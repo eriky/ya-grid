@@ -117,6 +117,21 @@ describe('cursor datasource', () => {
     expect(requests).toHaveLength(3);
   });
 
+  it('emits modelUpdated once for each loaded page', async () => {
+    const { ds } = server(70);
+    const { api, scrollToEnd, ids } = setup(ds);
+    let updates = 0;
+    api.on('modelUpdated', () => {
+      updates++;
+    });
+    await settle();
+    expect(ids()).toHaveLength(25);
+    expect(updates).toBe(1);
+    await scrollToEnd();
+    expect(ids()).toHaveLength(50);
+    expect(updates).toBe(2);
+  });
+
   it('keeps loading while a short page leaves the end in view', async () => {
     const { ds, requests } = server(30);
     const { ids } = setup(ds, { paginationPageSize: 4 });

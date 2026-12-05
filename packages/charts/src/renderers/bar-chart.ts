@@ -1,0 +1,282 @@
+import { formatAxisTick, niceLinearScale } from '../scales/nice-scale.js';
+import { seriesColorVar, svgEl, truncateLabel } from '../svg-utils.js';
+import {
+  bindDatumInteraction,
+  drawHorizontalGridlines,
+  drawVerticalGridlines,
+  type RendererContext,
+} from './render-context.js';
+
+function computeValueExtents<TData>(ctx: RendererContext<TData>): { min: number; max: number } {
+  const { categories } = ctx.model;
+  const series = ctx.visibleSeries;
+  let min = 0;
+  let max = 0;
+  if (ctx.model.stacked) {
+    for (let i = 0; i < categories.length; i++) {
+      let pos = 0;
+      let neg = 0;
+      for (const s of series) {
+        const v = s.datums[i]?.value ?? 0;
+        if (v >= 0) pos += v;
+        else neg += v;
+      }
+      if (pos > max) max = pos;
+      if (neg < min) min = neg;
+    }
+  } else {
+    for (const s of series) {
+      for (const d of s.datums) {
+        if (!d) continue;
+        if (d.value > max) max = d.value;
+        if (d.value < min) min = d.value;
+      }
+    }
+  }
+  return { min, max };
+}
+
+export function renderBarChart<TData>(ctx: RendererContext<TData>): void {
+  const isHorizontal = ctx.model.type === 'bar';
+  const categories = ctx.model.categories;
+  const series = ctx.visibleSeries;
+  if (categories.length === 0 || series.length === 0) return;
+
+  const { min, max } = computeValueExtents(ctx);
+  const scale = niceLinearScale(min, max, 5, true);
+  const span = Math.max(1e-9, scale.max - scale.min);
+  const singleFormatter = series.length === 1 ? series[0]!.formatter : undefined;
+  const tickFmt = (v: number) => {
+    if (singleFormatter && Math.abs(v) < 10_000) return singleFormatter(v);
+    return formatAxisTick(v);
+  };
+
+  if (isHorizontal) {
+    renderHorizontalBars(ctx, scale, span, tickFmt);
+  } else {
+    renderVerticalColumns(ctx, scale, span, tickFmt);
+  }
+}
+
+function renderVerticalColumns<TData>(
+  ctx: RendererContext<TData>,
+  scale: ReturnType<typeof niceLinearScale>,
+  span: number,
+  tickFmt: (v: number) => string,
+): void {
+  const { svg, width, height, model, visibleSeries } = ctx;
+  const categories = model.categories;
+  const pad = { top: 14, right: 14, bottom: 32, left: 54 };
+  const plotW = Math.max(40, width - pad.left - pad.right);
+  const plotH = Math.max(40, height - pad.top - pad.bottom);
+
+  const valToY = (v: number) => pad.top + ((scale.max - v) / span) * plotH;
+  const zeroY = valToY(0);
+
+  const gridG = svgEl('g', { class: 'st-chart-grid' });
+  drawHorizontalGridlines(gridG, pad.left, plotW, scale.ticks, valToY, ctx.gridlines, tickFmt);
+  svg.appendChild(gridG);
+
+  const bandW = plotW / categories.length;
+  const groupW = Math.max(4, bandW * 0.72);
+  const groupOffset = (bandW - groupW) / 2;
+  const stacked = model.stacked;
+  const seriesCount = visibleSeries.length;
+  const gap = seriesCount > 1 && !stacked ? Math.min(4, groupW * 0.12) : 0;
+  const barW = stacked
+    ? Math.min(48, groupW)
+    : Math.max(2, Math.min(44, (groupW - gap * (seriesCount - 1)) / seriesCount));
+
+  const barsG = svgEl('g', { class: 'st-chart-bars' });
+  const labelsG = svgEl('g', { class: 'st-chart-axis-labels' });
+  const maxTickLabels = Math.max(2, Math.floor(plotW / 68));
+  const labelStride = Math.max(1, Math.ceil(categories.length / maxTickLabels));
+  const maxChars = Math.max(4, Math.floor((bandW * labelStride) / 7));
+
+  for (let i = 0; i < categories.length; i++) {
+    const cat = categories[i]!;
+    const bandX = pad.left + i * bandW;
+    let posAcc = 0;
+    let negAcc = 0;
+
+    for (let sIdx = 0; sIdx < seriesCount; sIdx++) {
+      const ser = visibleSeries[sIdx]!;
+      const datum = ser.datums[i];
+      if (!datum) continue;
+      const color = seriesColorVar(ser.colorIndex, ser.colorOverride);
+
+      let yTop: number;
+      let yBottom: number;
+      if (stacked) {
+        if (datum.value >= 0) {
+          yBottom = valToY(posAcc);
+          posAcc += datum.value;
+          yTop = valToY(posAcc);
+        } else {
+          yTop = valToY(negAcc);
+          negAcc += datum.value;
+          yBottom = valToY(negAcc);
+        }
+      } else {
+        const vY = valToY(datum.value);
+        yTop = Math.min(vY, zeroY);
+        yBottom = Math.max(vY, zeroY);
+      }
+
+      const barH = Math.max(datum.value === 0 ? 1 : 2, yBottom - yTop);
+      const totalBarsW = stacked ? barW : seriesCount * barW + (seriesCount - 1) * gap;
+      const startX = bandX + (bandW - totalBarsW) / 2;
+      const x = stacked ? startX : startX + sIdx * (barW + gap);
+
+      const rect = svgEl('rect', {
+        x: x.toFixed(1),
+        y: yTop.toFixed(1),
+        width: barW.toFixed(1),
+        height: barH.toFixed(1),
+        rx: stacked ? 1.5 : 3,
+        fill: color,
+      });
+      bindDatumInteraction(rect, datum, `${cat}, ${ser.label}: ${datum.formattedValue}`, ctx);
+      barsG.appendChild(rect);
+
+      if (ctx.dataLabels && !stacked && barW >= 18) {
+        const lbl = svgEl('text', {
+          x: (x + barW / 2).toFixed(1),
+          y: (datum.value >= 0 ? yTop - 4 : yBottom + 11).toFixed(1),
+          'text-anchor': 'middle',
+          class: 'st-chart-data-label',
+        });
+        lbl.textContent = datum.formattedValue;
+        barsG.appendChild(lbl);
+      }
+    }
+
+    if (i % labelStride === 0) {
+      const xLbl = svgEl('text', {
+        x: (bandX + bandW / 2).toFixed(1),
+        y: pad.top + plotH + 17,
+        'text-anchor': 'middle',
+        class: 'st-chart-tick-label',
+      });
+      xLbl.textContent = truncateLabel(cat, maxChars);
+      labelsG.appendChild(xLbl);
+    }
+  }
+
+  // Keep baseline visible on top of bars
+  void groupOffset;
+  svg.append(barsG, labelsG);
+}
+
+function renderHorizontalBars<TData>(
+  ctx: RendererContext<TData>,
+  scale: ReturnType<typeof niceLinearScale>,
+  span: number,
+  tickFmt: (v: number) => string,
+): void {
+  const { svg, width, height, model, visibleSeries } = ctx;
+  const categories = model.categories;
+  const maxCatChars = Math.min(18, Math.max(6, Math.floor((width * 0.25) / 6.8)));
+  const longestCat = categories.reduce((m, c) => Math.max(m, Math.min(maxCatChars, c.length)), 4);
+  const pad = {
+    top: 10,
+    right: 18,
+    bottom: 28,
+    left: Math.min(148, Math.max(58, Math.round(longestCat * 7 + 16))),
+  };
+  const plotW = Math.max(40, width - pad.left - pad.right);
+  const plotH = Math.max(40, height - pad.top - pad.bottom);
+
+  const valToX = (v: number) => pad.left + ((v - scale.min) / span) * plotW;
+  const zeroX = valToX(0);
+
+  const gridG = svgEl('g', { class: 'st-chart-grid' });
+  drawVerticalGridlines(gridG, pad.top, plotH, scale.ticks, valToX, ctx.gridlines, tickFmt);
+  svg.appendChild(gridG);
+
+  const bandH = plotH / categories.length;
+  const groupH = Math.max(4, bandH * 0.72);
+  const stacked = model.stacked;
+  const seriesCount = visibleSeries.length;
+  const gap = seriesCount > 1 && !stacked ? Math.min(3, groupH * 0.12) : 0;
+  const barH = stacked
+    ? Math.min(32, groupH)
+    : Math.max(2, Math.min(28, (groupH - gap * (seriesCount - 1)) / seriesCount));
+
+  const barsG = svgEl('g', { class: 'st-chart-bars' });
+  const labelsG = svgEl('g', { class: 'st-chart-axis-labels' });
+  const maxLabelRows = Math.max(2, Math.floor(plotH / 16));
+  const labelStride = Math.max(1, Math.ceil(categories.length / maxLabelRows));
+
+  for (let i = 0; i < categories.length; i++) {
+    const cat = categories[i]!;
+    const bandY = pad.top + i * bandH;
+    let posAcc = 0;
+    let negAcc = 0;
+
+    for (let sIdx = 0; sIdx < seriesCount; sIdx++) {
+      const ser = visibleSeries[sIdx]!;
+      const datum = ser.datums[i];
+      if (!datum) continue;
+      const color = seriesColorVar(ser.colorIndex, ser.colorOverride);
+
+      let xLeft: number;
+      let xRight: number;
+      if (stacked) {
+        if (datum.value >= 0) {
+          xLeft = valToX(posAcc);
+          posAcc += datum.value;
+          xRight = valToX(posAcc);
+        } else {
+          xRight = valToX(negAcc);
+          negAcc += datum.value;
+          xLeft = valToX(negAcc);
+        }
+      } else {
+        const vX = valToX(datum.value);
+        xLeft = Math.min(vX, zeroX);
+        xRight = Math.max(vX, zeroX);
+      }
+
+      const barW = Math.max(datum.value === 0 ? 1 : 2, xRight - xLeft);
+      const totalBarsH = stacked ? barH : seriesCount * barH + (seriesCount - 1) * gap;
+      const startY = bandY + (bandH - totalBarsH) / 2;
+      const y = stacked ? startY : startY + sIdx * (barH + gap);
+
+      const rect = svgEl('rect', {
+        x: xLeft.toFixed(1),
+        y: y.toFixed(1),
+        width: barW.toFixed(1),
+        height: barH.toFixed(1),
+        rx: stacked ? 1.5 : 3,
+        fill: color,
+      });
+      bindDatumInteraction(rect, datum, `${cat}, ${ser.label}: ${datum.formattedValue}`, ctx);
+      barsG.appendChild(rect);
+
+      if (ctx.dataLabels && !stacked && barH >= 12) {
+        const lbl = svgEl('text', {
+          x: (datum.value >= 0 ? xRight + 5 : xLeft - 5).toFixed(1),
+          y: (y + barH / 2 + 3.5).toFixed(1),
+          'text-anchor': datum.value >= 0 ? 'start' : 'end',
+          class: 'st-chart-data-label',
+        });
+        lbl.textContent = datum.formattedValue;
+        barsG.appendChild(lbl);
+      }
+    }
+
+    if (i % labelStride === 0) {
+      const yLbl = svgEl('text', {
+        x: pad.left - 8,
+        y: (bandY + bandH / 2 + 3.5).toFixed(1),
+        'text-anchor': 'end',
+        class: 'st-chart-tick-label',
+      });
+      yLbl.textContent = truncateLabel(cat, maxCatChars);
+      labelsG.appendChild(yLbl);
+    }
+  }
+
+  svg.append(barsG, labelsG);
+}

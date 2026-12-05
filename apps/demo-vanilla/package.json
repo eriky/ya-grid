@@ -9,6 +9,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@stramien/charts": "workspace:*",
     "@stramien/core": "workspace:*"
   }
 }

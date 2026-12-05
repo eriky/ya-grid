@@ -4,6 +4,7 @@
  * render it: `<StramienGrid {...options}>`, `v-bind="options"`, Angular inputs, or
  * `createGrid(el, options)`.
  */
+import { gridCharts } from '@stramien/charts';
 import {
   actionsColumn,
   badgeColumn,
@@ -395,6 +396,7 @@ const salesShowcase: Showcase = {
   tryThis: [
     'Drag across the Revenue cells: Sum, Avg, Min, Max and Count show at the bottom right.',
     'Copy (Ctrl/Cmd+C) and paste into a document or chat: it stays a table.',
+    'Right-click selected cells → Chart selection, or click Chart in the toolbar.',
     'Open the menu (⋮) of a column for what it holds: lowest, highest, average.',
     'Rows are grouped by region, with totals per group and at the bottom.',
   ],
@@ -443,6 +445,7 @@ const salesShowcase: Showcase = {
       csvExport: { fileName: 'sales.csv' },
       columnChooser: true,
       contextMenu: true,
+      plugins: [gridCharts({ toolbarButton: true })],
     };
   },
 };
@@ -840,11 +843,122 @@ const instantShowcase: Showcase = {
   }),
 };
 
+// ---------------------------------------------------------------- Charts (integrated & companion)
+
+export interface ChartSaleRow {
+  id: number;
+  region: string;
+  country: string;
+  product: string;
+  quarter: string;
+  revenue: number;
+  profit: number;
+  customers: number;
+  nps: number;
+}
+
+const CHART_REGIONS: Record<string, string[]> = {
+  EMEA: ['Netherlands', 'Germany', 'France', 'United Kingdom'],
+  Americas: ['United States', 'Canada', 'Brazil'],
+  APAC: ['Japan', 'Australia', 'Singapore'],
+};
+const CHART_PRODUCTS = ['Starter', 'Team', 'Business', 'Enterprise'];
+const CHART_QUARTERS = ['2026-Q1', '2026-Q2', '2026-Q3', '2026-Q4'];
+
+function makeChartSales(): ChartSaleRow[] {
+  const rand = mulberry32(7);
+  const rows: ChartSaleRow[] = [];
+  let id = 1;
+  for (const [region, countries] of Object.entries(CHART_REGIONS)) {
+    for (const country of countries) {
+      for (const product of CHART_PRODUCTS) {
+        const quarter = pick(CHART_QUARTERS, rand);
+        const base =
+          product === 'Enterprise'
+            ? 54000
+            : product === 'Business'
+              ? 32000
+              : product === 'Team'
+                ? 18000
+                : 9500;
+        const revenue = Math.round(base * (0.65 + rand() * 0.9));
+        const profit = Math.round(revenue * (0.18 + rand() * 0.28));
+        const customers = Math.round(12 + rand() * 140);
+        const nps = Math.round(28 + rand() * 58);
+        rows.push({
+          id: id++,
+          region,
+          country,
+          product,
+          quarter,
+          revenue,
+          profit,
+          customers,
+          nps,
+        });
+      }
+    }
+  }
+  return rows;
+}
+
+const chartsShowcase: Showcase = {
+  id: 'charts',
+  title: 'Charts',
+  tagline: 'Companion SVG charts linked to the grid, plus live cell-range charting in the panel.',
+  tryThis: [
+    'Click any region bar or product slice above to filter both the grid and the sibling chart (click again to clear).',
+    'Drag across cells in the grid and right-click → Chart selection to plot any slice in a resizable panel.',
+    'Use the search bar or column filters and watch the companion charts update live.',
+  ],
+  createOptions: () => {
+    const columnDefs: ColumnDefItem<ChartSaleRow>[] = [
+      { field: 'region', width: 115, filter: 'set' },
+      { field: 'country', width: 140, filter: 'set' },
+      { field: 'product', width: 120, filter: 'set' },
+      { field: 'quarter', width: 110, filter: 'set' },
+      {
+        field: 'revenue',
+        width: 130,
+        ...currencyColumn<ChartSaleRow>({ currency: 'EUR' }),
+        aggFunc: 'sum',
+      },
+      {
+        field: 'profit',
+        width: 125,
+        ...currencyColumn<ChartSaleRow>({ currency: 'EUR' }),
+        aggFunc: 'sum',
+      },
+      { field: 'customers', width: 110, dataType: 'number', align: 'right', aggFunc: 'sum' },
+      {
+        field: 'nps',
+        headerName: 'NPS',
+        width: 90,
+        dataType: 'number',
+        align: 'right',
+        aggFunc: 'avg',
+      },
+    ];
+    return {
+      rowData: makeChartSales(),
+      columnDefs,
+      getRowId: ({ data }) => String(data.id),
+      cellSelection: true,
+      contextMenu: true,
+      globalSearch: true,
+      fitColumns: true,
+      pinnedBottomSummary: { label: 'Total', labelColId: 'region' },
+      plugins: [gridCharts({ toolbarButton: true })],
+    };
+  },
+};
+
 export const SHOWCASES: Showcase[] = [
   devicesShowcase,
   productsShowcase,
   tasksShowcase,
   salesShowcase,
+  chartsShowcase,
   auditShowcase,
   instantShowcase,
 ];

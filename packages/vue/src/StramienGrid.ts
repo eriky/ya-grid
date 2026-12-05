@@ -24,6 +24,7 @@ import {
   type GridApi,
   type GridDensity,
   type GridOptions,
+  type GridPlugin,
   type GridReadyEvent,
   type GridState,
   type GridThemeMode,
@@ -452,6 +453,7 @@ const OPTION_KEYS = [
   'localeText',
   'cellSelection',
   'loading',
+  'plugins',
 ] as const;
 
 export const StramienGrid = defineComponent({
@@ -624,6 +626,7 @@ export const StramienGrid = defineComponent({
       default: undefined,
     },
     loading: { type: Boolean as PropType<boolean | undefined>, default: undefined },
+    plugins: { type: Array as PropType<GridPlugin<any>[]>, default: undefined },
   },
   emits: {
     gridReady: (_e: GridReadyEvent<any>) => true,

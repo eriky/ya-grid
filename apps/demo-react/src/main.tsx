@@ -1,4 +1,5 @@
 import '@stramien/core/styles.css';
+import '@stramien/charts/styles.css';
 import './styles.css';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';

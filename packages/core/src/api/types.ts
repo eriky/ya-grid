@@ -241,7 +241,40 @@ export type ContextMenuItemDef<TData = Record<string, unknown>> =
 export interface GetContextMenuItemsParams<TData = Record<string, unknown>>
   extends ContextMenuParams<TData> {
   /** The items the menu shows without `getContextMenuItems`, to extend or reorder. */
-  defaultItems: ContextMenuBuiltInItem[];
+  defaultItems: ContextMenuItemDef<TData>[];
+}
+
+/** Toolbar button contributed by a `GridPlugin`. */
+export interface GridPluginToolbarItem {
+  id: string;
+  label: string;
+  active?: boolean;
+  disabled?: boolean;
+  onClick: () => void;
+}
+
+/** Host surface passed to `GridPlugin.setup()`. */
+export interface GridPluginHost<TData = Record<string, unknown>> {
+  readonly api: GridApi<TData>;
+  readonly rootEl: HTMLElement;
+  readonly mainEl: HTMLElement;
+  readonly surfaceEl: HTMLElement;
+  readonly paginationEl: HTMLElement;
+  refreshToolbar: () => void;
+}
+
+/** Running instance returned by `GridPlugin.setup()`. */
+export interface GridPluginInstance<TData = Record<string, unknown>> {
+  getContextMenuItems?: (params: ContextMenuParams<TData>) => ContextMenuItemDef<TData>[];
+  getToolbarItems?: () => GridPluginToolbarItem[];
+  update?: (plugin: GridPlugin<TData>) => void;
+  destroy?: () => void;
+}
+
+/** Extension hook attached via `GridOptions.plugins` or `api.registerPlugin()`. */
+export interface GridPlugin<TData = any> {
+  readonly id: string;
+  setup: (host: GridPluginHost<TData>) => GridPluginInstance<TData> | undefined;
 }
 
 /** Which cells `api.refreshCells` renders again; leave both out for every rendered cell. */
@@ -1118,8 +1151,19 @@ export interface RowsNearEndEvent<TData = Record<string, unknown>> {
   rowCount: number;
 }
 
+export interface ModelUpdatedEvent<TData = Record<string, unknown>> {
+  api: GridApi<TData>;
+}
+
+export interface ThemeChangedEvent<TData = Record<string, unknown>> {
+  api: GridApi<TData>;
+  theme: GridThemeMode;
+}
+
 export interface GridEventMap<TData = Record<string, unknown>> {
   gridReady: GridReadyEvent<TData>;
+  modelUpdated: ModelUpdatedEvent<TData>;
+  themeChanged: ThemeChangedEvent<TData>;
   rowClicked: RowClickedEvent<TData>;
   cellClicked: CellClickedEvent<TData>;
   cellContextMenu: CellContextMenuEvent<TData>;
@@ -1445,6 +1489,8 @@ export interface GridOptions<TData = Record<string, unknown>> {
 
   // Framework adapter hook
   componentMountAdapter?: ComponentMountAdapter;
+  /** External plugins (such as `@stramien/charts`'s `gridCharts()`). */
+  plugins?: GridPlugin<TData>[];
 
   // Event callbacks
   onGridReady?: (event: GridReadyEvent<TData>) => void;
@@ -1533,6 +1579,13 @@ export interface GridApi<TData = Record<string, unknown>> {
   updateOptions: (partial: Partial<GridOptions<TData>>) => void;
   getRowNode: (id: string) => RowNode<TData> | undefined;
   getDisplayedRows: () => RowNode<TData>[];
+  /**
+   * Real data rows matching the active filter and global search, across all pages. In the
+   * server-side row model the grid holds only the rows it loaded, so these are the loaded rows.
+   */
+  getFilteredRows: () => RowNode<TData>[];
+  /** All row nodes currently held by the grid's row model. */
+  getAllRows: () => RowNode<TData>[];
   getFilteredRowCount: () => number;
   getTotalRowCount: () => number;
 
@@ -1595,6 +1648,12 @@ export interface GridApi<TData = Record<string, unknown>> {
   selectRow: (rowId: string, selected?: boolean) => void;
   selectAll: (scope?: 'all' | 'filtered' | 'currentPage') => void;
   deselectAll: () => void;
+  /**
+   * Replaces the selection with these rows and fires `selectionChanged` once (not at all when
+   * the selection stays the same). Ids the grid does not hold and rows that are not selectable
+   * are left out; in single selection mode the first row is selected.
+   */
+  setSelectedRows: (rowIds: string[]) => void;
   getSelectedNodes: () => RowNode<TData>[];
   getSelectedRows: () => TData[];
 
@@ -1663,8 +1722,13 @@ export interface GridApi<TData = Record<string, unknown>> {
 
   // Theme & Lifecycle
   setTheme: (theme: GridThemeMode) => void;
+  getTheme: () => GridThemeMode;
   setDensity: (density: GridDensity) => void;
   setLoading: (loading: boolean) => void;
+  getRootElement: () => HTMLElement;
+  getLocaleText: () => LocaleText | undefined;
+  /** Registers a plugin imperatively and returns an unregister/destroy callback. */
+  registerPlugin: (plugin: GridPlugin<TData>) => () => void;
   /**
    * Renders cells again in place from the current row data, for values that change without
    * a data update (a relative time, data mutated in place). Does not filter or sort again.

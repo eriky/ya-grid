@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { gridCharts, StramienChart } from '@stramien/charts/vue';
 import {
   actionsColumn,
   badgeColumn,
@@ -103,6 +104,9 @@ const PINNED_SUMMARY_CONFIG = {
   labelColId: 'name',
   scope: 'filtered' as const,
 };
+const EMPLOYEES_PLUGINS = [gridCharts<Employee>()];
+const toTrendPoints = (scores: number[]) =>
+  scores.map((score, i) => ({ quarter: `Q${i + 1}`, score }));
 
 const datasetMode = ref<DatasetMode>('standard');
 const employees = ref<Employee[]>(SAMPLE_EMPLOYEES.map((e) => ({ ...e })));
@@ -627,7 +631,7 @@ onBeforeUnmount(() => {
   <main class="page">
     <header class="demo-page-header">
       <h1>Stramien — Vue Playground</h1>
-      <p>One grid library, seven demos. Each tab shows a different side of it.</p>
+      <p>One grid library, eight demos. Each tab shows a different side of it.</p>
     </header>
     <div class="demo-tabbar">
     <div class="demo-tabs" role="tablist" aria-label="Demos">
@@ -742,6 +746,8 @@ onBeforeUnmount(() => {
         :column-chooser="true"
         :csv-export="CSV_EXPORT_CONFIG"
         row-selection="multiple"
+        :cell-selection="true"
+        :plugins="EMPLOYEES_PLUGINS"
         :pagination="paginationEnabled"
         :pagination-page-size="25"
         :pagination-page-size-selector="PAGE_SIZE_SELECTOR"
@@ -810,6 +816,17 @@ onBeforeUnmount(() => {
                 <span class="metric-label">Email</span>
                 <span class="metric-val">{{ data.email }}</span>
               </div>
+            </div>
+            <div class="demo-detail-chart">
+              <StramienChart
+                :data="toTrendPoints(data.quarterlyTrend)"
+                type="area"
+                category="quarter"
+                :values="['score']"
+                :height="150"
+                :legend="false"
+                title="Quarterly Trend (8Q)"
+              />
             </div>
           </div>
         </template>

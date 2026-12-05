@@ -1,0 +1,198 @@
+import type { GridApi, GridThemeMode, ResolvedColDef, RowNode } from '@stramien/core';
+
+/** Supported chart families / variants in `@stramien/charts`. */
+export type ChartType = 'column' | 'bar' | 'line' | 'area' | 'pie' | 'donut' | 'scatter';
+
+/** Which rows from a linked `GridApi` a chart reads. */
+export type ChartScope = 'filtered' | 'displayed' | 'all' | 'selected' | 'cellRange';
+
+/** What clicking a bar, slice, or point does on a `GridApi`-linked chart. */
+export type ChartClickAction = 'none' | 'filter' | 'select';
+
+/** Aggregation applied when multiple rows share the same category value. */
+export type ChartAggFunc = 'sum' | 'avg' | 'min' | 'max' | 'count' | 'none';
+
+/** Explicit series configuration (or pass column id / field strings directly). */
+export interface ChartSeriesDef<TData = Record<string, unknown>> {
+  /** Column id (or property path) providing numeric values for this series. */
+  field: string;
+  /** Legend and tooltip label (defaults to the grid column's `headerName` or formatted `field`). */
+  label?: string;
+  /** CSS color override (defaults to `--st-chart-1..8`). */
+  color?: string;
+  /** Per-series aggregation override. */
+  aggFunc?: ChartAggFunc;
+  /** Optional custom value formatter for tooltips and axis labels. */
+  valueFormatter?: (value: number) => string;
+  /** Optional value extractor when plotting plain `data` without grid columns. */
+  valueGetter?: (row: TData) => unknown;
+}
+
+export type ChartSeriesInput<TData = Record<string, unknown>> = string | ChartSeriesDef<TData>;
+
+/** Normalized data point passed to `onDatumClick` and tooltips. */
+export interface ChartDatum<TData = Record<string, unknown>> {
+  seriesId: string;
+  seriesLabel: string;
+  category: string;
+  rawCategory: unknown;
+  value: number;
+  formattedValue: string;
+  xValue?: number;
+  yValue?: number;
+  sizeValue?: number;
+  /** Percentage of total (populated for pie / donut and stacked charts). */
+  percentage?: number;
+  /** Source rows represented by this point / bar / slice. */
+  rows: TData[];
+  /** Grid row ids represented by this datum (empty for plain `data` arrays). */
+  rowIds: string[];
+}
+
+export interface ChartDatumClickEvent<TData = Record<string, unknown>> {
+  datum: ChartDatum<TData>;
+  chart: ChartInstance<TData>;
+  event: MouseEvent | KeyboardEvent;
+}
+
+export interface ChartLocaleText {
+  chartSelection: string;
+  chartToolbarToggle: string;
+  chartTitleDefault: string;
+  chartTypeColumn: string;
+  chartTypeBar: string;
+  chartTypeLine: string;
+  chartTypeArea: string;
+  chartTypePie: string;
+  chartTypeDonut: string;
+  chartTypeScatter: string;
+  chartStacked: string;
+  chartDownloadSvg: string;
+  chartDownloadPng: string;
+  chartClose: string;
+  chartNoData: string;
+  chartOther: string;
+  chartTotal: string;
+  chartScopeCells: string;
+  chartScopeFiltered: string;
+  chartScopeSelected: string;
+  chartScopeAll: string;
+  chartScopeDisplayed: string;
+  chartResizePanel: string;
+}
+
+export interface ChartOptions<TData = Record<string, unknown>> {
+  /** Linked Stramien grid API (reacts automatically to filtering, sorting, edits, and themes). */
+  api?: GridApi<TData>;
+  /** Plain array of row objects for standalone charts or Master–Detail panels. */
+  data?: TData[];
+  /** Chart type (default `'column'`). */
+  type?: ChartType;
+  /** Which grid rows to plot when `api` is provided (default `'filtered'`). */
+  scope?: ChartScope;
+  /** Category / X-axis column id or field (auto-detected from data or range when omitted). */
+  category?: string;
+  /**
+   * Value series column id(s), field(s), or `ChartSeriesDef` objects.
+   * For `scatter`: first is X, second is Y (or use `xField` / `yField`).
+   */
+  values?: Array<ChartSeriesInput<TData>>;
+  /** Explicit X numeric column id/field for `scatter` charts. */
+  xField?: string;
+  /** Explicit Y numeric column id/field for `scatter` charts. */
+  yField?: string;
+  /** Optional 3rd numeric column id/field controlling point radius in `scatter` charts. */
+  sizeField?: string;
+  /** Stack multiple series on `column`, `bar`, or `area` charts. */
+  stacked?: boolean;
+  /** Aggregation when grouping duplicate category values (default `'sum'`, or column `aggFunc`). */
+  aggFunc?: ChartAggFunc;
+  /** Max slices shown in `pie` / `donut` before rolling the rest into `"Other"` (default `8`). */
+  maxSlices?: number;
+  /** Chart header title. */
+  title?: string;
+  /** Optional subtitle below the title. */
+  subtitle?: string;
+  /** Show interactive legend pills (default `true` when multiple series or pie/donut). */
+  legend?: boolean;
+  /** Show subtle horizontal/vertical axis gridlines (default `true`). */
+  gridlines?: boolean;
+  /** Show numeric value labels on bars/points when space permits (default `false`). */
+  dataLabels?: boolean;
+  /** Explicit chart height in px (defaults to container height or `240`). */
+  height?: number;
+  /** Theme mode when used without a parent `.st-grid` (`'auto' | 'light' | 'dark' | 'inherit'`). */
+  theme?: GridThemeMode;
+  /** What clicking a datum does on a `GridApi`-bound chart (default `'none'`). */
+  clickAction?: ChartClickAction;
+  /** Accessible `aria-label` for the chart region. */
+  ariaLabel?: string;
+  /** Text shown when no chartable values are available. */
+  emptyMessage?: string;
+  /** Override UI strings used by tooltips and labels. */
+  localeText?: Partial<ChartLocaleText>;
+  /** Fired when a user clicks or activates (Enter/Space) a bar, slice, or point. */
+  onDatumClick?: (event: ChartDatumClickEvent<TData>) => void;
+}
+
+export interface ChartInstance<TData = Record<string, unknown>> {
+  update: (options: Partial<ChartOptions<TData>>) => void;
+  refresh: () => void;
+  exportSvg: (fileName?: string) => string;
+  exportPng: (fileName?: string) => Promise<void>;
+  getElement: () => HTMLElement;
+  destroy: () => void;
+}
+
+/** Configuration for `gridCharts()` / `attachGridCharts()`. */
+export interface GridChartsOptions<TData = Record<string, unknown>> {
+  /** Dock position inside the grid (default `'bottom'`). */
+  position?: 'bottom' | 'right';
+  /** Open the docked chart panel immediately on mount (default `false`). */
+  open?: boolean;
+  /** Default chart type when opened (default `'column'`). */
+  defaultType?: ChartType;
+  /** Scope used when opened without a multi-cell range selected (default `'filtered'`). */
+  fallbackScope?: Exclude<ChartScope, 'cellRange'>;
+  /** Initial panel size in px (height for `'bottom'`, default `260`; width for `'right'`, default `380`). */
+  panelSize?: number;
+  /** Add a "Chart" toggle button to the grid toolbar (default `false`). */
+  toolbarButton?: boolean;
+  /** Allowed chart types in the switcher (defaults to all 7). */
+  allowedTypes?: ChartType[];
+  /** Custom context menu label (defaults to localized "Chart selection"). */
+  contextMenuLabel?: string;
+  /** Chart interaction mode inside the docked panel (default `'none'`). */
+  clickAction?: ChartClickAction;
+  /** Localized chart panel strings. */
+  localeText?: Partial<ChartLocaleText>;
+  /** Called whenever the docked chart panel opens or closes. */
+  onOpenChange?: (open: boolean) => void;
+  /** Optional defaults passed through to the docked chart. */
+  chartOptions?: Partial<
+    Pick<
+      ChartOptions<TData>,
+      'aggFunc' | 'stacked' | 'maxSlices' | 'gridlines' | 'dataLabels' | 'onDatumClick'
+    >
+  >;
+}
+
+export interface GridChartsHandle<TData = Record<string, unknown>> {
+  open: (scope?: ChartScope) => void;
+  close: () => void;
+  toggle: () => void;
+  isOpen: () => boolean;
+  setType: (type: ChartType) => void;
+  update: (options: Partial<GridChartsOptions<TData>>) => void;
+  destroy: () => void;
+}
+
+/** Internal resolved column metadata used by extraction & formatting. */
+export interface ChartColumnMeta<TData = Record<string, unknown>> {
+  colId: string;
+  headerName: string;
+  dataType?: 'text' | 'number' | 'date' | 'boolean';
+  colDef?: ResolvedColDef<TData, unknown>;
+  nodeToRaw: (node: RowNode<TData>) => unknown;
+  nodeToFormatted: (node: RowNode<TData>, raw: unknown) => string;
+}

@@ -1,5 +1,7 @@
 import '@stramien/core/styles.css';
+import '@stramien/charts/styles.css';
 import './styles.css';
+import { type ChartInstance, createChart, gridCharts } from '@stramien/charts';
 import {
   actionsColumn,
   badgeColumn,
@@ -93,7 +95,7 @@ app.innerHTML = `
   <main style="max-width: 1460px; margin: clamp(12px, 2.5vw, 24px) auto; padding: 0 clamp(12px, 2.5vw, 20px);">
     <header class="demo-page-header">
       <h1>Stramien — Vanilla TypeScript Playground</h1>
-      <p>One grid library, seven demos. Each tab shows a different side of it.</p>
+      <p>One grid library, eight demos. Each tab shows a different side of it.</p>
     </header>
     <div class="demo-tabbar">
       <div class="demo-tabs" role="tablist" aria-label="Demos" id="demoTabs"></div>
@@ -152,6 +154,7 @@ app.innerHTML = `
           <span id="scJsonError" role="alert"></span>
         </div>
       </div>
+      <div id="scChartsDeck" class="demo-charts-deck" hidden></div>
       <section id="showcaseGrid" class="demo-showcase-grid"></section>
     </div>
   </main>
@@ -604,6 +607,18 @@ const api = createGrid<Employee>(document.getElementById('grid')!, {
         <div style="display:flex;flex-direction:column;gap:2px;"><span style="font-size:11px;text-transform:uppercase;color:var(--st-text-secondary,#64748b);">Email</span><span style="font-size:13.5px;font-weight:600;">${emp.email}</span></div>
       </div>
     `;
+    const trendHost = document.createElement('div');
+    trendHost.className = 'demo-detail-chart';
+    card.appendChild(trendHost);
+    createChart(trendHost, {
+      data: emp.quarterlyTrend.map((score, i) => ({ quarter: `Q${i + 1}`, score })),
+      type: 'area',
+      category: 'quarter',
+      values: ['score'],
+      height: 150,
+      legend: false,
+      title: 'Quarterly Trend (8Q)',
+    });
     return card;
   },
   pinnedBottomSummary: { label: 'Summary', labelColId: 'name' },
@@ -624,6 +639,7 @@ const api = createGrid<Employee>(document.getElementById('grid')!, {
   // Rows of people on leave get a tinted background (see styles.css)
   rowClassRules: { 'demo-row-on-leave': ({ data }) => data.status === 'On Leave' },
   // Right-click a cell: row actions around the built-in Copy and Export items
+  plugins: [gridCharts()],
   getContextMenuItems: ({ defaultItems, data, node }) =>
     // Group rows (grouped mode) only carry their group key and totals
     node.isGroupRow
@@ -789,10 +805,12 @@ for (const tab of TABS) {
 const employeesPanel = document.getElementById('tab-employees')!;
 const showcasePanel = document.getElementById('tab-showcase')!;
 const showcaseHost = document.getElementById('showcaseGrid')!;
+const chartsDeckEl = document.getElementById('scChartsDeck')!;
 const instantBox = document.getElementById('scInstant')!;
 const jsonInput = document.getElementById('scJson') as HTMLTextAreaElement;
 const jsonError = document.getElementById('scJsonError')!;
 let showcaseApi: GridApi<AnyRow> | null = null;
+let showcaseCharts: ChartInstance<AnyRow>[] = [];
 let stopShowcase: (() => void) | null = null;
 let currentShowcase: string | null = null;
 let currentFit = false;
@@ -807,15 +825,23 @@ function applyShowcaseLook(): void {
   ]
     .filter(Boolean)
     .join(' ');
+  chartsDeckEl.className = ['demo-charts-deck', custom].filter(Boolean).join(' ');
   if (!showcaseApi) return;
   showcaseApi.setTheme(DEMO_THEME_BASE[themeId]);
   showcaseApi.setDensity(density);
-  requestAnimationFrame(() => showcaseApi?.refreshCells());
+  requestAnimationFrame(() => {
+    showcaseApi?.refreshCells();
+    for (const chart of showcaseCharts) chart.refresh();
+  });
 }
 
 function unmountShowcase(): void {
   stopShowcase?.();
   stopShowcase = null;
+  for (const chart of showcaseCharts) chart.destroy();
+  showcaseCharts = [];
+  chartsDeckEl.innerHTML = '';
+  chartsDeckEl.hidden = true;
   showcaseApi?.destroy();
   showcaseApi = null;
   showcaseHost.innerHTML = '';
@@ -830,6 +856,32 @@ function mountShowcase(sc: Showcase, override: Partial<GridOptions<AnyRow>> = {}
     theme: DEMO_THEME_BASE[themeId],
     density,
   } as GridOptions<AnyRow>);
+  if (sc.id === 'charts') {
+    chartsDeckEl.hidden = false;
+    const regionHost = document.createElement('div');
+    const productHost = document.createElement('div');
+    chartsDeckEl.append(regionHost, productHost);
+    showcaseCharts = [
+      createChart(regionHost, {
+        api: showcaseApi,
+        type: 'column',
+        title: 'Revenue & Profit by Region',
+        category: 'region',
+        values: ['revenue', 'profit'],
+        height: 220,
+        clickAction: 'filter',
+      }),
+      createChart(productHost, {
+        api: showcaseApi,
+        type: 'donut',
+        title: 'Revenue Share by Product',
+        category: 'product',
+        values: ['revenue'],
+        height: 220,
+        clickAction: 'filter',
+      }),
+    ];
+  }
   stopShowcase = sc.start?.(showcaseApi) ?? null;
 }
 

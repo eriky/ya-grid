@@ -1,3 +1,4 @@
+import { gridCharts, StramienChart } from '@stramien/charts/react';
 import {
   actionsColumn,
   badgeColumn,
@@ -93,6 +94,7 @@ const GLOBAL_SEARCH_CONFIG = {
 const CSV_EXPORT_CONFIG = { fileName: 'st-grid-employees.csv' };
 const PINNED_SUMMARY_CONFIG = { label: 'Summary', labelColId: 'name' };
 const PAGE_SIZE_SELECTOR = [10, 25, 50, 100];
+const EMPLOYEES_PLUGINS = [gridCharts<Employee>()];
 
 const STATUS_PALETTE: Record<Employee['status'], { bg: string; color: string }> = {
   Active: { bg: '#dcfce7', color: '#166534' },
@@ -239,6 +241,17 @@ function EmployeeDetailPanel({ data: emp }: DetailCellRendererParams<Employee>) 
           <span style={metricLabel}>Email</span>
           <span style={metricVal}>{emp.email}</span>
         </div>
+      </div>
+      <div className="demo-detail-chart">
+        <StramienChart
+          data={emp.quarterlyTrend.map((score, i) => ({ quarter: `Q${i + 1}`, score }))}
+          type="area"
+          category="quarter"
+          values={['score']}
+          height={150}
+          legend={false}
+          title="Quarterly Trend (8Q)"
+        />
       </div>
     </div>
   );
@@ -731,7 +744,7 @@ export function App() {
     >
       <header className="demo-page-header">
         <h1>Stramien — React Playground</h1>
-        <p>One grid library, seven demos. Each tab shows a different side of it.</p>
+        <p>One grid library, eight demos. Each tab shows a different side of it.</p>
       </header>
       <div className="demo-tabbar">
         <DemoTabs current={tab} />
@@ -862,6 +875,8 @@ export function App() {
               columnChooser
               csvExport={CSV_EXPORT_CONFIG}
               rowSelection="multiple"
+              cellSelection
+              plugins={EMPLOYEES_PLUGINS}
               pagination={paginationEnabled}
               paginationPageSize={25}
               paginationPageSizeSelector={PAGE_SIZE_SELECTOR}

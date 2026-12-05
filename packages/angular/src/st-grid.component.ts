@@ -38,6 +38,7 @@ import {
   type GridApi,
   type GridDensity,
   type GridOptions,
+  type GridPlugin,
   type GridReadyEvent,
   type GridState,
   type GridThemeMode,
@@ -192,6 +193,7 @@ export class StramienGridComponent<TData = Record<string, unknown>> {
   readonly localeText = input<GridOptions<TData>['localeText']>(undefined);
   readonly cellSelection = input<GridOptions<TData>['cellSelection']>(undefined);
   readonly loading = input<boolean | undefined>(undefined);
+  readonly plugins = input<GridPlugin<TData>[] | undefined>(undefined);
 
   // Outputs
   readonly gridReady = output<GridReadyEvent<TData>>();
@@ -407,6 +409,7 @@ export class StramienGridComponent<TData = Record<string, unknown>> {
       localeText: this.localeText(),
       cellSelection: this.cellSelection(),
       loading: this.loading(),
+      plugins: this.plugins(),
     };
   }
 }

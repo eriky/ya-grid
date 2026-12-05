@@ -192,6 +192,36 @@ export class SelectionController<TData = Record<string, unknown>> {
     return changed;
   }
 
+  /**
+   * Replaces the selection with the given rows (only the first one in single mode), leaving
+   * out rows that cannot be selected. Returns true when the selection changed.
+   */
+  setSelection(nodes: RowNode<TData>[], allNodes: RowNode<TData>[]): boolean {
+    if (!this.config) return false;
+    const next = new Set<string>();
+    for (const node of nodes) {
+      if (!this.isSelectable(node)) continue;
+      next.add(node.id);
+      if (this.config.mode === 'single') break;
+    }
+    let same = next.size === this.selectedIds.size;
+    if (same) {
+      for (const id of next) {
+        if (!this.selectedIds.has(id)) {
+          same = false;
+          break;
+        }
+      }
+    }
+    if (same) return false;
+    this.selectedIds.clear();
+    for (const id of next) this.selectedIds.add(id);
+    this.lastAnchorId = null;
+    this.pruneRetained();
+    this.syncNodes(allNodes);
+    return true;
+  }
+
   deselectAll(allNodes: RowNode<TData>[]): boolean {
     if (this.selectedIds.size === 0) return false;
     this.selectedIds.clear();

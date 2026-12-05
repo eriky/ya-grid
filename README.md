@@ -8,7 +8,7 @@ A modern, framework-agnostic TypeScript data grid built with a **zero-dependency
 
 ### Live Playgrounds
 
-Try all four identical interactive playgrounds directly on GitHub Pages. Each has seven tabs: Employees (the full feature tour), Devices, Products, Tasks, Sales, Audit log and Instant grid:
+Try all four identical interactive playgrounds directly on GitHub Pages. Each has eight tabs: Employees (the full feature tour), Devices, Products, Tasks, Sales, Charts, Audit log and Instant grid:
 
 - **[Angular 19 Playground (Signals + Zoneless)](https://stramien.github.io/stramien/angular/)**
 - **[React 19 Playground (Portals)](https://stramien.github.io/stramien/react/)**
@@ -22,13 +22,15 @@ Try all four identical interactive playgrounds directly on GitHub Pages. Each ha
 | Package | Description |
 | --- | --- |
 | [`@stramien/core`](./packages/core) | Zero-dependency data grid engine, virtualized DOM renderer, and CSS-variable light/dark theme system |
-| [`@stramien/angular`](./packages/angular) | Modern Angular standalone `<stramien-grid>` component, Signal inputs/outputs, zoneless-ready, `<ng-template stCell>`, `<ng-template stDetail>`, and custom Angular component renderers |
+| [`@stramien/charts`](./packages/charts) | Zero-dependency SVG charts (`column`, `bar`, `line`, `area`, `pie`, `donut`, `scatter`), interactive `gridCharts()` range panel, and React/Vue wrappers |
+| [`@stramien/angular`](./packages/angular) | Modern Angular standalone `<stramien-grid>` and `<stramien-chart>` (`@stramien/angular/charts`) components, Signal inputs/outputs, zoneless-ready |
 | [`@stramien/react`](./packages/react) | React 18/19 `<StramienGrid>` component with Portal-based custom React cell and Master–Detail renderers |
 | [`@stramien/vue`](./packages/vue) | Vue 3 `<StramienGrid>` component with `<Teleport>`-based scoped slots (`#cell-<colId>`, `#detail`) and Vue component renderers |
 
 ## Features
 
 - **Built-in Column Types, Sparklines & Row Actions:** Reusable `columnTypes` registry (`type: 'currency'` or `type: [...]`) plus tree-shakeable zero-dependency presets: `currencyColumn` (including accounting notation & sign coloring), `percentColumn`, `barColumn` (accessible threshold progress bars), `badgeColumn` (tones from a value map or a function), `booleanColumn`, `sparklineColumn` (inline SVG area/line/bar charts with trend coloring), `imageColumn` (lazy thumbnails with placeholders), `ratingColumn` (stars with review counts), `relativeTimeColumn` ("5 minutes ago" in any locale, kept current), `actionsColumn` (icon/text row action buttons with per-row disabled/hidden state), and `createBuiltInColumnTypes()`.
+- **Integrated & Companion Charts (`@stramien/charts`):** Optional zero-dependency SVG charts (`column`, `bar`, `line`, `area`, `pie`, `donut`, `scatter`) via `gridCharts()` ("Chart selection" context menu + resizable docked panel) and `createChart()` / framework wrappers (`@stramien/charts/react`, `@stramien/charts/vue`, `@stramien/angular/charts`) with live filtering, click-to-filter, and SVG/PNG export.
 - **Built-in Global Search:** One toolbar search box to filter across all searchable fields (multi-term, case- & diacritic-insensitive, debounced, with result count, clear button, `Escape` to clear, and per-column `searchable` / `getQuickFilterText` controls).
 - **Text Wrap & Auto Row Height:** Per-column `wrapText: true` and `autoHeight: true` (plus grid-level defaults) with synchronized row height measurement across pinned-left, center, and pinned-right zones.
 - **Multi-Level Column Headers:** Arbitrary nested `ColGroupDef` (`{ headerName, children: [...] }`) in `columnDefs` with sticky group headers aligned across pinned-left, center, and pinned-right zones, preserving leaf sort, filter, resize, and drag-reorder.
@@ -239,6 +241,7 @@ const grid = createGrid(document.getElementById('grid')!, {
 | --- | --- |
 | [API Reference](./docs/api.md) | `GridOptions`, `ColDef` / `ColGroupDef`, `GridApi` methods, and events |
 | [Feature Guides](./docs/guides.md) | Inline editing, live `applyTransaction`, server-side datasource, Master–Detail, pinned summary, text wrap, and state persistence |
+| [Integrated & Companion Charts](./docs/charts.md) | `gridCharts()` range charting, `createChart()`, React/Vue/Angular wrappers, click-to-filter, and `--st-chart-*` tokens |
 | [Migrating from AG Grid](./docs/migrating-from-ag-grid.md) | Option, filter model and API names that differ |
 | [Theming & Accessibility](./docs/theming.md) | `--st-*` CSS custom properties, `@layer` overrides, dark/compact modes, and keyboard shortcuts |
 

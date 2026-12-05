@@ -414,6 +414,13 @@
     outline-offset: -1px;
   }
 
+  /* A plugin's toggle button that is on, such as the one of an open panel */
+  .st-plugin-toolbar-btn[aria-pressed="true"] {
+    border-color: var(--st-accent);
+    background-color: var(--st-accent-subtle);
+    color: var(--st-accent);
+  }
+
   /* Subtle top loading progress bar for non-disruptive async/server-side reloads */
   .st-loading-bar {
     position: absolute;

@@ -1,0 +1,177 @@
+import { formatAxisTick, niceLinearScale } from '../scales/nice-scale.js';
+import { seriesColorVar, svgEl, truncateLabel } from '../svg-utils.js';
+import {
+  bindDatumInteraction,
+  drawHorizontalGridlines,
+  type RendererContext,
+} from './render-context.js';
+
+export function renderLineChart<TData>(ctx: RendererContext<TData>): void {
+  const { svg, width, height, model, visibleSeries } = ctx;
+  const categories = model.categories;
+  if (categories.length === 0 || visibleSeries.length === 0) return;
+
+  const isArea = model.type === 'area';
+  const stacked = model.stacked && isArea;
+
+  let min = Infinity;
+  let max = -Infinity;
+  if (stacked) {
+    min = 0;
+    max = 0;
+    for (let i = 0; i < categories.length; i++) {
+      let sum = 0;
+      for (const s of visibleSeries) {
+        const v = s.datums[i]?.value ?? 0;
+        sum += Math.max(0, v);
+      }
+      if (sum > max) max = sum;
+    }
+  } else {
+    for (const s of visibleSeries) {
+      for (const d of s.datums) {
+        if (!d) continue;
+        if (d.value < min) min = d.value;
+        if (d.value > max) max = d.value;
+      }
+    }
+    if (!Number.isFinite(min)) min = 0;
+    if (!Number.isFinite(max)) max = 0;
+  }
+
+  const scale = niceLinearScale(min, max, 5, isArea);
+  const span = Math.max(1e-9, scale.max - scale.min);
+  const singleFormatter = visibleSeries.length === 1 ? visibleSeries[0]!.formatter : undefined;
+  const tickFmt = (v: number) => {
+    if (singleFormatter && Math.abs(v) < 10_000) return singleFormatter(v);
+    return formatAxisTick(v);
+  };
+
+  const pad = { top: 14, right: 16, bottom: 32, left: 54 };
+  const plotW = Math.max(40, width - pad.left - pad.right);
+  const plotH = Math.max(40, height - pad.top - pad.bottom);
+
+  const valToY = (v: number) => pad.top + ((scale.max - v) / span) * plotH;
+  const baselineY = valToY(Math.max(scale.min, Math.min(scale.max, 0)));
+  const stepX = categories.length > 1 ? plotW / (categories.length - 1) : 0;
+  const idxToX = (i: number) =>
+    categories.length > 1 ? pad.left + i * stepX : pad.left + plotW / 2;
+
+  const gridG = svgEl('g', { class: 'st-chart-grid' });
+  drawHorizontalGridlines(gridG, pad.left, plotW, scale.ticks, valToY, ctx.gridlines, tickFmt);
+  svg.appendChild(gridG);
+
+  const areasG = svgEl('g', { class: 'st-chart-areas' });
+  const linesG = svgEl('g', { class: 'st-chart-lines' });
+  const pointsG = svgEl('g', { class: 'st-chart-points' });
+
+  const prevUpper = new Array<number>(categories.length).fill(0);
+  const showAllDots = categories.length <= 45;
+
+  for (const ser of visibleSeries) {
+    const color = seriesColorVar(ser.colorIndex, ser.colorOverride);
+    const segments: Array<Array<{ x: number; y: number; lowerY: number; datumIdx: number }>> = [];
+    let current: Array<{ x: number; y: number; lowerY: number; datumIdx: number }> = [];
+
+    for (let i = 0; i < categories.length; i++) {
+      const datum = ser.datums[i];
+      if (!datum) {
+        if (current.length > 0) {
+          segments.push(current);
+          current = [];
+        }
+        continue;
+      }
+      const x = idxToX(i);
+      const val = stacked ? Math.max(0, datum.value) + prevUpper[i]! : datum.value;
+      const lowerVal = stacked ? prevUpper[i]! : 0;
+      if (stacked) prevUpper[i] = val;
+      current.push({
+        x,
+        y: valToY(val),
+        lowerY: stacked ? valToY(lowerVal) : baselineY,
+        datumIdx: i,
+      });
+    }
+    if (current.length > 0) segments.push(current);
+
+    for (const seg of segments) {
+      if (isArea && seg.length > 1) {
+        const topLine = seg
+          .map((p, idx) => `${idx === 0 ? 'M' : 'L'}${p.x.toFixed(1)} ${p.y.toFixed(1)}`)
+          .join(' ');
+        const bottomLine = [...seg]
+          .reverse()
+          .map((p) => `L${p.x.toFixed(1)} ${p.lowerY.toFixed(1)}`)
+          .join(' ');
+        areasG.appendChild(
+          svgEl('path', {
+            d: `${topLine} ${bottomLine} Z`,
+            fill: color,
+            'fill-opacity': stacked ? '0.28' : '0.16',
+          }),
+        );
+      }
+
+      if (seg.length > 1) {
+        const lineD = seg
+          .map((p, idx) => `${idx === 0 ? 'M' : 'L'}${p.x.toFixed(1)} ${p.y.toFixed(1)}`)
+          .join(' ');
+        linesG.appendChild(
+          svgEl('path', {
+            d: lineD,
+            fill: 'none',
+            stroke: color,
+            'stroke-width': '2',
+            'stroke-linecap': 'round',
+            'stroke-linejoin': 'round',
+          }),
+        );
+      }
+
+      for (const pt of seg) {
+        const datum = ser.datums[pt.datumIdx]!;
+        const cat = categories[pt.datumIdx]!;
+        const dot = svgEl('circle', {
+          cx: pt.x.toFixed(1),
+          cy: pt.y.toFixed(1),
+          r: showAllDots || seg.length === 1 ? '3.5' : '4',
+          fill: color,
+          class:
+            showAllDots || seg.length === 1
+              ? 'st-chart-point'
+              : 'st-chart-point st-chart-point-hover',
+        });
+        bindDatumInteraction(dot, datum, `${cat}, ${ser.label}: ${datum.formattedValue}`, ctx);
+        pointsG.appendChild(dot);
+      }
+    }
+  }
+
+  const labelsG = svgEl('g', { class: 'st-chart-axis-labels' });
+  const maxTickLabels = Math.max(2, Math.floor(plotW / 72));
+  const labelStride = Math.max(1, Math.ceil(categories.length / maxTickLabels));
+  const maxChars = Math.max(5, Math.floor(plotW / Math.min(categories.length, maxTickLabels) / 7));
+
+  for (let i = 0; i < categories.length; i++) {
+    if (i % labelStride !== 0 && i !== categories.length - 1) continue;
+    // Avoid overlapping the last label with the previous strided label
+    if (
+      i === categories.length - 1 &&
+      i % labelStride !== 0 &&
+      (categories.length - 1) % labelStride < labelStride * 0.45
+    ) {
+      continue;
+    }
+    const lbl = svgEl('text', {
+      x: idxToX(i).toFixed(1),
+      y: pad.top + plotH + 17,
+      'text-anchor': i === 0 ? 'start' : i === categories.length - 1 ? 'end' : 'middle',
+      class: 'st-chart-tick-label',
+    });
+    lbl.textContent = truncateLabel(categories[i]!, maxChars);
+    labelsG.appendChild(lbl);
+  }
+
+  svg.append(areasG, linesG, pointsG, labelsG);
+}

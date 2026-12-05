@@ -3,10 +3,25 @@ import { defineConfig } from 'vitest/config';
 
 export default defineConfig({
   resolve: {
-    // Adapter tests run against the core source, not a possibly stale dist build
-    alias: {
-      '@stramien/core': fileURLToPath(new URL('./packages/core/src/index.ts', import.meta.url)),
-    },
+    // Adapter and chart tests run against source, not a possibly stale dist build
+    alias: [
+      {
+        find: /^@stramien\/core$/,
+        replacement: fileURLToPath(new URL('./packages/core/src/index.ts', import.meta.url)),
+      },
+      {
+        find: /^@stramien\/charts\/react$/,
+        replacement: fileURLToPath(new URL('./packages/charts/src/react.tsx', import.meta.url)),
+      },
+      {
+        find: /^@stramien\/charts\/vue$/,
+        replacement: fileURLToPath(new URL('./packages/charts/src/vue.ts', import.meta.url)),
+      },
+      {
+        find: /^@stramien\/charts$/,
+        replacement: fileURLToPath(new URL('./packages/charts/src/index.ts', import.meta.url)),
+      },
+    ],
   },
   esbuild: {
     jsx: 'automatic',

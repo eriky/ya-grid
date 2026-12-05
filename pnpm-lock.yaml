@@ -44,6 +44,9 @@ importers:
       '@stramien/angular':
         specifier: workspace:*
         version: link:../../packages/angular/dist
+      '@stramien/charts':
+        specifier: workspace:*
+        version: link:../../packages/charts
       '@stramien/core':
         specifier: workspace:*
         version: link:../../packages/core
@@ -66,6 +69,9 @@ importers:
 
   apps/demo-react:
     dependencies:
+      '@stramien/charts':
+        specifier: workspace:*
+        version: link:../../packages/charts
       '@stramien/core':
         specifier: workspace:*
         version: link:../../packages/core
@@ -91,12 +97,18 @@ importers:
 
   apps/demo-vanilla:
     dependencies:
+      '@stramien/charts':
+        specifier: workspace:*
+        version: link:../../packages/charts
       '@stramien/core':
         specifier: workspace:*
         version: link:../../packages/core
 
   apps/demo-vue:
     dependencies:
+      '@stramien/charts':
+        specifier: workspace:*
+        version: link:../../packages/charts
       '@stramien/core':
         specifier: workspace:*
         version: link:../../packages/core
@@ -135,6 +147,9 @@ importers:
       '@angular/platform-browser':
         specifier: ^19.2.25
         version: 19.2.25(@angular/common@19.2.25(@angular/core@19.2.25(rxjs@7.8.2)(zone.js@0.15.1))(rxjs@7.8.2))(@angular/core@19.2.25(rxjs@7.8.2)(zone.js@0.15.1))
+      '@stramien/charts':
+        specifier: workspace:*
+        version: link:../charts
       ng-packagr:
         specifier: ^19.2.0
         version: 19.2.2(@angular/compiler-cli@19.2.25(@angular/compiler@19.2.25)(typescript@5.8.3))(tslib@2.9.1)(typescript@5.8.3)
@@ -145,6 +160,25 @@ importers:
         specifier: ^2.8.1
         version: 2.9.1
     publishDirectory: dist
+
+  packages/charts:
+    dependencies:
+      '@stramien/core':
+        specifier: workspace:*
+        version: link:../core
+    devDependencies:
+      '@types/react':
+        specifier: ^19.1.0
+        version: 19.3.3
+      react:
+        specifier: ^19.1.0
+        version: 19.3.1
+      react-dom:
+        specifier: ^19.1.0
+        version: 19.3.1(react@19.3.1)
+      vue:
+        specifier: ^3.5.13
+        version: 3.5.46(typescript@5.8.3)
 
   packages/core: {}
 
