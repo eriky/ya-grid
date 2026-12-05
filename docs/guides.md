@@ -660,6 +660,7 @@ getContextMenuItems: ({ data, defaultItems }) => [
 - An item's `action` gets the row as it is when the item is chosen, so data that changed while the menu was open is current.
 - `shortcut: '⌘D'` shows a hint at the right of an item. It doesn't bind the key.
 - Return an empty array to show the browser's own menu for that cell.
+- Items of plugins, such as "Chart selection" from `@stramien/charts`, come after yours below a separator. `defaultItems` holds the grid's own items only.
 - Rows the grid builds for row grouping (`node.isGroupRow`) have only their group key and aggregates in `data`: return just `defaultItems` for them when your items act on a record.
 - Copy copies the cell that was right-clicked. When that cell is inside a selected block of cells (`cellSelection`), or its row is one of several selected rows, it copies the block or the selected rows, as Ctrl/Cmd+C does. A right-click outside the selected block selects the cell first, as in a spreadsheet.
 - Cells being edited, links (with `getRowHref`) and detail panels keep the browser's menu, for paste, spellcheck and "Open link in new tab".

@@ -12,5 +12,5 @@
     "compilationMode": "partial",
     "strictTemplates": true
   },
-  "include": ["src/**/*.ts"]
+  "include": ["src/**/*.ts", "charts/src/**/*.ts"]
 }

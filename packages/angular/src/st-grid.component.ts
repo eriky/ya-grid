@@ -38,9 +38,12 @@ import {
   type GridApi,
   type GridDensity,
   type GridOptions,
+  type GridPlugin,
   type GridReadyEvent,
   type GridState,
   type GridThemeMode,
+  type LocaleTextChangedEvent,
+  type ModelUpdatedEvent,
   type PaginationChangedEvent,
   type PinnedSummaryConfig,
   type ResponsivePinningConfig,
@@ -56,6 +59,7 @@ import {
   type SortChangedEvent,
   type SortModelItem,
   type StateChangedEvent,
+  type ThemeChangedEvent,
   type TreeExpansionChangedEvent,
   type TreeNodeToggledEvent,
   type VirtualizationConfig,
@@ -192,6 +196,7 @@ export class StramienGridComponent<TData = Record<string, unknown>> {
   readonly localeText = input<GridOptions<TData>['localeText']>(undefined);
   readonly cellSelection = input<GridOptions<TData>['cellSelection']>(undefined);
   readonly loading = input<boolean | undefined>(undefined);
+  readonly plugins = input<GridPlugin<TData>[] | undefined>(undefined);
 
   // Outputs
   readonly gridReady = output<GridReadyEvent<TData>>();
@@ -214,6 +219,9 @@ export class StramienGridComponent<TData = Record<string, unknown>> {
   readonly cellSelectionChanged = output<CellSelectionChangedEvent<TData>>();
   readonly rowsNearEnd = output<RowsNearEndEvent<TData>>();
   readonly rowDragEnd = output<RowDragEndEvent<TData>>();
+  readonly modelUpdated = output<ModelUpdatedEvent<TData>>();
+  readonly themeChanged = output<ThemeChangedEvent<TData>>();
+  readonly localeTextChanged = output<LocaleTextChangedEvent<TData>>();
 
   private api: GridApi<TData> | null = null;
   private readonly mountAdapter = new AngularMountAdapter(this.appRef, this.envInjector);
@@ -248,6 +256,9 @@ export class StramienGridComponent<TData = Record<string, unknown>> {
     onCellSelectionChanged: (e) => this.cellSelectionChanged.emit(e),
     onRowsNearEnd: (e) => this.rowsNearEnd.emit(e),
     onRowDragEnd: (e) => this.rowDragEnd.emit(e),
+    onModelUpdated: (e) => this.modelUpdated.emit(e),
+    onThemeChanged: (e) => this.themeChanged.emit(e),
+    onLocaleTextChanged: (e) => this.localeTextChanged.emit(e),
   };
 
   constructor() {
@@ -407,6 +418,7 @@ export class StramienGridComponent<TData = Record<string, unknown>> {
       localeText: this.localeText(),
       cellSelection: this.cellSelection(),
       loading: this.loading(),
+      plugins: this.plugins(),
     };
   }
 }

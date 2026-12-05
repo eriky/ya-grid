@@ -7,14 +7,21 @@ import {
   signal,
 } from '@angular/core';
 import { type GridApi, type GridDensity, StramienGridComponent } from '@stramien/angular';
+import { StramienChartComponent } from '@stramien/angular/charts';
 import { DEMO_THEME_BASE, type DemoThemeId, getDemoThemeClass } from './demo-data';
-import { INSTANT_SAMPLE, parseInstantJson, SHOWCASES, showcaseOptions } from './showcases';
+import {
+  type AnyRow,
+  INSTANT_SAMPLE,
+  parseInstantJson,
+  SHOWCASES,
+  showcaseOptions,
+} from './showcases';
 
 /** One showcase grid: its intro, the grid, and for the instant grid a JSON box. */
 @Component({
   selector: 'app-showcase-panel',
   standalone: true,
-  imports: [StramienGridComponent],
+  imports: [StramienGridComponent, StramienChartComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div role="tabpanel" [attr.aria-labelledby]="'tab-btn-' + id()">
@@ -39,6 +46,28 @@ import { INSTANT_SAMPLE, parseInstantJson, SHOWCASES, showcaseOptions } from './
             <button type="button" class="demo-btn-primary" (click)="showJson()">Show in grid</button>
             <span role="alert">{{ error() }}</span>
           </div>
+        </div>
+      }
+      @if (id() === 'charts' && showcaseApi(); as api) {
+        <div [class]="'demo-charts-deck ' + themeClass()">
+          <stramien-chart
+            [api]="api"
+            type="column"
+            title="Revenue & Profit by Region"
+            category="region"
+            [values]="['revenue', 'profit']"
+            [height]="220"
+            clickAction="filter"
+          />
+          <stramien-chart
+            [api]="api"
+            type="donut"
+            title="Revenue Share by Product"
+            category="product"
+            [values]="['revenue']"
+            [height]="220"
+            clickAction="filter"
+          />
         </div>
       }
       <section
@@ -78,6 +107,7 @@ import { INSTANT_SAMPLE, parseInstantJson, SHOWCASES, showcaseOptions } from './
             [galleryLayout]="o.galleryLayout"
             [filterPanel]="o.filterPanel"
             [layout]="o.layout"
+            [plugins]="o.plugins"
             [theme]="baseTheme()"
             [density]="density()"
             (gridReady)="onGridReady($event.api)"
@@ -98,6 +128,7 @@ export class ShowcasePanelComponent implements OnDestroy {
   readonly rows = signal<Record<string, unknown>[] | null>(null);
   readonly version = signal(0);
   readonly error = signal('');
+  readonly showcaseApi = signal<GridApi<AnyRow> | null>(null);
   // biome-ignore lint/suspicious/noExplicitAny: showcase grids hold different row types
   readonly opts = computed<any>(() => {
     const rows = this.rows();
@@ -110,6 +141,7 @@ export class ShowcasePanelComponent implements OnDestroy {
   onGridReady(api: GridApi<any>): void {
     this.stop?.();
     this.stop = this.sc().start?.(api) ?? null;
+    this.showcaseApi.set(api);
   }
 
   showJson(): void {
@@ -120,6 +152,7 @@ export class ShowcasePanelComponent implements OnDestroy {
     }
     this.error.set('');
     this.rows.set(parsed.rows);
+    this.showcaseApi.set(null);
     this.version.update((v) => v + 1);
   }
 

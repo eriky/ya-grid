@@ -41,6 +41,8 @@
         "packages/core/src/state/event-bus.ts",
         "packages/core/src/columns/column-controller.ts",
         "packages/angular/src/**",
+        "packages/angular/charts/src/**",
+        "packages/charts/src/vue.ts",
         "packages/react/src/**",
         "packages/vue/src/**"
       ],

@@ -35,6 +35,11 @@ export function plural(
  * they read `1 row` / `2 rows`.
  */
 export const DEFAULT_LOCALE_TEXT = {
+  /**
+   * The language of these texts, as a BCP 47 code. Not shown anywhere: packages that bring
+   * their own translations (such as `@stramien/charts`) pick theirs by it.
+   */
+  localeCode: 'en',
   // Grid
   gridLabel: 'Data Grid',
   loading: 'Loading…',

@@ -1,3 +1,4 @@
+import { StramienChart } from '@stramien/charts/react';
 import { type GridApi, type GridDensity, type GridOptions, StramienGrid } from '@stramien/react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { DEMO_THEME_BASE, type DemoThemeId, getDemoThemeClass } from './demo-data';
@@ -63,6 +64,7 @@ export function ShowcasePanel({
   const [json, setJson] = useState(INSTANT_SAMPLE);
   const [error, setError] = useState('');
   const [version, setVersion] = useState(0);
+  const [showcaseApi, setShowcaseApi] = useState<GridApi<AnyRow> | null>(null);
   // Theme and density come from the pickers next to the tabs
   const look = { theme: DEMO_THEME_BASE[theme], density };
   const options = useMemo(
@@ -80,6 +82,7 @@ export function ShowcasePanel({
   const onGridReady = ({ api }: { api: GridApi<AnyRow> }) => {
     stopRef.current?.();
     stopRef.current = sc.start?.(api) ?? null;
+    setShowcaseApi(api);
   };
 
   return (
@@ -120,6 +123,28 @@ export function ShowcasePanel({
             </button>
             <span role="alert">{error}</span>
           </div>
+        </div>
+      )}
+      {id === 'charts' && showcaseApi && (
+        <div className={`demo-charts-deck ${getDemoThemeClass(theme)}`.trim()}>
+          <StramienChart
+            api={showcaseApi}
+            type="column"
+            title="Revenue & Profit by Region"
+            category="region"
+            values={['revenue', 'profit']}
+            height={220}
+            clickAction="filter"
+          />
+          <StramienChart
+            api={showcaseApi}
+            type="donut"
+            title="Revenue Share by Product"
+            category="product"
+            values={['revenue']}
+            height={220}
+            clickAction="filter"
+          />
         </div>
       )}
       <section

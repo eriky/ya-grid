@@ -427,6 +427,36 @@ describe('onRowsNearEnd', () => {
   });
 });
 
+const eventCalls: string[] = [];
+const eventRows: Row[] = [{ id: 1, v: 1 }];
+const eventCols = [{ field: 'v' }];
+
+function EventProbe({ theme, columns }: { theme: 'light' | 'dark'; columns: string }) {
+  return (
+    <StramienGrid<Row>
+      rowData={eventRows}
+      columnDefs={eventCols}
+      getRowId={({ data }) => String(data.id)}
+      theme={theme}
+      localeText={{ columns }}
+      onGridReady={onGridReady}
+      onModelUpdated={() => eventCalls.push('model')}
+      onThemeChanged={(e) => eventCalls.push(`theme ${e.theme}`)}
+      onLocaleTextChanged={(e) => eventCalls.push(`locale ${e.localeText?.columns}`)}
+    />
+  );
+}
+
+describe('onModelUpdated, onThemeChanged and onLocaleTextChanged', () => {
+  it('calls the props', () => {
+    mount(<EventProbe theme="light" columns="Columns" />);
+    eventCalls.length = 0;
+    act(() => root?.render(<EventProbe theme="dark" columns="Kolommen" />));
+    act(() => probe.api!.applyTransaction({ add: [{ id: 2, v: 2 }] }));
+    expect(eventCalls).toEqual(['theme dark', 'locale Kolommen', 'model']);
+  });
+});
+
 describe('0.17 options through the React adapter', () => {
   it('forwards rowDragManaged and calls the latest onRowDragEnd', () => {
     const seen: string[] = [];

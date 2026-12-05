@@ -244,6 +244,54 @@ export interface GetContextMenuItemsParams<TData = Record<string, unknown>>
   defaultItems: ContextMenuBuiltInItem[];
 }
 
+/** Toolbar button contributed by a `GridPlugin`. */
+export interface GridPluginToolbarItem {
+  /** Unique among the toolbar items of all plugins; the button keeps it across renders. */
+  id: string;
+  label: string;
+  /** For a toggle button: whether it is on (`aria-pressed`). Leave out for a plain button. */
+  active?: boolean;
+  disabled?: boolean;
+  onClick: () => void;
+}
+
+/** What a plugin gets from the grid in `GridPlugin.setup()`. */
+export interface GridPluginHost<TData = Record<string, unknown>> {
+  readonly api: GridApi<TData>;
+  /** The grid's root element (`.st-grid`): a panel appended here sits below the rows. */
+  readonly rootEl: HTMLElement;
+  /** The row of the table and its side panels: a panel appended here sits beside the rows. */
+  readonly mainEl: HTMLElement;
+  /** Renders the toolbar again, after what `getToolbarItems()` returns has changed. */
+  refreshToolbar: () => void;
+}
+
+/** A plugin at work in one grid, as returned by `GridPlugin.setup()`. Every member is optional. */
+export interface GridPluginInstance<TData = Record<string, unknown>> {
+  /**
+   * Items for the context menu of a cell. They come after the grid's own items or those of
+   * `getContextMenuItems`, and they turn the menu on for a grid that has `contextMenu` unset
+   * (not for `contextMenu: false`, and not where `getContextMenuItems` returns no items).
+   */
+  getContextMenuItems?: (params: ContextMenuParams<TData>) => ContextMenuItemDef<TData>[];
+  /** Buttons for the grid's toolbar, read on every toolbar render. */
+  getToolbarItems?: () => GridPluginToolbarItem[];
+  /** Called with the new plugin object when one with the same `id` is passed again. */
+  update?: (plugin: GridPlugin<TData>) => void;
+  /** Called when the plugin is removed or the grid is destroyed. */
+  destroy?: () => void;
+}
+
+/**
+ * An extension of the grid, passed in `GridOptions.plugins` or to `api.registerPlugin()`.
+ * A grid runs one instance per `id`.
+ */
+export interface GridPlugin<TData = any> {
+  readonly id: string;
+  /** Runs once per grid. A `setup` that throws is logged and the plugin is left out. */
+  setup: (host: GridPluginHost<TData>) => GridPluginInstance<TData> | undefined;
+}
+
 /** Which cells `api.refreshCells` renders again; leave both out for every rendered cell. */
 export interface RefreshCellsParams {
   /** Column ids. */
@@ -1118,8 +1166,26 @@ export interface RowsNearEndEvent<TData = Record<string, unknown>> {
   rowCount: number;
 }
 
+export interface ModelUpdatedEvent<TData = Record<string, unknown>> {
+  api: GridApi<TData>;
+}
+
+export interface ThemeChangedEvent<TData = Record<string, unknown>> {
+  api: GridApi<TData>;
+  theme: GridThemeMode;
+}
+
+/** Fired after `localeText` changed, for code that shows text in the grid's language. */
+export interface LocaleTextChangedEvent<TData = Record<string, unknown>> {
+  api: GridApi<TData>;
+  localeText: LocaleText | undefined;
+}
+
 export interface GridEventMap<TData = Record<string, unknown>> {
   gridReady: GridReadyEvent<TData>;
+  modelUpdated: ModelUpdatedEvent<TData>;
+  themeChanged: ThemeChangedEvent<TData>;
+  localeTextChanged: LocaleTextChangedEvent<TData>;
   rowClicked: RowClickedEvent<TData>;
   cellClicked: CellClickedEvent<TData>;
   cellContextMenu: CellContextMenuEvent<TData>;
@@ -1445,6 +1511,8 @@ export interface GridOptions<TData = Record<string, unknown>> {
 
   // Framework adapter hook
   componentMountAdapter?: ComponentMountAdapter;
+  /** External plugins (such as `@stramien/charts`'s `gridCharts()`). */
+  plugins?: GridPlugin<TData>[];
 
   // Event callbacks
   onGridReady?: (event: GridReadyEvent<TData>) => void;
@@ -1474,6 +1542,16 @@ export interface GridOptions<TData = Record<string, unknown>> {
   onTreeNodeToggled?: (event: TreeNodeToggledEvent<TData>) => void;
   onTreeExpansionChanged?: (event: TreeExpansionChangedEvent<TData>) => void;
   onCellSelectionChanged?: (event: CellSelectionChangedEvent<TData>) => void;
+  /**
+   * Called after the rows the grid shows were worked out again: new or changed data, a sort,
+   * filter, search or grouping, or a page of rows that arrived from a server datasource. Not
+   * for a change of page in the browser: listen to `onPaginationChanged` for that.
+   */
+  onModelUpdated?: (event: ModelUpdatedEvent<TData>) => void;
+  /** Called when the theme mode changes, with `updateOptions` or `api.setTheme()`. */
+  onThemeChanged?: (event: ThemeChangedEvent<TData>) => void;
+  /** Called when `localeText` changes to other texts. */
+  onLocaleTextChanged?: (event: LocaleTextChangedEvent<TData>) => void;
   /**
    * Called when the user scrolls to within `rowsNearEndThreshold` rows of the last row, so the
    * app can load the next batch (infinite scroll with client-side row data). It fires once per
@@ -1533,8 +1611,21 @@ export interface GridApi<TData = Record<string, unknown>> {
   updateOptions: (partial: Partial<GridOptions<TData>>) => void;
   getRowNode: (id: string) => RowNode<TData> | undefined;
   getDisplayedRows: () => RowNode<TData>[];
+  /**
+   * Real data rows matching the active filter and global search, across all pages. In the
+   * server-side row model the grid holds only the rows it loaded, so these are the loaded rows.
+   */
+  getFilteredRows: () => RowNode<TData>[];
+  /** All row nodes currently held by the grid's row model. */
+  getAllRows: () => RowNode<TData>[];
   getFilteredRowCount: () => number;
   getTotalRowCount: () => number;
+  /**
+   * Whether the server has matching rows that the grid has not loaded: rows on other pages of
+   * a server-side datasource, or a next page of a cursor datasource. Always `false` in the
+   * client-side row model, where the grid holds all rows.
+   */
+  hasMoreRows: () => boolean;
 
   // Global search & filters
   setQuickFilter: (text: string) => void;
@@ -1595,6 +1686,12 @@ export interface GridApi<TData = Record<string, unknown>> {
   selectRow: (rowId: string, selected?: boolean) => void;
   selectAll: (scope?: 'all' | 'filtered' | 'currentPage') => void;
   deselectAll: () => void;
+  /**
+   * Replaces the selection with these rows and fires `selectionChanged` once (not at all when
+   * the selection stays the same). Ids the grid does not hold and rows that are not selectable
+   * are left out; in single selection mode the first row is selected.
+   */
+  setSelectedRows: (rowIds: string[]) => void;
   getSelectedNodes: () => RowNode<TData>[];
   getSelectedRows: () => TData[];
 
@@ -1663,8 +1760,13 @@ export interface GridApi<TData = Record<string, unknown>> {
 
   // Theme & Lifecycle
   setTheme: (theme: GridThemeMode) => void;
+  getTheme: () => GridThemeMode;
   setDensity: (density: GridDensity) => void;
   setLoading: (loading: boolean) => void;
+  getRootElement: () => HTMLElement;
+  getLocaleText: () => LocaleText | undefined;
+  /** Registers a plugin imperatively and returns an unregister/destroy callback. */
+  registerPlugin: (plugin: GridPlugin<TData>) => () => void;
   /**
    * Renders cells again in place from the current row data, for values that change without
    * a data update (a relative time, data mutated in place). Does not filter or sort again.

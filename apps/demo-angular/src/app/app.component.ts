@@ -30,6 +30,7 @@ import {
   StramienGridComponent,
   sparklineColumn,
 } from '@stramien/angular';
+import { gridCharts, StramienChartComponent } from '@stramien/angular/charts';
 import {
   applyRandomLiveTick,
   createMockServerDatasource,
@@ -95,13 +96,19 @@ const COLUMN_TYPES: Record<string, ColumnTypeDef<Employee>> = {
 @Component({
   selector: 'app-root',
   standalone: true,
-  imports: [StramienGridComponent, StCellDirective, StDetailDirective, ShowcasePanelComponent],
+  imports: [
+    StramienGridComponent,
+    StramienChartComponent,
+    StCellDirective,
+    StDetailDirective,
+    ShowcasePanelComponent,
+  ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <main class="page">
       <header class="demo-page-header">
         <h1>Stramien — Angular Playground</h1>
-        <p>One grid library, seven demos. Each tab shows a different side of it.</p>
+        <p>One grid library, eight demos. Each tab shows a different side of it.</p>
       </header>
       <div class="demo-tabbar">
       <div class="demo-tabs" role="tablist" aria-label="Demos">
@@ -212,6 +219,8 @@ const COLUMN_TYPES: Record<string, ColumnTypeDef<Employee>> = {
           [columnChooser]="true"
           [csvExport]="csvExportConfig"
           rowSelection="multiple"
+          [cellSelection]="true"
+          [plugins]="employeesPlugins"
           [pagination]="paginationEnabled()"
           [paginationPageSize]="25"
           [paginationPageSizeSelector]="pageSizeSelector"
@@ -280,6 +289,17 @@ const COLUMN_TYPES: Record<string, ColumnTypeDef<Employee>> = {
                   <span class="metric-label">Email</span>
                   <span class="metric-val">{{ emp.email }}</span>
                 </div>
+              </div>
+              <div class="demo-detail-chart">
+                <stramien-chart
+                  [data]="toTrendPoints(emp.quarterlyTrend)"
+                  type="area"
+                  category="quarter"
+                  [values]="['score']"
+                  [height]="150"
+                  [legend]="false"
+                  title="Quarterly Trend (8Q)"
+                />
               </div>
             </div>
           </ng-template>
@@ -540,6 +560,7 @@ export class AppComponent {
   readonly csvExportConfig = { fileName: 'st-grid-employees.csv' };
   readonly pinnedSummaryConfig = { label: 'Summary', labelColId: 'name' };
   readonly pageSizeSelector = [10, 25, 50, 100];
+  readonly employeesPlugins = [gridCharts<Employee>()];
 
   private gridApi: GridApi<Employee> | null = null;
   private liveTimer: ReturnType<typeof setInterval> | null = null;
@@ -959,6 +980,10 @@ export class AppComponent {
 
   formatPct(val: number): string {
     return formatPercent(val);
+  }
+
+  toTrendPoints(scores: number[]): Array<{ quarter: string; score: number }> {
+    return scores.map((score, i) => ({ quarter: `Q${i + 1}`, score }));
   }
 
   onGridReady(api: GridApi<Employee>): void {

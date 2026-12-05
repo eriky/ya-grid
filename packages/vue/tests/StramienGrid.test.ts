@@ -151,6 +151,42 @@ describe('@stramien/vue adapter', () => {
     expect(el.querySelector('.vue-detail-slot')?.textContent).toBe('Detail:Alice');
   });
 
+  it('emits modelUpdated, themeChanged and localeTextChanged', async () => {
+    let api: GridApi<Row> | null = null;
+    const theme = ref<'light' | 'dark'>('light');
+    const columns = ref('Columns');
+    const calls: string[] = [];
+    const Host = defineComponent({
+      setup() {
+        const rows = [{ id: 1, name: 'Alice', v: 10 }];
+        const cols: ColumnDefItem<Row>[] = [{ field: 'name' }];
+        return () =>
+          h(StramienGrid, {
+            rowData: rows,
+            columnDefs: cols,
+            getRowId: ({ data }: { data: Row }) => String(data.id),
+            theme: theme.value,
+            localeText: { columns: columns.value },
+            onGridReady: (e: { api: GridApi<Row> }) => {
+              api = e.api;
+            },
+            onModelUpdated: () => calls.push('model'),
+            onThemeChanged: (e: { theme: string }) => calls.push(`theme ${e.theme}`),
+            onLocaleTextChanged: (e: { localeText?: { columns?: string } }) =>
+              calls.push(`locale ${e.localeText?.columns}`),
+          });
+      },
+    });
+    mountVue(Host);
+    await flushPortals();
+    calls.length = 0;
+    theme.value = 'dark';
+    columns.value = 'Kolommen';
+    await flushPortals();
+    api!.applyTransaction({ add: [{ id: 2, name: 'Bram', v: 20 }] });
+    expect(calls).toEqual(['theme dark', 'locale Kolommen', 'model']);
+  });
+
   it('sends only changed props so unrelated updates do not clobber API state', async () => {
     let api: GridApi<Row> | null = null;
     const theme = ref<'light' | 'dark'>('light');

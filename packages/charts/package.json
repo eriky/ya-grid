@@ -1,0 +1,80 @@
+{
+  "name": "@stramien/charts",
+  "version": "0.18.1",
+  "description": "Zero-dependency accessible SVG charting subpackage tightly integrated with Stramien",
+  "license": "MIT",
+  "author": "Erik-Jan van Baaren <erikjan@gmail.com>",
+  "homepage": "https://github.com/stramien/stramien#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/stramien/stramien.git",
+    "directory": "packages/charts"
+  },
+  "bugs": {
+    "url": "https://github.com/stramien/stramien/issues"
+  },
+  "keywords": [
+    "charts",
+    "svg",
+    "data-visualization",
+    "stramien",
+    "datagrid",
+    "typescript",
+    "zero-dependency"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "type": "module",
+  "sideEffects": [
+    "**/*.css"
+  ],
+  "main": "./dist/index.js",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./react": {
+      "types": "./dist/react.d.ts",
+      "import": "./dist/react.js"
+    },
+    "./vue": {
+      "types": "./dist/vue.d.ts",
+      "import": "./dist/vue.js"
+    },
+    "./styles.css": "./dist/styles.css"
+  },
+  "files": [
+    "dist",
+    "LICENSE",
+    "README.md"
+  ],
+  "dependencies": {
+    "@stramien/core": "workspace:*"
+  },
+  "peerDependencies": {
+    "react": ">=18.0.0",
+    "vue": ">=3.3.0"
+  },
+  "peerDependenciesMeta": {
+    "react": {
+      "optional": true
+    },
+    "vue": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@types/react": "^19.1.0",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0",
+    "vue": "^3.5.13"
+  },
+  "scripts": {
+    "build": "tsup src/index.ts src/react.tsx src/vue.ts --format esm --dts --clean --sourcemap --external react --external react-dom --external vue --external @stramien/core && node -e \"const fs=require('fs'); fs.copyFileSync('src/styles/st-charts.css', 'dist/styles.css');\"",
+    "typecheck": "tsc --noEmit"
+  }
+}

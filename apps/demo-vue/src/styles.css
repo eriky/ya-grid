@@ -13,7 +13,8 @@ body {
 /* ================= Custom Brand Theme Examples (Pure CSS Overrides) ================= */
 
 /* 1. Nordic Teal (Light) — airy Scandinavian SaaS palette with rounded frame */
-.st-theme-nordic .st-grid {
+.st-theme-nordic .st-grid,
+.st-theme-nordic .st-chart {
   color-scheme: only light;
   --st-bg: #ffffff;
   --st-surface: #f1f6f6;
@@ -54,7 +55,8 @@ body {
 }
 
 /* 2. Blueprint (Light) — crisp architectural drafting grid with column hairlines */
-.st-theme-blueprint .st-grid {
+.st-theme-blueprint .st-grid,
+.st-theme-blueprint .st-chart {
   color-scheme: only light;
   --st-bg: #fafcff;
   --st-surface: #eef4ff;
@@ -99,7 +101,8 @@ body {
 }
 
 /* 3. Trading Desk (Dark) — sharp amber-on-obsidian quant terminal with monospace numbers */
-.st-theme-terminal .st-grid {
+.st-theme-terminal .st-grid,
+.st-theme-terminal .st-chart {
   color-scheme: only dark;
   --st-bg: #090d14;
   --st-surface: #101723;
@@ -148,7 +151,8 @@ body {
 }
 
 /* 4. Midnight Plum (Dark) — plush violet-indigo developer dashboard */
-.st-theme-plum .st-grid {
+.st-theme-plum .st-grid,
+.st-theme-plum .st-chart {
   color-scheme: only dark;
   --st-bg: #12101d;
   --st-surface: #1a162b;
@@ -382,4 +386,15 @@ body {
   .demo-tabbar {
     border-bottom-color: #2a3444;
   }
+}
+
+.demo-charts-deck {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 14px;
+  margin-bottom: 14px;
+}
+
+.demo-detail-chart {
+  margin-top: 4px;
 }

@@ -1,0 +1,20 @@
+export {
+  attachGridCharts,
+  type ChartAggFunc,
+  type ChartClickAction,
+  type ChartDatum,
+  type ChartDatumClickEvent,
+  type ChartInstance,
+  type ChartLocaleText,
+  type ChartOptions,
+  type ChartScope,
+  type ChartSeriesDef,
+  type ChartSeriesInput,
+  type ChartType,
+  createChart,
+  type GridChartsHandle,
+  type GridChartsOptions,
+  gridCharts,
+  StramienChartCore,
+} from '@stramien/charts';
+export { StramienChartComponent } from './st-chart.component';

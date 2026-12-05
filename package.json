@@ -18,8 +18,9 @@
   },
   "packageManager": "pnpm@10.33.0",
   "scripts": {
-    "build": "pnpm --filter @stramien/core build && pnpm --filter @stramien/angular build && pnpm --filter @stramien/react build && pnpm --filter @stramien/vue build",
+    "build": "pnpm --filter @stramien/core build && pnpm --filter @stramien/charts build && pnpm --filter @stramien/angular build && pnpm --filter @stramien/react build && pnpm --filter @stramien/vue build",
     "build:core": "pnpm --filter @stramien/core build",
+    "build:charts": "pnpm --filter @stramien/charts build",
     "build:angular": "pnpm --filter @stramien/angular build",
     "build:react": "pnpm --filter @stramien/react build",
     "build:vue": "pnpm --filter @stramien/vue build",

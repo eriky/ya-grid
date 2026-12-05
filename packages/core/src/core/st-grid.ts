@@ -10,6 +10,7 @@ import type {
   ColumnInsights,
   ContextMenuBuiltInItem,
   ContextMenuItemDef,
+  ContextMenuParams,
   CsvExportParams,
   CursorDatasource,
   FilterModel,
@@ -19,6 +20,10 @@ import type {
   GridEventMap,
   GridLayout,
   GridOptions,
+  GridPlugin,
+  GridPluginHost,
+  GridPluginInstance,
+  GridPluginToolbarItem,
   GridState,
   GridThemeMode,
   PinnedDirection,
@@ -249,6 +254,16 @@ export class StramienGridCore<TData = Record<string, unknown>> {
   private refreshColumns = new Map<number, Set<string>>();
   private refreshTimers: ReturnType<typeof setInterval>[] = [];
   private refreshSignature = '';
+  private pluginEntries = new Map<
+    string,
+    {
+      plugin: GridPlugin<TData>;
+      instance: GridPluginInstance<TData>;
+      imperative: boolean;
+      /** The `registerPlugin` call that owns the entry; its unregister function checks it. */
+      registration: object | null;
+    }
+  >();
   /** `applyTransactionAsync` queue, and the timer that applies it. */
   private asyncQueue: Array<{
     tx: RowDataTransaction<TData>;
@@ -448,6 +463,7 @@ export class StramienGridCore<TData = Record<string, unknown>> {
       onCopy: (rowIndex, colIndex) => this.handleCopy(rowIndex, colIndex),
       onContextMenuCopy: (rowIndex, colIndex, withHeaders) =>
         this.handleCopy(rowIndex, colIndex, { fromMenu: true, withHeaders }),
+      getPluginToolbarItems: () => this.collectPluginToolbarItems(),
       getRowClasses: (node, rowIndex) => this.resolveRowClasses(node, rowIndex),
       isLoadingSkeleton: () => this.options.loadingSkeleton !== false,
       isAnimateRows: () => this.options.animateRows !== false,
@@ -562,6 +578,10 @@ export class StramienGridCore<TData = Record<string, unknown>> {
     }
 
     this.recomputeAndRender();
+
+    if (options.plugins && options.plugins.length > 0) {
+      this.syncOptionPlugins(options.plugins);
+    }
 
     if (this.rowModel.getMode() === 'serverSide' && this.serverDatasource) {
       void this.fetchServerSideRows();
@@ -1575,6 +1595,144 @@ export class StramienGridCore<TData = Record<string, unknown>> {
     return out;
   }
 
+  private createPluginHost(): GridPluginHost<TData> {
+    return {
+      api: this.api,
+      rootEl: this.renderer.getRootElement(),
+      mainEl: this.renderer.getMainElement(),
+      refreshToolbar: () => {
+        if (!this.destroyed) this.renderer.refreshToolbar();
+      },
+    };
+  }
+
+  private collectPluginToolbarItems(): GridPluginToolbarItem[] {
+    if (this.pluginEntries.size === 0) return [];
+    const items: GridPluginToolbarItem[] = [];
+    for (const entry of this.pluginEntries.values()) {
+      const contributed = this.callPlugin(entry.plugin, 'getToolbarItems', () =>
+        entry.instance.getToolbarItems?.(),
+      );
+      if (contributed && contributed.length > 0) items.push(...contributed);
+    }
+    return items;
+  }
+
+  private collectPluginContextMenuItems(
+    node: RowNode<TData>,
+    colDef: ResolvedColDef<TData, unknown>,
+    rowIndex: number,
+  ): ContextMenuItemDef<TData>[] {
+    if (this.pluginEntries.size === 0) return [];
+    const params: ContextMenuParams<TData> = {
+      api: this.api,
+      node,
+      data: node.data,
+      colDef,
+      value: getRawCellValue(node, colDef, this.api),
+      rowIndex,
+    };
+    const items: ContextMenuItemDef<TData>[] = [];
+    for (const entry of this.pluginEntries.values()) {
+      const contributed = this.callPlugin(entry.plugin, 'getContextMenuItems', () =>
+        entry.instance.getContextMenuItems?.(params),
+      );
+      if (contributed && contributed.length > 0) items.push(...contributed);
+    }
+    return items;
+  }
+
+  private syncOptionPlugins(nextPlugins: GridPlugin<TData>[] = []): void {
+    // A late update from a framework after destroy must not set plugins up again
+    if (this.destroyed) return;
+    const nextById = new Map<string, GridPlugin<TData>>();
+    for (const plugin of nextPlugins) {
+      if (plugin) nextById.set(plugin.id, plugin);
+    }
+    let toolbarMayHaveChanged = false;
+    for (const [id, entry] of [...this.pluginEntries]) {
+      if (entry.imperative) continue;
+      if (!nextById.has(id)) {
+        this.pluginEntries.delete(id);
+        this.callPlugin(entry.plugin, 'destroy', () => entry.instance.destroy?.());
+        toolbarMayHaveChanged = true;
+      }
+    }
+    const host = this.createPluginHost();
+    for (const [id, plugin] of nextById) {
+      const existing = this.pluginEntries.get(id);
+      if (existing) {
+        existing.plugin = plugin;
+        this.callPlugin(plugin, 'update', () => existing.instance.update?.(plugin));
+        toolbarMayHaveChanged = true;
+        continue;
+      }
+      const instance = this.setupPlugin(plugin, host);
+      if (!instance) continue;
+      this.pluginEntries.set(id, { plugin, instance, imperative: false, registration: null });
+      toolbarMayHaveChanged = true;
+    }
+    if (toolbarMayHaveChanged && !this.destroyed) {
+      this.renderer.refreshToolbar();
+    }
+  }
+
+  /**
+   * Runs a hook of a plugin. A plugin that throws is reported, and the grid goes on without
+   * what the hook would have given.
+   */
+  private callPlugin<R>(plugin: GridPlugin<TData>, hook: string, run: () => R): R | undefined {
+    try {
+      return run();
+    } catch (err) {
+      console.error(`[stramien] plugin "${plugin.id}" failed in ${hook}.`, err);
+      return undefined;
+    }
+  }
+
+  /**
+   * Runs `plugin.setup`. A plugin that throws is reported and left out, so that it cannot
+   * take the grid down with it.
+   */
+  private setupPlugin(
+    plugin: GridPlugin<TData>,
+    host: GridPluginHost<TData>,
+  ): GridPluginInstance<TData> | null {
+    try {
+      return plugin.setup(host) ?? {};
+    } catch (err) {
+      console.error(`[stramien] plugin "${plugin.id}" failed in setup and was skipped.`, err);
+      return null;
+    }
+  }
+
+  private registerPluginInternal(plugin: GridPlugin<TData>): () => void {
+    if (this.destroyed) return () => {};
+    // The unregister function below removes the entry only while this call still owns it:
+    // a later `registerPlugin` with the same id takes it over, an option sync does not
+    const registration = {};
+    const existing = this.pluginEntries.get(plugin.id);
+    if (existing) {
+      existing.plugin = plugin;
+      existing.imperative = true;
+      existing.registration = registration;
+      this.callPlugin(plugin, 'update', () => existing.instance.update?.(plugin));
+      this.renderer.refreshToolbar();
+    } else {
+      const instance = this.setupPlugin(plugin, this.createPluginHost());
+      if (!instance) return () => {};
+      this.pluginEntries.set(plugin.id, { plugin, instance, imperative: true, registration });
+      this.renderer.refreshToolbar();
+    }
+    return () => {
+      const current = this.pluginEntries.get(plugin.id);
+      if (!current || current.registration !== registration) return;
+      this.pluginEntries.delete(plugin.id);
+      this.callPlugin(current.plugin, 'destroy', () => current.instance.destroy?.());
+      if (!this.destroyed) this.renderer.refreshToolbar();
+    };
+  }
+
   /** Items of the context menu for a cell, or `null` for the browser's own menu. */
   private resolveContextMenuItems(
     node: RowNode<TData>,
@@ -1582,22 +1740,36 @@ export class StramienGridCore<TData = Record<string, unknown>> {
     rowIndex: number,
   ): ContextMenuItemDef<TData>[] | null {
     const { contextMenu, getContextMenuItems } = this.options;
-    if (contextMenu === false || (!contextMenu && !getContextMenuItems)) return null;
+    const pluginItems =
+      contextMenu === false ? [] : this.collectPluginContextMenuItems(node, colDef, rowIndex);
+    if (
+      contextMenu === false ||
+      (!contextMenu && !getContextMenuItems && pluginItems.length === 0)
+    ) {
+      return null;
+    }
     const defaultItems: ContextMenuBuiltInItem[] = ['copy', 'copyWithHeaders', 'separator'];
     if (this.rowModel.getMode() === 'clientSide' || this.options.csvExport) {
       defaultItems.push('exportCsv');
     }
-    if (!getContextMenuItems) return defaultItems;
-    const items = getContextMenuItems({
-      api: this.api,
-      node,
-      data: node.data,
-      colDef,
-      value: getRawCellValue(node, colDef, this.api),
-      rowIndex,
-      defaultItems: [...defaultItems],
-    });
-    return items && items.length > 0 ? items : null;
+    const items: ContextMenuItemDef<TData>[] | null | undefined = getContextMenuItems
+      ? getContextMenuItems({
+          api: this.api,
+          node,
+          data: node.data,
+          colDef,
+          value: getRawCellValue(node, colDef, this.api),
+          rowIndex,
+          defaultItems: [...defaultItems],
+        })
+      : defaultItems;
+    // A handler that returns no items asks for no menu on this cell: plugins don't add one
+    if (!items || items.length === 0) return null;
+    if (pluginItems.length === 0) return items;
+    // Plugin items come last, whatever the handler did with `defaultItems`
+    return items.at(-1) === 'separator'
+      ? [...items, ...pluginItems]
+      : [...items, 'separator', ...pluginItems];
   }
 
   /**
@@ -1798,6 +1970,7 @@ export class StramienGridCore<TData = Record<string, unknown>> {
       // A page shorter than the viewport: check again whether the end is still in view
       this.rowsNearEndFiredCount = -1;
       this.renderer.scheduleVisibleEndCheck();
+      this.emitModelUpdated();
     } catch (err) {
       if (stale()) return;
       const message = err instanceof Error ? err.message : this.t('loadError');
@@ -1864,6 +2037,7 @@ export class StramienGridCore<TData = Record<string, unknown>> {
       this.syncSelectionAndExpansion();
       if (this.syncInferredColumns()) this.renderer.renderAll();
       else this.renderer.renderDataUpdate();
+      this.emitModelUpdated();
     } catch (err) {
       if (this.destroyed || seq !== this.serverRequestSeq || controller.signal.aborted) {
         return;
@@ -1949,6 +2123,7 @@ export class StramienGridCore<TData = Record<string, unknown>> {
     if (this.cellRange) this.setCellRangeInternal(null, undefined, false);
     this.renderer.renderAll();
     if (selectionPruned) this.emitSelectionChanged();
+    this.emitModelUpdated();
   }
 
   /**
@@ -2105,6 +2280,7 @@ export class StramienGridCore<TData = Record<string, unknown>> {
     if (cellChanges && aggBefore) this.addTreeAggregateChanges(cellChanges, aggBefore);
     this.renderer.renderDataUpdate(cellChanges, bodyMode);
     if (selectionPruned) this.emitSelectionChanged();
+    this.emitModelUpdated();
   }
 
   /**
@@ -2336,6 +2512,24 @@ export class StramienGridCore<TData = Record<string, unknown>> {
       this.renderer.updateSelectionVisuals();
       this.emitSelectionChanged();
     }
+  }
+
+  private emitModelUpdated(): void {
+    const payload = { api: this.api };
+    this.options.onModelUpdated?.(payload);
+    this.eventBus.emit('modelUpdated', payload);
+  }
+
+  private emitThemeChanged(theme: GridThemeMode): void {
+    const payload = { api: this.api, theme };
+    this.options.onThemeChanged?.(payload);
+    this.eventBus.emit('themeChanged', payload);
+  }
+
+  private emitLocaleTextChanged(): void {
+    const payload = { api: this.api, localeText: this.options.localeText };
+    this.options.onLocaleTextChanged?.(payload);
+    this.eventBus.emit('localeTextChanged', payload);
   }
 
   private emitSelectionChanged(): void {
@@ -2788,12 +2982,25 @@ export class StramienGridCore<TData = Record<string, unknown>> {
             this.renderer.setLoadingState(this.loading);
           }
         }
+
+        if (this.theme !== prevTheme) this.emitThemeChanged(this.theme);
+        if (localeChanged) this.emitLocaleTextChanged();
+        if ('plugins' in partial) {
+          this.syncOptionPlugins(partial.plugins ?? []);
+        }
       },
 
       getRowNode: (id: string) => this.rowModel.getNodeById(id),
       getDisplayedRows: () => [...this.rowModel.getDisplayedNodes()],
+      getFilteredRows: () => [...this.rowModel.getRealFilteredNodes()],
+      getAllRows: () => [...this.rowModel.getAllNodes()],
       getFilteredRowCount: () => this.rowModel.getFilteredCount(),
       getTotalRowCount: () => this.rowModel.getTotalCount(),
+      hasMoreRows: () => {
+        if (this.rowModel.getMode() !== 'serverSide') return false;
+        if (this.isCursorSource()) return this.cursorHasMore;
+        return this.rowModel.getFilteredCount() > this.rowModel.getRealFilteredNodes().length;
+      },
 
       setQuickFilter: (text: string) => {
         if (text === this.quickFilterText) return;
@@ -3135,6 +3342,18 @@ export class StramienGridCore<TData = Record<string, unknown>> {
         }
       },
 
+      setSelectedRows: (rowIds: string[]) => {
+        const nodes: RowNode<TData>[] = [];
+        for (const id of rowIds) {
+          const node = this.rowModel.getNodeById(id);
+          if (node) nodes.push(node);
+        }
+        if (this.selectionController.setSelection(nodes, this.rowModel.getAllNodes())) {
+          this.renderer.updateSelectionVisuals();
+          this.emitSelectionChanged();
+        }
+      },
+
       getSelectedNodes: () =>
         this.selectionController.getSelectedNodes(this.rowModel.getAllNodes()),
       getSelectedRows: () =>
@@ -3442,10 +3661,14 @@ export class StramienGridCore<TData = Record<string, unknown>> {
       },
 
       setTheme: (theme: GridThemeMode) => {
+        const prev = this.theme;
         this.theme = theme;
         this.options.theme = theme;
         this.applyAppearance();
+        if (prev !== theme) this.emitThemeChanged(theme);
       },
+
+      getTheme: () => this.theme,
 
       setDensity: (density: GridDensity) => {
         if (density === this.density) return;
@@ -3460,6 +3683,12 @@ export class StramienGridCore<TData = Record<string, unknown>> {
         this.options.loading = loading;
         this.renderer.setLoadingState(loading);
       },
+
+      getRootElement: () => this.renderer.getRootElement(),
+
+      getLocaleText: () => this.options.localeText,
+
+      registerPlugin: (plugin: GridPlugin<TData>) => this.registerPluginInternal(plugin),
 
       refreshCells: (params?: RefreshCellsParams) => {
         if (this.destroyed) return;
@@ -3478,6 +3707,10 @@ export class StramienGridCore<TData = Record<string, unknown>> {
       destroy: () => {
         if (this.destroyed) return;
         this.destroyed = true;
+        for (const entry of this.pluginEntries.values()) {
+          this.callPlugin(entry.plugin, 'destroy', () => entry.instance.destroy?.());
+        }
+        this.pluginEntries.clear();
         this.stopRefreshTimers();
         this.clearAsyncQueue();
         this.activeAbortController?.abort();

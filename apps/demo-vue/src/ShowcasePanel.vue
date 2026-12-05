@@ -1,6 +1,7 @@
 <script setup lang="ts">
+import { StramienChart } from '@stramien/charts/vue';
 import { type GridApi, type GridDensity, type GridOptions, StramienGrid } from '@stramien/vue';
-import { computed, onBeforeUnmount, ref } from 'vue';
+import { computed, onBeforeUnmount, ref, shallowRef } from 'vue';
 import { DEMO_THEME_BASE, type DemoThemeId, getDemoThemeClass } from './demo-data';
 import {
   type AnyRow,
@@ -17,6 +18,7 @@ const rows = ref<Record<string, unknown>[] | null>(null);
 const json = ref(INSTANT_SAMPLE);
 const error = ref('');
 const version = ref(0);
+const showcaseApi = shallowRef<GridApi<AnyRow> | null>(null);
 const options = computed(
   () => showcaseOptions(sc, rows.value ? { rowData: rows.value } : {}) as GridOptions<AnyRow>,
 );
@@ -25,6 +27,7 @@ let stop: (() => void) | null = null;
 function onGridReady(e: { api: GridApi<AnyRow> }): void {
   stop?.();
   stop = sc.start?.(e.api) ?? null;
+  showcaseApi.value = e.api;
 }
 onBeforeUnmount(() => stop?.());
 
@@ -56,6 +59,30 @@ function showJson(): void {
         <button type="button" class="demo-btn-primary" @click="showJson">Show in grid</button>
         <span role="alert">{{ error }}</span>
       </div>
+    </div>
+    <div
+      v-if="id === 'charts' && showcaseApi"
+      class="demo-charts-deck"
+      :class="getDemoThemeClass(theme)"
+    >
+      <StramienChart
+        :api="showcaseApi"
+        type="column"
+        title="Revenue & Profit by Region"
+        category="region"
+        :values="['revenue', 'profit']"
+        :height="220"
+        click-action="filter"
+      />
+      <StramienChart
+        :api="showcaseApi"
+        type="donut"
+        title="Revenue Share by Product"
+        category="product"
+        :values="['revenue']"
+        :height="220"
+        click-action="filter"
+      />
     </div>
     <section
       class="demo-showcase-grid"

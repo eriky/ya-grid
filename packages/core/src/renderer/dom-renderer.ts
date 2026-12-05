@@ -18,6 +18,7 @@ import type {
   GridApi,
   GridDensity,
   GridLayout,
+  GridPluginToolbarItem,
   GridThemeMode,
   MountedComponentHandle,
   NumberFilterOperator,
@@ -281,6 +282,8 @@ export interface RendererCallbacks<TData> {
   ) => void;
   /** Context menu "Copy" / "Copy with headers" for the cell it was opened on. */
   onContextMenuCopy: (rowIndex: number, colIndex: number, withHeaders: boolean) => void;
+  /** Toolbar buttons contributed by active plugins. */
+  getPluginToolbarItems: () => GridPluginToolbarItem[];
 }
 
 const SEARCH_ICON_SVG = `<svg class="st-search-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M9 3.5a5.5 5.5 0 1 0 3.47 9.77l3.63 3.63a.75.75 0 1 0 1.06-1.06l-3.63-3.63A5.5 5.5 0 0 0 9 3.5ZM5 9a4 4 0 1 1 8 0 4 4 0 0 1-8 0Z" fill="currentColor"/></svg>`;
@@ -444,6 +447,8 @@ export class DomRenderer<TData = Record<string, unknown>> {
   private exportCsvBtn: HTMLButtonElement | null = null;
   private expandAllTreeBtn: HTMLButtonElement | null = null;
   private collapseAllTreeBtn: HTMLButtonElement | null = null;
+  private pluginToolbarEl: HTMLDivElement | null = null;
+  private pluginToolbarButtons = new Map<string, { btn: HTMLButtonElement; onClick: () => void }>();
   private toolbarBuilt = false;
 
   private surfaceEl!: HTMLDivElement;
@@ -1020,6 +1025,20 @@ export class DomRenderer<TData = Record<string, unknown>> {
     this.toolbarBuilt = false;
     this.paginationBuilt = false;
     this.paginationSizesKey = '';
+    this.pluginToolbarEl = null;
+    this.pluginToolbarButtons.clear();
+  }
+
+  getRootElement(): HTMLElement {
+    return this.rootEl;
+  }
+
+  getMainElement(): HTMLElement {
+    return this.mainEl;
+  }
+
+  refreshToolbar(): void {
+    this.renderToolbar();
   }
 
   announce(message: string): void {
@@ -1911,6 +1930,7 @@ export class DomRenderer<TData = Record<string, unknown>> {
     const layouts = this.callbacks.getLayoutToggle();
     const showLayouts = layouts !== null && layouts.length > 1;
     const showFilterToggle = this.callbacks.getFilterPanelConfig() !== null;
+    const pluginToolbarItems = this.callbacks.getPluginToolbarItems();
 
     if (
       !showSearch &&
@@ -1918,9 +1938,11 @@ export class DomRenderer<TData = Record<string, unknown>> {
       !showExport &&
       !showTreeButtons &&
       !showLayouts &&
-      !showFilterToggle
+      !showFilterToggle &&
+      pluginToolbarItems.length === 0
     ) {
       this.toolbarEl.hidden = true;
+      this.syncPluginToolbarItems(pluginToolbarItems);
       return;
     }
     this.toolbarEl.hidden = false;
@@ -2030,6 +2052,10 @@ export class DomRenderer<TData = Record<string, unknown>> {
       filtersBtn.className = 'st-toolbar-btn st-filter-panel-btn';
       filtersBtn.addEventListener('click', () => this.toggleFilterPanel());
 
+      const pluginToolbarEl = document.createElement('div');
+      pluginToolbarEl.className = 'st-plugin-toolbar-items';
+      pluginToolbarEl.style.display = 'contents';
+
       meta.append(
         countSpan,
         clearFiltersBtn,
@@ -2037,11 +2063,13 @@ export class DomRenderer<TData = Record<string, unknown>> {
         collapseAllBtn,
         filtersBtn,
         layoutGroup,
+        pluginToolbarEl,
         chooserBtn,
         exportBtn,
       );
       this.layoutToggleEl = layoutGroup;
       this.filterPanelBtn = filtersBtn;
+      this.pluginToolbarEl = pluginToolbarEl;
       this.toolbarEl.append(box, meta);
 
       this.searchBoxEl = box;
@@ -2105,6 +2133,47 @@ export class DomRenderer<TData = Record<string, unknown>> {
     }
     if (this.expandAllTreeBtn) this.expandAllTreeBtn.hidden = !showTreeButtons;
     if (this.collapseAllTreeBtn) this.collapseAllTreeBtn.hidden = !showTreeButtons;
+    this.syncPluginToolbarItems(pluginToolbarItems);
+  }
+
+  private syncPluginToolbarItems(items: GridPluginToolbarItem[]): void {
+    const host = this.pluginToolbarEl;
+    if (!host) return;
+    const nextIds = new Set(items.map((item) => item.id));
+    for (const [id, entry] of [...this.pluginToolbarButtons]) {
+      if (!nextIds.has(id)) {
+        entry.btn.remove();
+        this.pluginToolbarButtons.delete(id);
+      }
+    }
+    for (let i = 0; i < items.length; i++) {
+      const item = items[i]!;
+      let entry = this.pluginToolbarButtons.get(item.id);
+      if (!entry) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'st-toolbar-btn st-plugin-toolbar-btn';
+        btn.dataset.stPluginItem = item.id;
+        const created = { btn, onClick: item.onClick };
+        btn.addEventListener('click', () => created.onClick());
+        this.pluginToolbarButtons.set(item.id, created);
+        entry = created;
+      } else {
+        entry.onClick = item.onClick;
+      }
+      const btn = entry.btn;
+      if (btn.textContent !== item.label) btn.textContent = item.label;
+      btn.disabled = Boolean(item.disabled);
+      if (item.active !== undefined) {
+        btn.setAttribute('aria-pressed', String(Boolean(item.active)));
+        btn.classList.toggle('is-active', Boolean(item.active));
+      } else {
+        btn.removeAttribute('aria-pressed');
+        btn.classList.remove('is-active');
+      }
+      // Only a button that is new or out of order moves: moving one drops its keyboard focus
+      if (host.children[i] !== btn) host.insertBefore(btn, host.children[i] ?? null);
+    }
   }
 
   private updateSearchClearVisibility(val: string): void {

@@ -61,10 +61,16 @@ export type {
   GridEventMap,
   GridLayout,
   GridOptions,
+  GridPlugin,
+  GridPluginHost,
+  GridPluginInstance,
+  GridPluginToolbarItem,
   GridReadyEvent,
   GridState,
   GridThemeMode,
   HeaderGroupMeta,
+  LocaleTextChangedEvent,
+  ModelUpdatedEvent,
   MountedComponentHandle,
   NumberFilterModel,
   NumberFilterOperator,
@@ -100,6 +106,7 @@ export type {
   StateChangedEvent,
   TextFilterModel,
   TextFilterOperator,
+  ThemeChangedEvent,
   TreeExpandAllControl,
   TreeExpansionChangedEvent,
   TreeExpansionChangeSource,
@@ -175,6 +182,7 @@ export {
   plural,
 } from './i18n/locale-text.js';
 export {
+  BLANK_SET_KEY,
   buildQuickFilterHaystack,
   filterRowNodes,
   getFormattedCellValue,
@@ -182,6 +190,7 @@ export {
   matchesColumnFilter,
   parseQuickFilterTokens,
   resolveColumnFilterType,
+  setFilterKey,
 } from './pipeline/filter-engine.js';
 export { RowModel } from './pipeline/row-model.js';
 export { sortRowNodes } from './pipeline/sort-engine.js';

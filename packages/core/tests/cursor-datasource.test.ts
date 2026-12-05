@@ -117,6 +117,33 @@ describe('cursor datasource', () => {
     expect(requests).toHaveLength(3);
   });
 
+  it('says through hasMoreRows whether a next page follows', async () => {
+    const { ds } = server(40);
+    const { api, scrollToEnd, ids } = setup(ds);
+    expect(api.hasMoreRows()).toBe(false); // nothing asked for yet
+    await settle();
+    expect(ids()).toHaveLength(25);
+    expect(api.hasMoreRows()).toBe(true);
+    await scrollToEnd();
+    expect(ids()).toHaveLength(40);
+    expect(api.hasMoreRows()).toBe(false);
+  });
+
+  it('emits modelUpdated once for each loaded page', async () => {
+    const { ds } = server(70);
+    const { api, scrollToEnd, ids } = setup(ds);
+    let updates = 0;
+    api.on('modelUpdated', () => {
+      updates++;
+    });
+    await settle();
+    expect(ids()).toHaveLength(25);
+    expect(updates).toBe(1);
+    await scrollToEnd();
+    expect(ids()).toHaveLength(50);
+    expect(updates).toBe(2);
+  });
+
   it('keeps loading while a short page leaves the end in view', async () => {
     const { ds, requests } = server(30);
     const { ids } = setup(ds, { paginationPageSize: 4 });
@@ -208,5 +235,52 @@ describe('cursor datasource', () => {
     const { api } = setup(ds, { pagination: true });
     await settle();
     expect(api.getPaginationState().enabled).toBe(false);
+  });
+});
+
+describe('hasMoreRows', () => {
+  const mount = (options: Partial<GridOptions<Entry>>) => {
+    const el = document.createElement('div');
+    document.body.appendChild(el);
+    hosts.push(el);
+    return createGrid<Entry>(el, {
+      rowData: [],
+      getRowId: ({ data }) => String(data.id),
+      columnDefs: [{ field: 'id' }, { field: 'action' }],
+      ...options,
+    });
+  };
+  const all = Array.from({ length: 40 }, (_, i) => ({ id: i + 1, action: 'create' }));
+  const offsetSource = {
+    getRows: async ({ startRow, endRow }: { startRow: number; endRow: number }) => ({
+      rows: all.slice(startRow, endRow),
+      totalRows: all.length,
+    }),
+  };
+
+  it('is true while rows of a paged server-side datasource are on other pages', async () => {
+    const paged = mount({
+      rowModelType: 'serverSide',
+      pagination: true,
+      paginationPageSize: 10,
+      serverSideDatasource: offsetSource,
+    });
+    await settle();
+    expect(paged.getFilteredRows()).toHaveLength(10);
+    expect(paged.hasMoreRows()).toBe(true);
+
+    const onePage = mount({
+      rowModelType: 'serverSide',
+      pagination: true,
+      paginationPageSize: 50,
+      serverSideDatasource: offsetSource,
+    });
+    await settle();
+    expect(onePage.getFilteredRows()).toHaveLength(40);
+    expect(onePage.hasMoreRows()).toBe(false);
+  });
+
+  it('is false in the client-side row model', () => {
+    expect(mount({ rowData: all }).hasMoreRows()).toBe(false);
   });
 });
